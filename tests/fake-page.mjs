@@ -6,18 +6,19 @@ const S = JSON.parse(fs.readFileSync(path.join(here, 'samples.json')));
 const html = fs.readFileSync(path.join(here, '../src/index.html'), 'utf8');
 
 // 시험마다 바꿔 끼우는 것들
-export const on = { sample: 'portrait', camera: 'ok', gpu: true, stopped: 0, poseCalls: 0, copied: '', person: 0, modelOk: true };
+export const on = { sample: 'portrait', camera: 'ok', gpu: true, stopped: 0, poseCalls: 0, copied: '', person: 0, modelOk: true, shot: null, partsOk: true, cut: 0 };
 let now = 0, frames = [];
 const cls = () => { const s = new Set(); return { toggle: (k) => (s.has(k) ? (s.delete(k), false) : (s.add(k), true)) }; };
 const el = (id) => ({ id, style: {}, dataset: {}, attrs: {}, hidden: false, textContent: '', clientWidth: SIZE, clientHeight: SIZE, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, addEventListener() {}, removeEventListener() {} });
 export const els = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(([, id]) => [id, el(id)]));
-els.arms.attrs['aria-pressed'] = 'true';
+els.arms.attrs['aria-pressed'] = 'true'; els.like.attrs['aria-pressed'] = 'false';
+for (const [, id] of html.matchAll(/id="(\w+)"[^>]* hidden>/g)) els[id].hidden = true;
 Object.assign(els.clay, { getContext: (n) => (n === 'webgl2' ? null : gl) });
 Object.assign(els.meet, { open: false, showModal() { this.open = true; }, close() { this.open = false; } });
 Object.assign(els.webcam, { readyState: 4, currentTime: 0, videoWidth: 640, videoHeight: 480, play: async () => {} });
 const meters = [...html.matchAll(/data-key="(\w+)"/g)].map(([, key]) => Object.assign(el(), { dataset: { key } }));
 globalThis.self = globalThis.window = globalThis;
-globalThis.document = { hidden: false, baseURI: 'file:///x/', body: { classList: cls(), style: {}, prepend() {} }, getElementById: (id) => els[id], querySelectorAll: () => meters, createElement: () => Object.assign(el(), { getContext: () => ({ fillRect() {}, setTransform() {}, translate() {}, scale() {}, rotate() {}, drawImage() {} }) }), addEventListener() {}, removeEventListener() {} };
+globalThis.document = { hidden: false, baseURI: 'file:///x/', body: { classList: cls(), style: {}, prepend() {} }, getElementById: (id) => els[id], querySelectorAll: () => meters, createElement: () => Object.assign(el(), { getContext: () => ({ fillRect() {}, setTransform() {}, translate() {}, scale() {}, rotate() {}, drawImage() {}, getImageData: () => ({ data: on.shot.rgba }) }) }), addEventListener() {}, removeEventListener() {} };
 globalThis.location = { protocol: 'file:' };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'test', clipboard: { writeText: async (t) => { on.copied = t; } }, mediaDevices: { getUserMedia: async () => {
   if (on.camera !== 'ok') throw Object.assign(new Error(on.camera), { name: on.camera });
@@ -30,7 +31,7 @@ export const wait = async (n = 6) => { for (let i = 0; i < n; i++) { frames.spli
 export const run = (ms) => { for (let t = 0; t < ms; t += 1000 / 60) { now += 1000 / 60; els.webcam.currentTime = Math.floor(now / 33); frames.splice(0).forEach((f) => f(now)); } };
 
 // 얼굴 비교 모델 흉내: 사람(on.person)마다 정해진 숫자에 떨림을 조금 섞어 준다
-let seed = 1; export const kept = new Map();
+let seed = 1; export const kept = new Map(globalThis.__kept || []);
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
 const face = (who) => Float32Array.from({ length: 128 }, (_, i) => (i % 3 === who ? 0.12 : 0) + rand() * 0.04);
 const front = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
@@ -41,7 +42,8 @@ export const live = async (ms) => { for (let t = 0; t < ms; t += 200) { run(200)
 
 globalThis.__vision = async () => ({
   FilesetResolver: { forVisionTasks: async () => ({}) },
-  FaceLandmarker: { createFromOptions: async (_, o) => { if (o.baseOptions.delegate === 'GPU' && !on.gpu) throw new Error('no gpu'); return { detectForVideo: () => { const f = S[on.sample].face; return f ? { faceLandmarks: [front], faceBlendshapes: [{ categories: Object.entries(f.blendshapes).map(([categoryName, score]) => ({ categoryName, score })) }], facialTransformationMatrixes: [{ data: f.matrix }] } : { faceBlendshapes: [] }; } }; } },
+  FaceLandmarker: { createFromOptions: async (_, o) => { if (o.baseOptions.delegate === 'GPU' && !on.gpu) throw new Error('no gpu'); return { detectForVideo: () => { const f = on.shot || S[on.sample].face; return f ? { faceLandmarks: [on.shot?.landmarks || front], faceBlendshapes: [{ categories: Object.entries(f.blendshapes).map(([categoryName, score]) => ({ categoryName, score })) }], facialTransformationMatrixes: [{ data: f.matrix }] } : { faceBlendshapes: [] }; } }; } },
+  ImageSegmenter: { createFromOptions: async () => { if (!on.partsOk) throw new Error('offline'); return { segment: () => { on.cut++; return { categoryMask: { width: on.shot.width, height: on.shot.height, getAsUint8Array: () => on.shot.mask, close() {} } }; } }; } },
   PoseLandmarker: { createFromOptions: async () => ({ detectForVideo: () => { on.poseCalls++; const p = S[on.sample].pose; return p ? { landmarks: [p.landmarks], worldLandmarks: [p.worldLandmarks] } : { landmarks: [] }; } }) },
 });
 
@@ -53,6 +55,7 @@ assert.match(code, call2); code = code.replace(call2, 'globalThis.__faces()');
 const tmp = path.join(here, `.page.${process.pid}.mjs`); fs.writeFileSync(tmp, code);
 const app = await import(tmp).finally(() => fs.rmSync(tmp)); await wait(); 
 export const stage = await app.ready;
+export const pixels = () => { stage.redraw(); const px = new Uint8Array(SIZE * SIZE * 4); gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
 export const mean = () => { stage.redraw(); const px = new Uint8Array(SIZE * SIZE * 4); gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 3; i < px.length; i += 4) n += px[i] > 128; return n / SIZE ** 2; };
 export const meter = (k) => parseInt(meters.find((m) => m.dataset.key === k).style.width);
 
