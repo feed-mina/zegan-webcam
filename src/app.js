@@ -3,6 +3,7 @@ import { mountStage } from 'claymation/mount';
 import * as chick from './chick.js';
 import { createTracker } from './tracker.js';
 import { demoAt } from './demo.js';
+import { createFaceId, SAMPLES } from './face-id.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = {
@@ -19,7 +20,14 @@ const HINTS = {
   unsupported: '이 브라우저는 카메라를 쓸 수 없어요. 크롬이나 엣지로 열어 주세요',
 };
 
-let mode = 'idle', seen = null, status = 'off', hereSince = 0, goneAt = -1e9, helloUntil = 0, stage = null, stageError = '';
+const LEARN = {
+  load: '얼굴을 비교하는 도구를 받는 중이에요. 처음에는 조금 걸려요',
+  look: '얼굴을 익히는 중이에요. 정면을 보면서 고개를 아주 조금씩 움직여 주세요',
+  far: '조금 더 가까이 와 주세요', turned: '정면을 봐 주세요',
+};
+
+let mode = 'idle', seen = null, status = 'off', goneAt = -1e9, helloUntil = 0, stage = null, stageError = '';
+let hint = '', hintUntil = 0, hintSaid = '', learnText = '', words = '', puzzled = false, who = null, owed = false;   // owed: 돌아왔는데 아직 인사를 못 했다
 const now = () => performance.now();
 const meters = [...document.querySelectorAll('#side i')];
 const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
@@ -28,15 +36,39 @@ const tracker = createTracker({
   video: $('webcam'),
   onAct(act) {
     // 자리에 없다가 다시 나타나면 손을 흔들며 반긴다
-    if (act && !seen) { if (now() - goneAt > 2000) { helloUntil = now() + 1800; } hereSince = now(); }
-    if (!act && seen) goneAt = now();
+    if (act && !seen && now() - goneAt > 2000) { if (canKnow()) owed = true; else greet('안녕! 보여!'); }
+    if (!act && seen) { goneAt = now(); faceId.left(); }
     seen = act;
     for (const el of meters) el.style.width = Math.round((act?.face?.[el.dataset.key] || 0) * 100) + '%';
   },
-  onStatus(s) { status = s; $('hint').textContent = HINTS[s] || ''; },
+  onStatus(s) { status = s; hint = HINTS[s] || ''; showHint(); },
+  onFace: (landmarks, stamp) => faceId.look($('webcam'), landmarks, stamp),
 });
 
-function hello(act, t) {           // 반기는 동안에는 화면 오른쪽 팔을 흔들고 귀를 까딱인다
+const faceId = createFaceId({
+  onVerdict(verdict) {                       // 돌아온 뒤 처음 알아봤거나 사람이 바뀌었을 때만 말을 건다
+    if (owed || verdict !== who) greet(verdict === 'me' ? `${faceId.person.name}, 안녕!` : '누구세요?', verdict);
+    owed = false; who = verdict; showWho();
+  },
+  onLearn({ state, count, kept }) {
+    learnText = LEARN[state] ? `${LEARN[state]} (${count}/${SAMPLES})` : '';
+    if (state === 'done') { who = null; owed = true; say(kept ? '얼굴을 익혔어요. 이제 알아볼게요' : '얼굴을 익혔어요. 저장이 막혀 있어서 창을 닫으면 잊어요'); }
+    if (state === 'mixed') say('다른 얼굴이 함께 보여서 멈췄어요. 혼자 있을 때 다시 해 주세요');
+    showMe(); showHint();
+  },
+});
+const canKnow = () => faceId.person && !faceId.learning && faceId.info.state !== '못 켬';
+function greet(text, kind = 'me') { words = text; puzzled = kind === 'other'; helloUntil = now() + 2000; }
+function showHint() { $('hint').textContent = (status === 'lost' ? '' : learnText) || (now() < hintUntil ? hintSaid : hint); }
+function say(text) { hintSaid = text; hintUntil = now() + 4000; showHint(); }
+function showWho() {
+  $('who').hidden = !faceId.person;
+  if (faceId.person) $('who').textContent = faceId.info.state === '못 켬' ? '얼굴 비교 도구를 못 켰어요' : faceId.verdict === 'me' ? `알아봤어요: ${faceId.person.name}` : faceId.verdict === 'other' ? '모르는 얼굴이에요' : '누구인지 보는 중';
+}
+function showMe() { $('me').textContent = faceId.learning || learnText ? '그만 익히기' : faceId.person ? `내 얼굴: ${faceId.person.name}` : '내 얼굴 알려 주기'; showWho(); }
+
+function hello(act, t) {           // 반기는 동안에는 화면 오른쪽 팔을 흔들고 귀를 까딱인다. 모르는 사람이면 고개만 갸웃한다
+  if (puzzled) return { ...act, head: { ...act.head, tilt: 0.3 }, ears: 0.05 };
   const wave = Math.sin(t * 14);
   return { ...act, arms: { ...act.arms, L: [0.75 + 0.2 * wave, 0.75, 0.15] }, ears: 0.12 * wave };
 }
@@ -54,7 +86,7 @@ const scene = {
       const act = mode === 'demo' ? demoAt(t) : mode === 'cam' && seen ? (greeting ? hello(seen, t) : seen) : idle(t);
       live.pose(act, t);
       $('bubble').hidden = !greeting;
-      if (greeting) $('bubble').textContent = '안녕! 보여!';
+      if (greeting) $('bubble').textContent = words;
     } };
   },
 };
@@ -62,19 +94,44 @@ const scene = {
 function setCam(on) {
   mode = on ? 'cam' : 'idle';
   $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기';
-  press('cam', on); $('side').hidden = !on; $('center').hidden = !on;
+  press('cam', on); $('side').hidden = !on; $('center').hidden = !on; $('me').hidden = !on;
+  if (on) showMe(); else { faceId.cancel(); faceId.left(); learnText = ''; hintUntil = helloUntil = 0; who = null; owed = false; showHint(); }
   if (on) press('demo', false);
 }
 $('cam').onclick = () => {
   if (mode === 'cam') { tracker.stop(); setCam(false); return; }
   goneAt = -1e9; setCam(true);
-  tracker.start().catch((error) => { console.warn(error); setCam(false); });
+  tracker.start().then(() => { if (mode === 'cam' && faceId.person) wake(); }, (error) => { console.warn(error); setCam(false); });
+};
+// 얼굴 비교 도구는 등록했거나 등록하려 할 때만 받는다
+function wake() {
+  return faceId.ready().then(() => { showWho(); return true; }, (error) => {
+    console.warn(error); showWho();
+    if (owed) { owed = false; greet('안녕! 보여!'); }
+    return false;
+  });
+}
+$('me').onclick = () => {
+  if (faceId.learning || learnText) { faceId.cancel(); learnText = ''; showMe(); showHint(); return; }
+  $('name').value = faceId.person?.name || ''; $('forget').hidden = !faceId.person; $('meet').showModal();
+};
+$('name').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) $('learn').onclick(); };
+$('close').onclick = () => $('meet').close();
+$('forget').onclick = () => { faceId.forget(); who = null; owed = false; $('meet').close(); showMe(); say('등록한 얼굴을 지웠어요'); };
+$('learn').onclick = async () => {
+  const name = $('name').value.trim() || '친구';
+  $('meet').close(); learnText = LEARN.load; showMe(); showHint();
+  const ok = await wake();
+  if (!learnText || mode !== 'cam') return;                // 받는 동안 그만뒀다
+  learnText = '';
+  if (ok) faceId.learn(name); else say('얼굴 비교 도구를 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요');
+  showMe();
 };
 $('demo').onclick = () => {
   const on = mode !== 'demo';
   if (mode === 'cam') { tracker.stop(); setCam(false); }
   mode = on ? 'demo' : 'idle'; press('demo', on);
-  $('hint').textContent = on ? '웹캠 없이 움직임만 보여 주는 중이에요' : HINTS.off;
+  hint = on ? '웹캠 없이 움직임만 보여 주는 중이에요' : HINTS.off; showHint();
 };
 $('center').onclick = () => tracker.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); tracker.setArms(on); };
@@ -85,7 +142,8 @@ export const report = () => [
   '찰흙 병아리 상태', `단계: ${status}`, `얼굴 보임: ${seen ? '네' : '아니요'}`,
   `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`,
   `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`,
-  `오류: ${stageError || tracker.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`,
+  `얼굴 알아보기: ${faceId.info.state}, ${faceId.person ? '등록함' : '등록 안 함'}, 거리 ${Number.isFinite(faceId.info.close) ? faceId.info.close.toFixed(2) : '아직'}`,
+  `오류: ${stageError || tracker.info.error || faceId.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`,
 ].join('\n');
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; }
@@ -95,10 +153,11 @@ $('copy').onclick = async () => {
 setInterval(() => {
   if (mode !== 'cam') return;
   $('speed').textContent = tracker.info.fps ? `1초에 ${tracker.info.fps.toFixed(0)}번 읽는 중` : '준비 중';
+  showHint();
   if (!tracker.info.arms && tracker.info.armsOff) press('arms', false);
 }, 500);
 
-$('hint').textContent = HINTS.off;
+hint = HINTS.off; showHint();
 export const ready = mountStage({ scene, canvas: $('clay'), note: $('note'), clear: true, pixelRatio: 1.5, maxPixels: 9e5 })
   .then((s) => { stage = s; s.play(); return s; })
   .catch((error) => { stageError = String(error?.message || error); $('note').textContent = '3D 화면을 띄우지 못했어요. 브라우저 설정의 "그래픽 가속 사용"을 켜고 다시 열어 주세요'; });
