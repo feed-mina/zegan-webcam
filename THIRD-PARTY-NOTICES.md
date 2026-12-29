@@ -58,3 +58,14 @@ THE SOFTWARE.
 ## GNM 예시 얼굴 (https://github.com/google/gnm)
 
 `docs/look-alike.webp` 그림의 얼굴과 `tests/faces.json`의 숫자는 GNM 저장소에 든 합성 예시 얼굴(Copyright Google LLC, Apache License 2.0)을 줄이고 숫자로 바꾼 것이에요. `clay-chick.html` 안에는 들어 있지 않아요. 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
+
+## GNM 얼굴 틀과 맞추는 계산 (https://github.com/google/gnm, https://github.com/google/xrblocks)
+
+`soft-chick.html`과 `src/soft/gnm/`에 들어 있어요. Copyright Google LLC, Apache License 2.0.
+
+- `FaceFit.js`, `FaceCorrespondence.js`: google/xrblocks 의 `samples/avatar_lab/gnm` 파일 그대로예요. 원래 계산은 https://github.com/edualvarado/gnm-webcam-puppet (Apache-2.0)에서 왔어요.
+- `model-lite.js`: google/xrblocks 의 `assets-gnm/gnm_head_web.bin`(GNM head 3.0)에서 얼굴 점 473개 자리의 생김새 성분 24개만 뽑은 것이에요. 값은 고치지 않았어요.
+
+`tests/bodies.json`은 MediaPipe 공개 예시 사진에서 읽은 몸과 손 점의 숫자예요. 사진은 들어 있지 않아요.
+
+라이선스 글: https://www.apache.org/licenses/LICENSE-2.0

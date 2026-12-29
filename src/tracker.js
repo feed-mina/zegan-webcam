@@ -9,13 +9,14 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
 const MODELS = {
   face: MODEL + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
   pose: MODEL + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  hands: MODEL + 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
   parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
-  let vision = null, files = null, face = null, pose = null, stream = null, running = false, raf = 0, session = 0;
-  let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, status = '';
-  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', error: '' };
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+  let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
+  let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
+  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', error: '' };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
   // 인식 프로그램은 두 개를 한꺼번에 켜면 서로 부딪친다. 줄을 세워 하나씩 켠다
@@ -39,7 +40,11 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
   async function loadPose() {
     if (pose || !info.arms) return;
     try { pose = await make('PoseLandmarker', { baseOptions: { modelAssetPath: MODELS.pose }, numPoses: 1 }); }
-    catch (error) { info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); }
+    catch (error) { info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); return; }
+    // 손가락(약 8MB)은 원하는 화면에서만, 몸을 다 켠 다음에 받는다
+    if (hand || !info.fingers) return;
+    try { hand = await make('HandLandmarker', { baseOptions: { modelAssetPath: MODELS.hands }, numHands: 2 }); }
+    catch (error) { info.fingers = false; info.fingersOff = '손가락 인식을 켜지 못함'; info.error = String(error?.message || error); }
   }
 
   // 사진에서 머리카락, 피부, 옷을 나누는 모델(약 16MB). "내 모습 읽기"를 누를 때만 받는다.
@@ -71,18 +76,22 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
     let seen;
     try {
       seen = readFace(stamp);
-      if (!info.arms) lastPose = null; else if (pose && turn++ % 2 === 0) lastPose = readPose(stamp);
+      if (!info.arms) { lastPose = null; lastHands = []; }
+      else if (pose && turn++ % 2 === 0) lastPose = readPose(stamp);
+      else if (hand && info.fingers) { const r = hand.detectForVideo(video, stamp), sides = r.handedness || r.handednesses || []; lastHands = (r.landmarks || []).map((landmarks, i) => ({ landmarks, worldLandmarks: r.worldLandmarks[i], side: sides[i]?.[0]?.categoryName })); }
+      if (!info.fingers) lastHands = [];
     } catch (error) { info.error = String(error?.message || error); return; }
     const cost = performance.now() - stamp;
     info.cost = info.cost ? info.cost * 0.92 + cost * 0.08 : cost;
     info.fps = info.fps ? info.fps * 0.92 + (1 / dt) * 0.08 : 1 / dt;
     // 느린 컴퓨터에서는 팔을 저절로 끄고 얼굴에 힘을 몰아준다
-    if (info.arms && pose && turn > 40 && info.cost > 110) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
+    if (hand && info.arms && info.fingers && turn > 40 && info.cost > 90) { info.fingers = false; info.fingersOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; turn = 0; }
+    else if (info.arms && pose && turn > 40 && info.cost > 110) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
 
     const next = solve(seen, lastPose, memory, dt, video.videoWidth / video.videoHeight || 4 / 3);
     if (next.found) { act = smooth(act, next, dt); lastSeen = stamp; }
     if (stamp - lastSeen > 700) { act = null; onAct(null); report('lost'); return; }
-    onAct(act);
+    onAct(act); onBody?.(lastPose, lastHands);
     if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp, seen);
     report(next.calibrating ? 'calibrating' : 'tracking');
   }
@@ -108,7 +117,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
     try { await video.play(); await load(); }
     catch (error) { info.error = String(error?.message || error); if (mine === session) { closeCamera(); report('offline'); } throw error; }
     if (mine !== session) return;
-    running = true; memory = {}; act = null; lastPose = null; lastTime = -1; turn = 0; info.cost = info.fps = 0;
+    running = true; memory = {}; act = null; lastPose = null; lastHands = []; lastTime = -1; turn = 0; info.cost = info.fps = 0;
     lastSeen = lastStamp = performance.now();
     report('calibrating'); tick();
     loadPose();                              // 얼굴부터 따라 하게 하고, 몸 인식은 뒤에서 받아 온다
@@ -118,6 +127,6 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
   return {
     start, stop, info, loadSegmenter,
     recenter() { memory = {}; },
-    setArms(on) { info.arms = on; info.armsOff = ''; info.cost = 0; turn = 0; if (on && running) loadPose(); },
+    setArms(on) { info.arms = on; info.armsOff = ''; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose(); },
   };
 }

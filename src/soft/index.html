@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나를 따라 하는 3D 병아리</title>
+<style>
+  :root { --ink: #46331f; --card: #fffaf0; --line: #d9d3bf; --go: #d9860f; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; } html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: linear-gradient(#c6e9f1, #dff5fb); color: var(--ink); font: 15px/1.5 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
+  header { padding: 14px 20px 0; } h1 { margin: 0; font-size: 20px; } header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  main { flex: 1; min-height: 0; position: relative; } #clay { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+  #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; pointer-events: none; transition: opacity .3s; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; padding: 0 12px; min-height: 1.5em; }
+  #webcam { position: absolute; right: 16px; top: 12px; width: 180px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 12px; border: 4px solid var(--card); background: #2d2418; }
+  #knobs { position: absolute; left: 16px; top: 12px; width: 230px; padding: 10px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+  #knobs label { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 6px; margin: 6px 0; }
+  #knobs select, #knobs input { font: inherit; color: inherit; width: 100%; accent-color: var(--go); }
+  footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  button:hover { border-color: var(--go); } button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+  button[aria-pressed="true"]:not(.main) { background: #ffdf8f; border-color: var(--go); font-weight: 700; } button.main { background: #8a4f10; border-color: #8a4f10; color: #fff; font-weight: 700; }
+  @media (max-width: 640px) { #knobs { left: 8px; width: 170px; padding: 8px; font-size: 12px; } #knobs label { grid-template-columns: 1fr; gap: 1px; } #webcam { width: 110px; right: 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>나를 따라 하는 3D 병아리</h1>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요. "내 얼굴로"를 고르면 얼굴 비율과 색만 숫자로 이 브라우저에 남고, 언제든 지울 수 있어요.</p>
+  <div class="tabs"><button id="chick" aria-pressed="true">병아리</button><button id="mid" aria-pressed="false">코와 입이 있는 얼굴</button><button id="mine" aria-pressed="false">내 얼굴로</button></div>
+</header>
+<main>
+  <canvas id="clay" role="img" aria-label="노란 후드티를 입은 캐릭터"></canvas>
+  <div id="note">캐릭터를 만드는 중이에요…</div>
+  <video id="webcam" playsinline muted hidden></video>
+  <section id="knobs" aria-label="내 얼굴 고치기" hidden>
+    <label>머리 길이 <select id="k_hair"><option value="auto">읽은 대로</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
+    <label>앞머리 <select id="k_bangs"><option value="auto">읽은 대로</option><option value="yes">있음</option><option value="no">없음</option></select></label>
+    <label>안경 <select id="k_glasses"><option value="">안 씀</option><option value="1">씀</option></select></label>
+    <label>특징 살리기 <input id="k_amount" type="range" min="0" max="1.6" step="0.1"></label>
+    <label>피부 밝기 <input id="k_tone" type="range" min="-1" max="1" step="0.1"></label>
+    <button id="erase">읽은 얼굴 지우기</button>
+  </section>
+  <div id="hint" aria-live="polite"></div>
+</main>
+<footer>
+  <button id="cam" class="main" aria-pressed="false">웹캠 켜기</button>
+  <button id="read" hidden>내 얼굴 읽기</button>
+  <button id="center" hidden>지금을 정면으로</button>
+  <button id="arms" aria-pressed="true" hidden>팔도 따라 하기</button>
+  <button id="whole">얼굴 보기</button>
+  <button id="copy">상태 복사</button>
+</footer>
+<!--APP-->
+</body>
+</html>

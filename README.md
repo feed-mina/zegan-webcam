@@ -2,7 +2,21 @@
 
 웹캠에 비친 고개, 표정, 팔을 코드로 빚은 노란 찰흙 병아리가 따라 해요. 내 얼굴을 한 번 알려 주면 알아보고 이름도 불러요. 병아리 대신 **나를 닮은 찰흙 캐릭터**로 바꿀 수도 있어요.
 
-## 바로 켜 보기
+## 3D 병아리
+
+![후드티를 입은 3D 병아리가 손을 흔들고, 윙크하고, 하트를 만들고, 만세를 하는 모습](docs/soft-chick.webp)
+
+찰흙 대신 말랑한 인형처럼 생긴 병아리예요. 표정과 팔에 더해 **손가락과 옷 주름**까지 움직여요. 찰흙 병아리와 따로 도는 화면이라, 둘 다 쓸 수 있어요.
+
+1. [soft-chick.html](soft-chick.html)을 내려받아 크롬이나 엣지로 열고 **웹캠 켜기**를 눌러요.
+2. 편안한 얼굴로 1초쯤 정면을 보면 그 얼굴을 기준으로 삼아요. 표정이 어긋나 보이면 **지금을 정면으로**를 눌러요.
+3. 웃고, 윙크하고, 손을 들어 손가락을 펴 보세요. 손은 화면 안에 보여야 따라 해요.
+
+얼굴은 구글의 3D 얼굴 모델 GNM에서 얼굴 점 자리만 뽑은 작은 틀(약 45KB)로 재요. 그래서 따로 켤 서버가 없어요. 컴퓨터가 느리면 손가락, 팔 순서로 저절로 꺼져요.
+
+**내 얼굴로**를 고르면 웹캠으로 잰 얼굴형, 눈, 코, 입, 머리를 담은 얼굴로 바뀌어요. 사진은 남기지 않고 숫자만 이 브라우저에 저장하고, **읽은 얼굴 지우기**로 지울 수 있어요.
+
+## 바로 켜 보기 (찰흙 병아리)
 
 1. [clay-chick.html](clay-chick.html)을 내려받아 크롬이나 엣지로 열어요. 인터넷이 연결되어 있어야 해요.
 2. **웹캠 켜기**를 누르고 카메라를 허용해요.
@@ -47,9 +61,9 @@ Node 22 이상이 있어야 해요.
 
 ```bash
 npm install
-npm run dev      # 크롬에서 http://localhost:5173 열기
-npm run build    # clay-chick.html 다시 만들기
-npm test         # 시험 42개 돌리기 (3분쯤)
+npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
+npm run build    # clay-chick.html, soft-chick.html 다시 만들기
+npm test         # 시험 52개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -63,13 +77,20 @@ npm test         # 시험 42개 돌리기 (3분쯤)
 | `src/person.js` | 그 숫자로 닮은 찰흙 캐릭터를 빚어요 |
 | `src/demo.js` | 웹캠이 꺼져 있을 때 혼자 움직이는 동작이에요 |
 | `src/app.js`, `src/index.html` | 화면과 버튼이에요 |
+| `src/soft/face.js` | 얼굴 점이 무표정에서 몇 mm 움직였는지 재서 3D 병아리의 표정으로 바꿔요 |
+| `src/soft/body.js` | 몸 점과 손 점을 팔, 손가락, 몸 기울기로 바꿔요 |
+| `src/soft/hero.js`, `hoodie.js`, `cloth.js` | 3D 병아리의 얼굴과 후드, 옷과 손, 천 재질을 만들어요 |
+| `src/soft/looks.js` | 얼굴 세 가지(병아리, 코와 입, 내 얼굴)의 생김새 값이에요 |
+| `src/soft/gnm/` | GNM 얼굴 틀과 맞추는 계산이에요 |
+| `src/soft/app.js`, `index.html` | 3D 병아리 화면이에요 |
 
 ## 지금 상태
 
+- 3D 병아리: 예시 얼굴과 예시 사진으로만 확인했어요. 진짜 웹캠에서 얼마나 빠른지는 아직 몰라요.
 - 따라 하기: 노트북 웹캠으로 잘 움직이는 것을 확인했어요 (2026-12-29).
 - 알아보기: 노트북 웹캠으로 확인했어요 (2026-12-29). 한 번에 한 사람만 등록할 수 있어요.
 - 나 닮은 캐릭터: 예시 얼굴로만 확인했어요. 진짜 웹캠에서는 아직이에요. 안경은 저절로 알아채지 못해서 직접 골라야 해요.
 
 ## 쓴 도구
 
-[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 [google/gnm](https://github.com/google/gnm)의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
+[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 3D 병아리의 얼굴 틀과 맞추는 계산은 [google/gnm](https://github.com/google/gnm)과 [google/xrblocks](https://github.com/google/xrblocks)(Apache-2.0)에서 왔어요. 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 google/gnm의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.

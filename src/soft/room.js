@@ -1,0 +1,4 @@
+// 창문 하나, 되비침 하나, 뒤쪽 테두리 빛이 있는 방
+export function room(THREE){const w=256,h=128,d=new Float32Array(w*h*4),box=(x,y,cx,cy,rx,ry,p=6)=>Math.exp(-(Math.abs((x-cx)/rx)**p)-(Math.abs((y-cy)/ry)**p));
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=i/w,y=j/h,k=(j*w+i)*4,up=y;const base=.18+.55*up;let r=base*1.0,g=base*1.0,b=base*1.06;const win=box(x,y,.62,.74,.075,.12)*9,fill=box(x,y,.90,.6,.06,.2)*2.2,rim=box(x,y,.25,.72,.12,.12)*4;r+=win*1.0+fill*.8+rim;g+=win*.96+fill*.9+rim;b+=win*.88+fill*1.05+rim*1.05;if(y<.45){const m=(.45-y)/.45;r+=.22*m;g+=.17*m;b+=.10*m;}d[k]=r;d[k+1]=g;d[k+2]=b;d[k+3]=1;}
+ const t=new THREE.DataTexture(d,w,h,THREE.RGBAFormat,THREE.FloatType);t.mapping=THREE.EquirectangularReflectionMapping;t.magFilter=t.minFilter=THREE.LinearFilter;t.wrapS=THREE.RepeatWrapping;t.needsUpdate=true;return t;}
