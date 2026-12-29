@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나를 따라 하는 찰흙 병아리</title>
+<style>
+  :root { --ink: #4b3a24; --paper: #f4ecd9; --card: #fffaf0; --line: #e2d3b2; --go: #e0902f; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.5 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
+  body.green { background: #00b140; }
+  body.green header, body.green #side, body.green #hint { visibility: hidden; }
+  header { padding: 14px 20px 0; }
+  h1 { margin: 0; font-size: 20px; }
+  header p { margin: 2px 0 0; font-size: 13px; opacity: .8; }
+  main { flex: 1; min-height: 0; position: relative; }
+  #clay { display: block; width: 100%; height: 100%; }
+  #note { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; transition: opacity .3s; }
+  #bubble { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); padding: 6px 18px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 700; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 14px; padding: 0 12px; }
+  #side { position: absolute; right: 16px; top: 12px; width: 190px; padding: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
+  #side video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #2d2418; margin-bottom: 8px; }
+  #side p { margin: 0 0 8px; opacity: .8; }
+  .m { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; }
+  .m span { height: 6px; border-radius: 3px; background: #efe4cb; overflow: hidden; }
+  .m i { display: block; height: 100%; width: 0; background: var(--go); }
+  footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  button:hover { border-color: var(--go); }
+  button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+  button.main { background: #8a4f10; border-color: #8a4f10; color: #fff; font-weight: 700; }
+  button[aria-pressed="true"]:not(.main) { background: #f8dfa9; border-color: var(--go); }
+  @media (max-width: 640px) { #side { width: 128px; right: 8px; padding: 6px; } .m { grid-template-columns: 1fr; gap: 1px; } header { padding: 10px 12px 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>나를 따라 하는 찰흙 병아리</h1>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요.</p>
+</header>
+<main>
+  <canvas id="clay" role="img" aria-label="토끼 귀 후드를 쓴 노란 찰흙 병아리"></canvas>
+  <div id="note">찰흙을 빚는 중이에요…</div>
+  <div id="bubble" hidden></div>
+  <div id="side" hidden>
+    <video id="webcam" playsinline muted></video>
+    <p id="speed"></p>
+    <div class="m">왼쪽 눈<span><i data-key="eyeBlinkRight"></i></span></div>
+    <div class="m">오른쪽 눈<span><i data-key="eyeBlinkLeft"></i></span></div>
+    <div class="m">입 벌림<span><i data-key="jawOpen"></i></span></div>
+    <div class="m">웃음<span><i data-key="mouthSmile"></i></span></div>
+    <div class="m">놀람<span><i data-key="surprise"></i></span></div>
+  </div>
+  <div id="hint" aria-live="polite"></div>
+</main>
+<footer>
+  <button id="cam" class="main" aria-pressed="false">웹캠 켜기</button>
+  <button id="demo" aria-pressed="false">시범 보기</button>
+  <button id="center" hidden>지금을 정면으로</button>
+  <button id="arms" aria-pressed="true">팔도 따라 하기</button>
+  <button id="green" aria-pressed="false">초록 배경</button>
+  <button id="copy">상태 복사</button>
+</footer>
+<!--APP-->
+</body>
+</html>

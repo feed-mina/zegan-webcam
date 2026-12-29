@@ -1,0 +1,12 @@
+{
+  "name": "zegan-webcam",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs --serve",
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": { "claymation": "1.6.0", "three": "0.162.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
