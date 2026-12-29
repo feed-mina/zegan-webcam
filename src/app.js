@@ -4,6 +4,7 @@ import * as chick from './chick.js';
 import { createTracker } from './tracker.js';
 import { demoAt } from './demo.js';
 import { createFaceId, SAMPLES } from './face-id.js';
+import { createGnm } from './gnm.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = {
@@ -32,8 +33,12 @@ const now = () => performance.now();
 const meters = [...document.querySelectorAll('#side i')];
 const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
 
+// gnm/server.py 로 열었을 때만 켜진다. 파일로 열면 지금까지와 똑같이 움직인다
+const gnmMode = document.documentElement?.dataset?.gnm || '';
+const gnm = gnmMode ? createGnm({ url: `ws://${location.host}/ws` }) : null;
+
 const tracker = createTracker({
-  video: $('webcam'),
+  video: $('webcam'), gnm, wantsFace: () => faceId.learning || !!faceId.person,
   onAct(act) {
     // 자리에 없다가 다시 나타나면 손을 흔들며 반긴다
     if (act && !seen && now() - goneAt > 2000) { if (canKnow()) owed = true; else greet('안녕! 보여!'); }
@@ -135,6 +140,8 @@ $('demo').onclick = () => {
 };
 $('center').onclick = () => tracker.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); tracker.setArms(on); };
+if (gnm) { $('gnm').hidden = false; tracker.setGnm(true); }
+$('gnm').onclick = () => { const on = $('gnm').getAttribute('aria-pressed') !== 'true'; press('gnm', on); tracker.setGnm(on); };
 $('green').onclick = () => { const on = document.body.classList.toggle('green'); press('green', on); };
 
 // 문제가 생겼을 때 붙여 넣어 알려 줄 수 있는 짧은 상태 글. 영상이나 얼굴 정보는 들어가지 않는다
@@ -143,6 +150,7 @@ export const report = () => [
   `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`,
   `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`,
   `얼굴 알아보기: ${faceId.info.state}, ${faceId.person ? '등록함' : '등록 안 함'}, 거리 ${Number.isFinite(faceId.info.close) ? faceId.info.close.toFixed(2) : '아직'}`,
+  ...(gnm ? [`GNM: ${gnmMode}, ${tracker.info.gnm ? gnm.info.state : '안 씀'}, 한 장에 ${gnm.info.ms.toFixed(0)}ms ${gnm.info.error}`] : []),
   `오류: ${stageError || tracker.info.error || faceId.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`,
 ].join('\n');
 $('copy').onclick = async () => {
@@ -150,9 +158,14 @@ $('copy').onclick = async () => {
   catch { prompt('아래 글을 복사해 주세요', report()); }
   setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500);
 };
+function speedText() {
+  if (!tracker.info.fps) return '준비 중';
+  if (!tracker.info.gnm) return `1초에 ${tracker.info.fps.toFixed(0)}번 읽는 중`;
+  return gnm.info.state === '켜짐' ? `GNM${gnmMode === 'precise' ? ' 정밀' : ''}: 한 장에 ${gnm.info.ms.toFixed(0)}ms` : 'GNM 서버를 기다리며 원래 방법으로 읽는 중';
+}
 setInterval(() => {
   if (mode !== 'cam') return;
-  $('speed').textContent = tracker.info.fps ? `1초에 ${tracker.info.fps.toFixed(0)}번 읽는 중` : '준비 중';
+  $('speed').textContent = speedText();
   showHint();
   if (!tracker.info.arms && tracker.info.armsOff) press('arms', false);
 }, 500);

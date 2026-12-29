@@ -11,10 +11,11 @@ const MODELS = {
   pose: MODEL + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
 };
 
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, wantsFace = () => false, gnm = null, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
   let vision = null, files = null, face = null, pose = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, status = '';
-  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', error: '' };
+  let useGnm = false, wasLinked = false, gnmFace = null, gnmStamp = 0, faceStamp = 0;
+  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', error: '', gnm: false };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
   // 그래픽 칩으로 먼저 해 보고, 안 되면 보통 칩으로 돌린다
@@ -42,6 +43,18 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
     if (!shapes) return null;
     return { blendshapes: Object.fromEntries(shapes.categories.map((c) => [c.categoryName, c.score])), matrix: r.facialTransformationMatrixes?.[0]?.data || null, landmarks: r.faceLandmarks?.[0] || null };
   }
+  // GNM 이 고개와 표정을 맡는다. MediaPipe 얼굴 읽기는 '누구인지'를 볼 자리를 찾을 때만 가끔 돌린다
+  function readGnm(stamp) {
+    const linked = gnm.info.state === '켜짐';
+    if (linked !== wasLinked) { wasLinked = linked; gnmFace = null; gnmStamp = stamp; memory = {}; }   // 읽는 쪽이 바뀌면 정면을 다시 잡는다
+    if (!linked) return readFace(stamp);      // 서버가 꺼져 있으면 원래 방법으로 이어 간다
+    gnm.send(video, stamp);
+    const got = gnm.take();
+    if (got) { gnmFace = got.face; gnmStamp = stamp; } else if (stamp - gnmStamp > 6000) gnmFace = null;
+    let landmarks = null;
+    if (gnmFace && wantsFace() && stamp - faceStamp > 300) { faceStamp = stamp; landmarks = readFace(stamp)?.landmarks || null; }
+    return gnmFace && { ...gnmFace, landmarks };
+  }
   function readPose(stamp) {
     const r = pose.detectForVideo(video, stamp);
     return r.landmarks?.[0] ? { landmarks: r.landmarks[0], worldLandmarks: r.worldLandmarks[0] } : null;
@@ -57,7 +70,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
     lastTime = video.currentTime; lastStamp = stamp;
     let seen;
     try {
-      seen = readFace(stamp);
+      seen = useGnm ? readGnm(stamp) : readFace(stamp);
       if (!info.arms) lastPose = null; else if (pose && turn++ % 2 === 0) lastPose = readPose(stamp);
     } catch (error) { info.error = String(error?.message || error); return; }
     const cost = performance.now() - stamp;
@@ -97,14 +110,17 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadV
     if (mine !== session) return;
     running = true; memory = {}; act = null; lastPose = null; lastTime = -1; turn = 0; info.cost = info.fps = 0;
     lastSeen = lastStamp = performance.now();
+    if (useGnm) gnm.start();
+    gnmFace = null; gnmStamp = faceStamp = lastStamp;
     report('calibrating'); tick();
     loadPose();                              // 얼굴부터 따라 하게 하고, 몸 인식은 뒤에서 받아 온다
   }
-  function stop() { session++; running = false; cancelAnimationFrame(raf); closeCamera(); act = null; onAct(null); report('off'); }
+  function stop() { session++; running = false; gnm?.stop(); cancelAnimationFrame(raf); closeCamera(); act = null; onAct(null); report('off'); }
 
   return {
     start, stop, info,
-    recenter() { memory = {}; },
+    recenter() { memory = {}; gnm?.reset(); },
+    setGnm(on) { useGnm = info.gnm = on; wasLinked = false; gnmFace = null; memory = {}; act = null; if (on && running) gnm.start(); else gnm.stop(); },
     setArms(on) { info.arms = on; info.armsOff = ''; info.cost = 0; turn = 0; if (on && running) loadPose(); },
   };
 }
