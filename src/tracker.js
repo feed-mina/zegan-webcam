@@ -9,6 +9,7 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
 const MODELS = {
   face: MODEL + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
   pose: MODEL + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
 export function createTracker({ video, onAct, onStatus, onFace = () => {}, wantsFace = () => false, gnm = null, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
@@ -18,11 +19,15 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, wants
   const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', error: '', gnm: false };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
+  // 인식 프로그램은 두 개를 한꺼번에 켜면 서로 부딪친다. 줄을 세워 하나씩 켠다
+  let line = Promise.resolve();
+  const inTurn = (job) => (line = line.then(job, job));
+
   // 그래픽 칩으로 먼저 해 보고, 안 되면 보통 칩으로 돌린다
   async function make(kind, options) {
     for (const delegate of ['GPU', 'CPU']) {
       try {
-        const made = await vision[kind].createFromOptions(files, { ...options, baseOptions: { ...options.baseOptions, delegate }, runningMode: 'VIDEO' });
+        const made = await inTurn(() => vision[kind].createFromOptions(files, { ...options, baseOptions: { ...options.baseOptions, delegate }, runningMode: 'VIDEO' }));
         if (kind === 'FaceLandmarker') info.delegate = delegate; return made;
       } catch (error) { if (delegate === 'CPU') throw error; console.warn(error); }
     }
@@ -38,12 +43,20 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, wants
     catch (error) { info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); }
   }
 
+  // 사진에서 머리카락, 피부, 옷을 나누는 모델(약 16MB). "내 모습 읽기"를 누를 때만 받는다.
+  // 열 번만 쓰므로 빠른 그래픽 칩 대신 어디서나 똑같이 도는 보통 칩으로 돌린다
+  async function loadSegmenter() {
+    vision ||= await loadVision();
+    files ||= await vision.FilesetResolver.forVisionTasks(LIBRARY + '/wasm');
+    return inTurn(() => vision.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: MODELS.parts, delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: true, outputConfidenceMasks: false }));
+  }
+
   function readFace(stamp) {
     const r = face.detectForVideo(video, stamp), shapes = r.faceBlendshapes?.[0];
     if (!shapes) return null;
     return { blendshapes: Object.fromEntries(shapes.categories.map((c) => [c.categoryName, c.score])), matrix: r.facialTransformationMatrixes?.[0]?.data || null, landmarks: r.faceLandmarks?.[0] || null };
   }
-  // GNM 이 고개와 표정을 맡는다. MediaPipe 얼굴 읽기는 '누구인지'를 볼 자리를 찾을 때만 가끔 돌린다
+  // GNM 이 고개와 표정을 맡는다. MediaPipe 얼굴 읽기는 '누구인지'나 '어떤 모습인지'를 볼 때만 가끔 돌린다
   function readGnm(stamp) {
     const linked = gnm.info.state === '켜짐';
     if (linked !== wasLinked) { wasLinked = linked; gnmFace = null; gnmStamp = stamp; memory = {}; }   // 읽는 쪽이 바뀌면 정면을 다시 잡는다
@@ -51,9 +64,9 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, wants
     gnm.send(video, stamp);
     const got = gnm.take();
     if (got) { gnmFace = got.face; gnmStamp = stamp; } else if (stamp - gnmStamp > 6000) gnmFace = null;
-    let landmarks = null;
-    if (gnmFace && wantsFace() && stamp - faceStamp > 300) { faceStamp = stamp; landmarks = readFace(stamp)?.landmarks || null; }
-    return gnmFace && { ...gnmFace, landmarks };
+    let read = null;
+    if (gnmFace && wantsFace() && stamp - faceStamp > 300) { faceStamp = stamp; read = readFace(stamp); }
+    return gnmFace && { ...gnmFace, landmarks: read?.landmarks || null, read };
   }
   function readPose(stamp) {
     const r = pose.detectForVideo(video, stamp);
@@ -83,7 +96,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, wants
     if (next.found) { act = smooth(act, next, dt); lastSeen = stamp; }
     if (stamp - lastSeen > 700) { act = null; onAct(null); report('lost'); return; }
     onAct(act);
-    if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp);
+    if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp, seen.read || seen);
     report(next.calibrating ? 'calibrating' : 'tracking');
   }
 
@@ -118,7 +131,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, wants
   function stop() { session++; running = false; gnm?.stop(); cancelAnimationFrame(raf); closeCamera(); act = null; onAct(null); report('off'); }
 
   return {
-    start, stop, info,
+    start, stop, info, loadSegmenter,
     recenter() { memory = {}; gnm?.reset(); },
     setGnm(on) { useGnm = info.gnm = on; wasLinked = false; gnmFace = null; memory = {}; act = null; if (on && running) gnm.start(); else gnm.stop(); },
     setArms(on) { info.arms = on; info.armsOff = ''; info.cost = 0; turn = 0; if (on && running) loadPose(); },

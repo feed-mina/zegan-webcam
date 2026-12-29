@@ -37,13 +37,20 @@
   dialog h2 { margin: 0; font-size: 18px; } dialog p { margin: 8px 0; } dialog .small { font-size: 13px; opacity: .85; }
   dialog input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; width: 12em; }
   dialog div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  @media (max-width: 640px) { #side { width: 128px; right: 8px; padding: 6px; } .m { grid-template-columns: 1fr; gap: 1px; } header { padding: 10px 12px 0; } }
+  #mold { position: absolute; left: 16px; top: 12px; width: 236px; max-height: calc(100% - 24px); overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+  #mold h2 { margin: 0 0 4px; font-size: 15px; } #mold p { margin: 0 0 8px; opacity: .85; }
+  #mold label { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 6px; margin: 6px 0; }
+  #mold select, #mold input { font: inherit; color: inherit; width: 100%; accent-color: var(--go); } #mold select { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }
+  #mold input[type=color] { height: 28px; padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #mold .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } #mold button { padding: 5px 12px; }
+  body.green #mold { visibility: hidden; }
+  @media (max-width: 640px) { #mold { left: 8px; width: 190px; padding: 8px; font-size: 12px; } #mold label { grid-template-columns: 1fr; gap: 1px; } #side { width: 128px; right: 8px; padding: 6px; } .m { grid-template-columns: 1fr; gap: 1px; } header { padding: 10px 12px 0; } }
 </style>
 </head>
 <body>
 <header>
   <h1>나를 따라 하는 찰흙 병아리</h1>
-  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요. 얼굴을 알려 주면 숫자로 바꿔 이 브라우저에만 남겨요.</p>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요. 얼굴을 알려 주거나 내 모습을 읽으면, 사진이 아니라 숫자만 이 브라우저에 남겨요.</p>
 </header>
 <main>
   <canvas id="clay" role="img" aria-label="토끼 귀 후드를 쓴 노란 찰흙 병아리"></canvas>
@@ -59,11 +66,27 @@
     <div class="m">웃음<span><i data-key="mouthSmile"></i></span></div>
     <div class="m">놀람<span><i data-key="surprise"></i></span></div>
   </div>
+  <section id="mold" aria-labelledby="moldTitle" hidden>
+    <h2 id="moldTitle">나 닮은 캐릭터</h2>
+    <p id="moldText"></p>
+    <button id="read" class="main">내 모습 읽기</button>
+    <div id="knobs" hidden>
+      <label>머리 모양 <select id="k_hair"><option value="auto">읽은 대로</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
+      <label>앞머리 <select id="k_bangs"><option value="auto">읽은 대로</option><option value="yes">있음</option><option value="no">없음</option></select></label>
+      <label>머릿결 <select id="k_wave"><option value="">곧은 머리</option><option value="1">곱슬머리</option></select></label>
+      <label>안경 <select id="k_glasses"><option value="">안 씀</option><option value="1">씀</option></select></label>
+      <label>특징 살리기 <input id="k_amount" type="range" min="0" max="1.6" step="0.1"></label>
+      <label>피부 밝기 <input id="k_tone" type="range" min="-1" max="1" step="0.1"></label>
+      <label>옷 색 <input id="k_cloth" type="color"></label>
+      <div class="row"><button id="erase">읽은 모습 지우기</button></div>
+    </div>
+  </section>
   <div id="hint" aria-live="polite"></div>
 </main>
 <footer>
   <button id="cam" class="main" aria-pressed="false">웹캠 켜기</button>
   <button id="demo" aria-pressed="false">시범 보기</button>
+  <button id="like" aria-pressed="false">나 닮은 캐릭터</button>
   <button id="me" hidden>내 얼굴 알려 주기</button>
   <button id="center" hidden>지금을 정면으로</button>
   <button id="arms" aria-pressed="true">팔도 따라 하기</button>
