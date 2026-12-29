@@ -1,9 +1,11 @@
 /* 화면: 찰흙 병아리를 띄우고, 웹캠에서 읽은 연기 데이터를 넘긴다. */
 import { mountStage } from 'claymation/mount';
 import * as chick from './chick.js';
+import * as person from './person.js';
 import { createTracker } from './tracker.js';
 import { demoAt } from './demo.js';
 import { createFaceId, SAMPLES } from './face-id.js';
+import { createMe, SHOTS } from './me.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = {
@@ -26,6 +28,12 @@ const LEARN = {
   far: '조금 더 가까이 와 주세요', turned: '정면을 봐 주세요',
 };
 
+const READ = {
+  load: '머리카락과 옷을 나눠 보는 도구를 받는 중이에요 (16MB, 처음 한 번)',
+  look: '모습을 재는 중이에요. 정면을 보고 편안한 표정으로 있어 주세요',
+  far: '조금 더 가까이 와 주세요', near: '머리끝까지 보이게 조금 뒤로 가 주세요', turned: '정면을 봐 주세요', moving: '입을 다물고 편안한 표정을 지어 주세요',
+};
+
 let mode = 'idle', seen = null, status = 'off', goneAt = -1e9, helloUntil = 0, stage = null, stageError = '';
 let hint = '', hintUntil = 0, hintSaid = '', learnText = '', words = '', puzzled = false, who = null, owed = false;   // owed: 돌아왔는데 아직 인사를 못 했다
 const now = () => performance.now();
@@ -42,7 +50,7 @@ const tracker = createTracker({
     for (const el of meters) el.style.width = Math.round((act?.face?.[el.dataset.key] || 0) * 100) + '%';
   },
   onStatus(s) { status = s; hint = HINTS[s] || ''; showHint(); },
-  onFace: (landmarks, stamp) => faceId.look($('webcam'), landmarks, stamp),
+  onFace: (landmarks, stamp, seen) => { if (me.reading) me.see(seen, stamp); else faceId.look($('webcam'), landmarks, stamp); },
 });
 
 const faceId = createFaceId({
@@ -57,9 +65,59 @@ const faceId = createFaceId({
     showMe(); showHint();
   },
 });
+
+// ── 나 닮은 캐릭터: 한 번 재서 빚고, 움직임은 병아리와 같은 길로 받는다 ──
+let readText = '', shown = 'chick', cast = null;
+const me = createMe({
+  video: $('webcam'), loadSegmenter: tracker.loadSegmenter,
+  onRead({ state, count, kept }) {
+    readText = READ[state] ? `${READ[state]} (${count}/${SHOTS})` : '';
+    if (state === 'done') { show('person'); say(kept ? '다 읽었어요. 왼쪽에서 머리 모양과 옷 색을 바꿔 보세요' : '다 읽었어요. 저장이 막혀 있어서 창을 닫으면 잊어요'); }
+    if (state === 'stuck') say('정면 얼굴을 다 재지 못했어요. 밝은 곳에서 정면을 보고 다시 눌러 주세요');
+    if (state === 'broken') say('모습을 재지 못했어요. "상태 복사"를 눌러 알려 주세요');
+    showMold(); showHint();
+  },
+});
+function show(who) {                         // 'chick' 또는 'person'. 사람은 고를 때마다 새로 빚는다
+  shown = who === 'person' && me.look ? 'person' : 'chick'; me.turn(shown === 'person');
+  if (cast) try { cast(); } catch (error) { console.warn(error); stageError = String(error?.message || error); shown = 'chick'; cast(); }
+  $('clay').setAttribute('aria-label', shown === 'person' ? '나를 닮은 찰흙 캐릭터' : '토끼 귀 후드를 쓴 노란 찰흙 병아리');
+  press('like', shown === 'person'); showMold();
+}
+function showMold() {
+  const busy = me.reading || !!readText;
+  $('knobs').hidden = shown !== 'person' || busy;
+  $('read').textContent = busy ? '그만 읽기' : me.look ? '다시 읽기' : '내 모습 읽기';
+  $('moldText').textContent = busy ? '정면을 보면 저절로 재요. 모자와 마스크는 벗어 주세요.' : me.look ? '아래에서 바꾸면 바로 다시 빚어요.' : '정면 얼굴을 10번 재서 얼굴형, 눈, 머리 길이, 색을 숫자로 읽어요. 사진은 남기지 않아요.';
+  const wish = me.wish, cloth = me.look && '#' + person.plan(me.look, wish).color.cloth.toString(16).padStart(6, '0');
+  for (const k of ['hair', 'bangs', 'amount', 'tone']) $('k_' + k).value = String(wish[k]);
+  for (const k of ['wave', 'glasses']) $('k_' + k).value = wish[k] ? '1' : '';
+  $('k_cloth').value = cloth || '#7892b0';
+}
+for (const k of ['hair', 'bangs', 'wave', 'glasses', 'amount', 'tone', 'cloth']) $('k_' + k).onchange = () => {
+  const v = $('k_' + k).value; me.set({ [k]: k === 'wave' || k === 'glasses' ? !!v : k === 'amount' || k === 'tone' ? Number(v) : v }); show('person');
+};
+$('like').onclick = () => {
+  if (shown === 'person') { show('chick'); $('mold').hidden = true; return; }
+  if (me.look) { show('person'); $('mold').hidden = false; return; }
+  $('mold').hidden = !$('mold').hidden; if ($('mold').hidden) stopReading(); showMold();
+};
+$('erase').onclick = () => { me.forget(); show('chick'); $('mold').hidden = true; say('읽은 모습을 지웠어요'); };
+function stopReading() { me.cancel(); readText = ''; showMold(); showHint(); }
+$('read').onclick = async () => {
+  if (me.reading || readText) { stopReading(); return; }
+  if (faceId.learning || learnText) { faceId.cancel(); learnText = ''; showMe(); }
+  if (mode !== 'cam') $('cam').onclick();
+  readText = READ.load; showMold(); showHint();
+  const ok = await me.ready().then(() => true, (error) => { console.warn(error); return false; });
+  if (!readText || mode !== 'cam') { stopReading(); return; }     // 받는 동안 그만뒀거나 카메라가 꺼졌다
+  readText = '';
+  if (ok) me.start(); else { say('도구를 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); showMold(); }
+};
+
 const canKnow = () => faceId.person && !faceId.learning && faceId.info.state !== '못 켬';
 function greet(text, kind = 'me') { words = text; puzzled = kind === 'other'; helloUntil = now() + 2000; }
-function showHint() { $('hint').textContent = (status === 'lost' ? '' : learnText) || (now() < hintUntil ? hintSaid : hint); }
+function showHint() { $('hint').textContent = (status === 'lost' ? '' : readText || learnText) || (now() < hintUntil ? hintSaid : hint); }
 function say(text) { hintSaid = text; hintUntil = now() + 4000; showHint(); }
 function showWho() {
   $('who').hidden = !faceId.person;
@@ -80,8 +138,17 @@ function idle(t) {
 const scene = {
   meta: chick.meta,
   build(ctx) {
-    const live = chick.build(ctx);
-    return { ...live, update(t) {
+    // 병아리와 나를 각각 다른 묶음에 담아 두고, 고른 쪽만 보이게 한다
+    const { THREE, scene: world } = ctx, bird = new THREE.Group(); world.add(bird);
+    const chickLive = chick.build({ ...ctx, scene: bird }); let live = chickLive, mine = null, aspect = ctx.aspect;
+    cast = () => {
+      if (mine) { world.remove(mine); mine.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); mine = null; }
+      live = chickLive;
+      if (shown === 'person') { const group = new THREE.Group(); live = person.build({ ...ctx, aspect, scene: group, plan: person.plan(me.look, me.wish) }); mine = group; world.add(group); }
+      bird.visible = !mine; live.resize(aspect);
+    };
+    if (shown === 'person') cast();
+    return { resize(a) { aspect = a; live.resize(a); }, update(t) {
       const greeting = mode === 'cam' && seen && now() < helloUntil;
       const act = mode === 'demo' ? demoAt(t) : mode === 'cam' && seen ? (greeting ? hello(seen, t) : seen) : idle(t);
       live.pose(act, t);
@@ -95,7 +162,7 @@ function setCam(on) {
   mode = on ? 'cam' : 'idle';
   $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기';
   press('cam', on); $('side').hidden = !on; $('center').hidden = !on; $('me').hidden = !on;
-  if (on) showMe(); else { faceId.cancel(); faceId.left(); learnText = ''; hintUntil = helloUntil = 0; who = null; owed = false; showHint(); }
+  if (on) showMe(); else { stopReading(); faceId.cancel(); faceId.left(); learnText = ''; hintUntil = helloUntil = 0; who = null; owed = false; showHint(); }
   if (on) press('demo', false);
 }
 $('cam').onclick = () => {
@@ -120,7 +187,7 @@ $('close').onclick = () => $('meet').close();
 $('forget').onclick = () => { faceId.forget(); who = null; owed = false; $('meet').close(); showMe(); say('등록한 얼굴을 지웠어요'); };
 $('learn').onclick = async () => {
   const name = $('name').value.trim() || '친구';
-  $('meet').close(); learnText = LEARN.load; showMe(); showHint();
+  $('meet').close(); stopReading(); learnText = LEARN.load; showMe(); showHint();
   const ok = await wake();
   if (!learnText || mode !== 'cam') return;                // 받는 동안 그만뒀다
   learnText = '';
@@ -143,7 +210,8 @@ export const report = () => [
   `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`,
   `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`,
   `얼굴 알아보기: ${faceId.info.state}, ${faceId.person ? '등록함' : '등록 안 함'}, 거리 ${Number.isFinite(faceId.info.close) ? faceId.info.close.toFixed(2) : '아직'}`,
-  `오류: ${stageError || tracker.info.error || faceId.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`,
+  `캐릭터: ${shown === 'person' ? '나 닮은 캐릭터' : '병아리'}, 모습 읽기 ${me.info.state}, ${me.look ? '읽음' : '안 읽음'}`,
+  `오류: ${stageError || tracker.info.error || faceId.info.error || me.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`,
 ].join('\n');
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; }
@@ -157,7 +225,7 @@ setInterval(() => {
   if (!tracker.info.arms && tracker.info.armsOff) press('arms', false);
 }, 500);
 
-hint = HINTS.off; showHint();
+hint = HINTS.off; showHint(); if (me.on) show('person'); else showMold();
 export const ready = mountStage({ scene, canvas: $('clay'), note: $('note'), clear: true, pixelRatio: 1.5, maxPixels: 9e5 })
   .then((s) => { stage = s; s.play(); return s; })
   .catch((error) => { stageError = String(error?.message || error); $('note').textContent = '3D 화면을 띄우지 못했어요. 브라우저 설정의 "그래픽 가속 사용"을 켜고 다시 열어 주세요'; });

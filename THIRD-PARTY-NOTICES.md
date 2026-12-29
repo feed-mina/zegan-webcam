@@ -54,3 +54,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ```
+
+## GNM 예시 얼굴 (https://github.com/google/gnm)
+
+`docs/look-alike.webp` 그림의 얼굴과 `tests/faces.json`의 숫자는 GNM 저장소에 든 합성 예시 얼굴(Copyright Google LLC, Apache License 2.0)을 줄이고 숫자로 바꾼 것이에요. `clay-chick.html` 안에는 들어 있지 않아요. 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0

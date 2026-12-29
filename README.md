@@ -1,6 +1,6 @@
 # zegan-webcam: 나를 따라 하는 찰흙 병아리
 
-웹캠에 비친 고개, 표정, 팔을 코드로 빚은 노란 찰흙 병아리가 따라 해요. 내 얼굴을 한 번 알려 주면 알아보고 이름도 불러요.
+웹캠에 비친 고개, 표정, 팔을 코드로 빚은 노란 찰흙 병아리가 따라 해요. 내 얼굴을 한 번 알려 주면 알아보고 이름도 불러요. 병아리 대신 **나를 닮은 찰흙 캐릭터**로 바꿀 수도 있어요.
 
 ## 바로 켜 보기
 
@@ -17,6 +17,16 @@
 3. 다음부터는 앞에 앉으면 이름을 부르며 손을 흔들고, 모르는 얼굴이면 "누구세요?" 하고 갸웃해요.
 
 사진은 남기지 않아요. 얼굴에서 계산한 숫자만 이 브라우저에 저장하고, 같은 창의 **등록 지우기**로 지울 수 있어요. 닮은 사람이나 사진에 속을 수 있어서 잠금장치로는 쓸 수 없어요.
+
+## 나 닮은 캐릭터
+
+![컴퓨터가 만든 예시 얼굴 네 개와, 그 얼굴을 읽어 빚은 찰흙 캐릭터](docs/look-alike.webp)
+
+1. **나 닮은 캐릭터**를 누르고 왼쪽 창에서 **내 모습 읽기**를 눌러요. 처음 한 번은 16MB짜리 도구를 받아요.
+2. 정면을 보고 편안한 표정으로 있으면 저절로 열 번 재고, 바로 캐릭터를 빚어요.
+3. 머리 모양, 앞머리, 곱슬, 안경, 옷 색, 피부 밝기, 특징을 얼마나 살릴지를 바꿔 보세요.
+
+사진은 남기지 않아요. 얼굴 비율과 색 같은 숫자만 이 브라우저에 저장하고, **읽은 모습 지우기**로 지울 수 있어요. 위 그림의 얼굴은 진짜 사람이 아니라 컴퓨터가 만든 얼굴이에요.
 
 ## 움직이는 순서
 
@@ -39,7 +49,7 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 열기
 npm run build    # clay-chick.html 다시 만들기
-npm test         # 시험 28개 돌리기 (3분쯤)
+npm test         # 시험 42개 돌리기 (3분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -48,14 +58,18 @@ npm test         # 시험 28개 돌리기 (3분쯤)
 | `src/solve.js` | 읽은 숫자를 병아리 움직임으로 바꿔요 |
 | `src/face-id.js` | 얼굴을 등록하고, 등록한 사람인지 비교해요 |
 | `src/chick.js` | 찰흙 병아리를 빚어요 |
+| `src/me.js` | 내 모습 읽기를 진행하고 숫자를 저장해요 |
+| `src/look.js` | 얼굴 비율, 머리 길이, 색을 숫자로 재요 |
+| `src/person.js` | 그 숫자로 닮은 찰흙 캐릭터를 빚어요 |
 | `src/demo.js` | 웹캠이 꺼져 있을 때 혼자 움직이는 동작이에요 |
 | `src/app.js`, `src/index.html` | 화면과 버튼이에요 |
 
 ## 지금 상태
 
 - 따라 하기: 노트북 웹캠으로 잘 움직이는 것을 확인했어요 (2026-12-29).
-- 알아보기: 예시 사진으로만 확인했어요. 진짜 웹캠에서는 아직이에요. 한 번에 한 사람만 등록할 수 있어요.
+- 알아보기: 노트북 웹캠으로 확인했어요 (2026-12-29). 한 번에 한 사람만 등록할 수 있어요.
+- 나 닮은 캐릭터: 예시 얼굴로만 확인했어요. 진짜 웹캠에서는 아직이에요. 안경은 저절로 알아채지 못해서 직접 골라야 해요.
 
 ## 쓴 도구
 
-[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
+[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 [google/gnm](https://github.com/google/gnm)의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
