@@ -11,7 +11,7 @@ const MODELS = {
   pose: MODEL + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
 };
 
-export function createTracker({ video, onAct, onStatus, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
   let vision = null, files = null, face = null, pose = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, status = '';
   const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', error: '' };
@@ -40,7 +40,7 @@ export function createTracker({ video, onAct, onStatus, loadVision = () => impor
   function readFace(stamp) {
     const r = face.detectForVideo(video, stamp), shapes = r.faceBlendshapes?.[0];
     if (!shapes) return null;
-    return { blendshapes: Object.fromEntries(shapes.categories.map((c) => [c.categoryName, c.score])), matrix: r.facialTransformationMatrixes?.[0]?.data || null };
+    return { blendshapes: Object.fromEntries(shapes.categories.map((c) => [c.categoryName, c.score])), matrix: r.facialTransformationMatrixes?.[0]?.data || null, landmarks: r.faceLandmarks?.[0] || null };
   }
   function readPose(stamp) {
     const r = pose.detectForVideo(video, stamp);
@@ -70,6 +70,7 @@ export function createTracker({ video, onAct, onStatus, loadVision = () => impor
     if (next.found) { act = smooth(act, next, dt); lastSeen = stamp; }
     if (stamp - lastSeen > 700) { act = null; onAct(null); report('lost'); return; }
     onAct(act);
+    if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp);
     report(next.calibrating ? 'calibrating' : 'tracking');
   }
 
