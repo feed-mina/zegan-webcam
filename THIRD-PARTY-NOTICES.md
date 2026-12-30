@@ -70,6 +70,10 @@ THE SOFTWARE.
 
 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
 
+## nanolize (https://github.com/NVlabs/nanolize)
+
+`nano/capture.cjs`는 그 저장소의 `nano-code2video/skill/assets/capture.cjs`(Apache License 2.0)예요. 영상 크기와 길이, 부르는 꾸러미 이름(`playwright`), 그래픽 카드 없이 그리는 선택(`CPU`)을 고쳤어요.
+
 ## 함께 들어 있지 않고 따로 설치하는 것
 
 - `gnm/` 서버는 google/gnm(Apache-2.0)을 설치할 때 받아 써요. 모델 파일도 이 저장소에 없어요.
