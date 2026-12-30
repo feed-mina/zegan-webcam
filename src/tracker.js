@@ -16,7 +16,7 @@ const MODELS = {
 export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
-  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', error: '' };
+  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', pace: 2, error: '' };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
   // 인식 프로그램은 두 개를 한꺼번에 켜면 서로 부딪친다. 줄을 세워 하나씩 켠다
@@ -78,14 +78,16 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
       seen = readFace(stamp);
       if (!info.arms) { lastPose = null; lastHands = []; }
       else if (pose && turn++ % 2 === 0) lastPose = readPose(stamp);
-      else if (hand && info.fingers) { const r = hand.detectForVideo(video, stamp), sides = r.handedness || r.handednesses || []; lastHands = (r.landmarks || []).map((landmarks, i) => ({ landmarks, worldLandmarks: r.worldLandmarks[i], side: sides[i]?.[0]?.categoryName })); }
+      else if (hand && info.fingers && turn % info.pace === 0) { const r = hand.detectForVideo(video, stamp), sides = r.handedness || r.handednesses || []; lastHands = (r.landmarks || []).map((landmarks, i) => ({ landmarks, worldLandmarks: r.worldLandmarks[i], side: sides[i]?.[0]?.categoryName })); }
       if (!info.fingers) lastHands = [];
     } catch (error) { info.error = String(error?.message || error); return; }
     const cost = performance.now() - stamp;
     info.cost = info.cost ? info.cost * 0.92 + cost * 0.08 : cost;
     info.fps = info.fps ? info.fps * 0.92 + (1 / dt) * 0.08 : 1 / dt;
     // 느린 컴퓨터에서는 팔을 저절로 끄고 얼굴에 힘을 몰아준다
-    if (hand && info.arms && info.fingers && turn > 40 && info.cost > 90) { info.fingers = false; info.fingersOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; turn = 0; }
+    // 손은 팔 자리를 짐작하는 데도 쓰므로, 끄기 전에 먼저 드문드문 읽어 본다
+    if (hand && info.arms && info.fingers && turn > 40 && info.cost > 90 && info.pace === 2) { info.pace = 6; info.cost = 0; turn = 0; }
+    else if (hand && info.arms && info.fingers && turn > 40 && info.cost > 100) { info.fingers = false; info.fingersOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; turn = 0; }
     else if (info.arms && pose && turn > 40 && info.cost > 110) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
 
     const next = solve(seen, lastPose, memory, dt, video.videoWidth / video.videoHeight || 4 / 3);
@@ -127,6 +129,6 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
   return {
     start, stop, info, loadSegmenter,
     recenter() { memory = {}; },
-    setArms(on) { info.arms = on; info.armsOff = ''; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose(); },
+    setArms(on) { info.arms = on; info.armsOff = ''; info.pace = 2; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose(); },
   };
 }

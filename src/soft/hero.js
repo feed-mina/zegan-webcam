@@ -13,7 +13,7 @@ export const LOOK = {
   skin: SKIN, blush: BLUSH, lip: [0.70, 0.150, 0.135], hair: [0.0685, 0.0212, 0.0091], brow: [0.13, 0.060, 0.034],
   eye: { x: 0.205, y: 0.400, w: 0.093, h: 0.114, tilt: 0, kind: 'big' }, browAt: { x: 0.148, y: 0.605, tilt: 0, len: 1, thick: 1 },
   nose: { y: 0.295, w: 0.045, h: 0.058, real: 0 }, mouth: { y: 0.196, w: 0.080, lip: 1 }, cheek: { x: 0.335, y: 0.262, r: 0.090, puff: 1, hard: 0, k: 0.66 },
-  face: null, beak: false, fringe: 'some', part: 0, length: 'mid', glasses: false,
+  face: null, beak: false, fringe: 'some', part: 0, length: 'mid', drop: 0.5, tail: true, glasses: false,
 };
 export function build({ THREE, kit, look = {}, fine = 1 }) {
   const F = { ...LOOK, ...look }; for (const k of ['eye', 'browAt', 'nose', 'mouth', 'cheek']) F[k] = { ...LOOK[k], ...look[k] };
@@ -46,8 +46,8 @@ export function build({ THREE, kit, look = {}, fine = 1 }) {
   }
   // 가지런한 앞머리: 눈썹 바로 위까지 내려온다
   if (F.fringe === 'full') for (let i = 0; i < 9; i++) { const q = i / 4 - 1, x = q * 0.33; lock([[x * 0.12, 0.93, 0.03], [x * 0.55, 0.86, 0.065], [x * 0.86, 0.77, 0.085], [x * 0.98, 0.69, 0.078], [x, 0.605 - 0.03 * q * q + 0.012 * Math.sin(i * 5), 0.050]], 0.066, 0.50, 0.45); }
-  // 옆머리 길이: 단발은 턱까지, 긴 머리는 후드 밖으로 나와 가슴까지
-  if (F.length === 'bob') for (const s of [-1, 1]) lock([[0.44 * s, 0.62, 0.03], [0.485 * s, 0.44, 0.04], [0.480 * s, 0.26, 0.05], [0.425 * s, 0.10, 0.07], [0.365 * s, 0.01, 0, 0.42]], 0.085, 0.55);
+  // 옆머리 길이: 단발은 볼을 감싸고 후드 테두리 위로 내려와 턱 언저리에서 안으로 말린다. 긴 머리는 가슴까지 내려온다
+  if (F.length === 'bob') for (const s of [-1, 1]) for (const [w, dx, up1] of [[0.100, 0.004, 0], [0.080, -0.050, 0.012]]) { const end = mix(0.06, -0.19, F.drop) + up1; lock([[(0.450 + dx * 0.3) * s, 0.50, 0, 0.375 - dx], [(0.468 + dx * 0.6) * s, 0.33, 0, 0.455 - dx * 0.4], [(0.462 + dx) * s, mix(0.33, end, 0.40), 0, 0.525], [(0.440 + dx) * s, mix(0.33, end, 0.75), 0, 0.555], [(0.385 + dx) * s, end, 0, 0.540]], w, 0.48, 0.6); }
   if (F.length === 'long') for (const s of [-1, 1]) for (const [w, dx, end] of [[0.092, 0, -0.60], [0.062, -0.075, -0.50]]) lock([[(0.455 + dx * 0.3) * s, 0.46, 0, 0.40 - dx], [(0.462 + dx * 0.6) * s, 0.24, 0, 0.485 - dx * 0.4], [(0.435 + dx) * s, 0.06, 0, 0.555], [(0.412 + dx) * s, -0.13, 0, 0.570], [(0.415 + dx) * s, -0.35, 0, 0.510], [(0.392 + dx * 0.8) * s, end, 0, 0.470]], w, 0.45);
   // 정수리 안쪽을 채우는 머리
   G(60, 24, hairM, { wrap: true }).shape((u, v, o) => { const a = u * Math.PI * 2, x = Math.cos(a) * 0.52 * v, y = 0.80 + Math.sin(a) * 0.20 * v; o[0] = x; o[1] = y; o[2] = dome(x, Math.min(y, 0.955)) + 0.012 - 0.10 * v * v * Math.max(0, -Math.sin(a)); });
@@ -67,8 +67,8 @@ export function build({ THREE, kit, look = {}, fine = 1 }) {
     grid(THREE, 70, 60, knit, g, { wrap: true }).shape(shp); grid(THREE, 34, 50, M.knit(PINK), g).shape((u, v, o) => { shp(0.085 + 0.33 * u, 0.12 + 0.77 * v, o); o[2] += 0.0016 * Math.sin(Math.PI * u) ** 0.5 * Math.sin(Math.PI * v) ** 0.5 - 0.0004; }); }
   // 옆머리 꽁지와 빨간 구슬
   const bun = new THREE.Group(); bun.position.set(0.70, 0.66, 0.14); head.add(bun); const beadM = new THREE.MeshPhysicalMaterial({ color: 0xd8342c, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }); for (const [x, y, z] of [[0.02, 0.055, 0.05], [0.03, -0.055, 0.05], [0.0, 0.0, 0.085]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.052, 32, 24), beadM); m.position.set(x, y, z); m.castShadow = true; bun.add(m); }
-  const tailS = grid(THREE, 48, 50, hairM, bun, { wrap: true });
-  function tail(w) { const q = [[0.02, 0.0, 0], [0.13, 0.075, 0], [0.245, 0.045, 0.01], [0.305, -0.07, 0.02], [0.315, -0.20, 0.03], [0.345, -0.30, 0.03]].map(([a, b, c], i) => { const k = w * (0.3 + i * 0.16); return [a * Math.cos(k) - b * Math.sin(k), a * Math.sin(k) + b * Math.cos(k), c]; }), f = curve(q);
+  bun.visible = F.tail; const tailS = grid(THREE, 48, 50, hairM, bun, { wrap: true });
+  function tail(w) { if (!F.tail) return; const q = [[0.02, 0.0, 0], [0.13, 0.075, 0], [0.245, 0.045, 0.01], [0.305, -0.07, 0.02], [0.315, -0.20, 0.03], [0.345, -0.30, 0.03]].map(([a, b, c], i) => { const k = w * (0.3 + i * 0.16); return [a * Math.cos(k) - b * Math.sin(k), a * Math.sin(k) + b * Math.cos(k), c]; }), f = curve(q);
     tailS.shape((u, v, o) => { const a = u * Math.PI * 2, c = f(v), d0 = f(Math.max(0, v - 0.02)), d1 = f(Math.min(1, v + 0.02)), tx = d1[0] - d0[0], ty = d1[1] - d0[1], l = Math.hypot(tx, ty) || 1, r = 0.105 * Math.sin(Math.PI * (0.13 + 0.86 * v)) ** 0.7 * (1 - 0.25 * v) * (1 + 0.06 * Math.cos(a * 9 + v * 4) + 0.03 * Math.cos(a * 16)); o[0] = c[0] + ty / l * Math.cos(a) * r; o[1] = c[1] - tx / l * Math.cos(a) * r; o[2] = c[2] + Math.sin(a) * r * 0.85; }); }
 
   // ── 눈, 눈썹, 입 ──

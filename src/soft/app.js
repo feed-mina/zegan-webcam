@@ -25,7 +25,7 @@ const READ = { load: '머리카락을 나눠 보는 도구를 받는 중이에�
 let which = 'chick', view = 'full', camOn = false, seen = null, acted = null, limbs = null, wave = -1e9, status = 'off', readText = '', note = '', noteUntil = 0, cast = null, reframe = null, stage = null, stageError = '', turned = 0;
 const say = (text) => { note = text; noteUntil = now() + 6000; showHint(); };
 function showHint() {
-  const quiet = which === 'mine' ? (me.look ? '왼쪽에서 앞머리와 머리 길이를 바꿔 볼 수 있어요' : '아직 재지 않아서 보통 얼굴이에요. "내 얼굴 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
+  const quiet = which === 'mine' ? (me.look ? '왼쪽에서 머리 길이와 색을 바꿔 볼 수 있어요' : '아직 재지 않아서 보통 얼굴이에요. "내 얼굴 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
   $('hint').textContent = (status !== 'lost' && readText) || (now() < noteUntil ? note : '') || HINTS[status] || quiet;
 }
 const tracker = createTracker({
@@ -51,9 +51,9 @@ function panel() {
   const busy = me.reading || !!readText; $('read').textContent = busy ? '그만 재기' : me.look ? '내 얼굴 다시 읽기' : '내 얼굴 읽기';
   $('read').hidden = which !== 'mine';
   $('knobs').hidden = which !== 'mine' || !me.look || busy;
-  const w = me.wish; for (const k of ['hair', 'bangs', 'amount', 'tone']) $('k_' + k).value = String(w[k]); $('k_glasses').value = w.glasses ? '1' : '';
+  const w = me.wish; for (const k of ['hair', 'bangs', 'dye', 'amount', 'tone']) $('k_' + k).value = String(w[k]); $('k_glasses').value = w.glasses ? '1' : '';
 }
-for (const k of ['hair', 'bangs', 'glasses', 'amount', 'tone']) $('k_' + k).onchange = () => { const v = $('k_' + k).value; me.set({ [k]: k === 'glasses' ? !!v : k === 'amount' || k === 'tone' ? Number(v) : v }); show('mine'); };
+for (const k of ['hair', 'bangs', 'dye', 'glasses', 'amount', 'tone']) $('k_' + k).onchange = () => { const v = $('k_' + k).value; me.set({ [k]: k === 'glasses' ? !!v : k === 'amount' || k === 'tone' ? Number(v) : v }); show('mine'); };
 for (const k of LOOKS) $(k).onclick = () => show(k);
 $('whole').onclick = () => { view = view === 'face' ? 'full' : 'face'; $('whole').textContent = view === 'face' ? '온몸 보기' : '얼굴 보기'; reframe?.(); };
 $('center').onclick = () => { tracker.recenter(); face.recenter(); say('편안한 표정으로 1초만 정면을 봐 주세요'); };
@@ -113,7 +113,7 @@ canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, turned]; canv
 canvas.addEventListener('pointermove', (e) => { if (drag) turned = cl(drag[1] + (e.clientX - drag[0]) * 0.008, -3.2, 3.2); });
 for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, () => { drag = null; });
 
-export const report = () => ['3D 병아리 상태', `단계: ${status}`, `모습: ${which}`, `얼굴 읽기: ${me.info.state}, ${me.look ? '읽음' : '안 읽음'}`, `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`, `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `손가락: ${tracker.info.fingers ? '켜짐' : '꺼짐'} ${tracker.info.fingersOff}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`, `오류: ${stageError || tracker.info.error || me.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`].join('\n');
+export const report = () => ['3D 병아리 상태', `단계: ${status}`, `모습: ${which}`, `얼굴 읽기: ${me.info.state}, ${me.look ? '읽음' : '안 읽음'}`, `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`, `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `손가락: ${tracker.info.fingers ? '켜짐' : '꺼짐'} ${tracker.info.fingersOff}`, `손: ${limbs ? ['armR', 'armL'].map((k) => (limbs[k]?.touch ? '보임' : limbs[k] ? '팔만 보임' : '안 보임')).join(', ') : '아직'}`, `머리: ${me.look ? `${me.look.hair} / ${me.look.hairDeep || '예전 값'} / 뿌연 정도 ${Math.round(me.look.haze ?? -1)} / 길이 ${me.look.hairLow}` : '안 읽음'}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`, `오류: ${stageError || tracker.info.error || me.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`].join('\n');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) press('arms', false); }, 1000);
 show('chick');

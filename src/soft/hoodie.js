@@ -48,12 +48,23 @@ export function dress({ THREE, V, M, body, knit, skin: SKIN = SKIN0, fine = 1, h
   function arm(side, A) {
     const h = hands[side], s = h.s, a = A[side === 'L' ? 'armL' : 'armR'], n1 = (q) => V(...q).normalize(), up = n1(a.up), fo = n1(a.fore), hi = ss(-0.2, 0.9, up.y), B = A.body || {}, sh = side === 'L' ? B.shrugL || 0 : B.shrugR || 0;
     const S = V(s * (0.112 - 0.010 * hi), 0.012 + 0.045 * hi + 0.03 * sh, -0.018 + 0.03 * Math.max(0, up.z)), E = S.clone().addScaledVector(up, UP), W = E.clone().addScaledVector(fo, FO);
-    if (a.wrist) { W.lerp(V(...a.wrist), a.wristK ?? 1); const d = W.clone().sub(S), L = Math.min(d.length(), UP + FO - 0.004); d.normalize(); W.copy(S).addScaledVector(d, L); const c = (UP * UP + L * L - FO * FO) / (2 * L), r = Math.sqrt(Math.max(0, UP * UP - c * c)), o = up.clone().addScaledVector(d, -up.dot(d)); if (o.length() < 0.05) o.set(s * 0.5, -1, -0.2).addScaledVector(d, 0); o.addScaledVector(d, -o.dot(d)).normalize(); E.copy(S).addScaledVector(d, c).addScaledVector(o, r); }
+    const hd = a.hand ? n1(a.hand) : fo.clone(), pn = n1(a.palm), T = headAt && a.touch?.[3] > 0.01 ? a.touch : null;
+    // 손 자리를 아는 팔: 얼굴에서 본 손바닥 자리(T)로 손목을 보내고, 어깨와 손목 사이에서 팔꿈치를 짐작한다. 볼이나 턱에 가까우면 얼굴 위에 얹는다
+    if (T) {
+      const [tx, ty, near, k] = T, P = V(Math.sign(tx) * mix(Math.abs(tx) * 0.155, Math.min(Math.abs(tx) * 0.092, 0.180), near), headAt.y - 0.012 + ty * 0.088, 0.15), px = P.x / headAt.rx, py = (P.y - headAt.y) / headAt.ry, d = Math.hypot(px, py), m = d > 0.86 ? 0.86 / d : 1, F = V(headAt.x + px * m * headAt.rx, headAt.y + py * m * headAt.ry, 0); F.z = headAt.z + headAt.rz * Math.sqrt(1 - (d * m) ** 2) * 0.70 + 0.115;      // 후드 테두리와 옆머리보다 앞
+     
+      const nr = V((F.x - headAt.x) * 6, (F.y - headAt.y) * 3, 1.1).normalize();
+      P.lerp(F.addScaledVector(nr, 0.022), near); hd.addScaledVector(nr, -hd.dot(nr) * near * k).normalize(); pn.lerp(nr.clone().negate(), near * k * 0.8).normalize();
+      // 팔이 짧아서 안 닿으면 소매를 조금 늘이고, 그래도 안 닿으면 손을 얼굴 앞에서 아래로 내린다. 얼굴 속으로 파고들지 않게
+      const far = (UP + FO) * (1 + 0.35 * near * k); P.addScaledVector(hd, -0.062); for (let i = 0; i < 40 && near > 0.3 && P.distanceTo(S) > far - 0.004; i++) P.y -= 0.01;
+      W.lerp(P, k); const q = W.clone().sub(S), L = cl(q.length(), 0.07, far - 0.004), g = Math.max(1, (L + 0.004) / (UP + FO)), U = UP * g, O = FO * g; q.normalize(); W.copy(S).addScaledVector(q, L);
+      const c = (U * U + L * L - O * O) / (2 * L), r = Math.sqrt(Math.max(0, U * U - c * c)), o = V(s * 0.55, -0.80, 0.10).lerp(up, 1 - k); o.addScaledVector(q, -o.dot(q)); if (o.length() < 0.05) o.set(s, 0, 0).addScaledVector(q, -s * q.x); o.normalize(); E.copy(S).addScaledVector(q, c).addScaledVector(o, r);
+    }
     // 팔이 몸통에 파묻히지 않게
     for (const q of [E, W]) if (q.y < 0.03 && q.y > -0.29) { const [rx, rz] = prof(yU(q.y)), m = 0.054, X = rx + m, Z = rz + m, d = Math.hypot(q.x / X, (q.z + 0.005) / Z); if (d < 1) { if (q.z > 0.02 || Math.abs(q.x) < 0.11) q.z = Z * Math.sqrt(Math.max(0, 1 - (q.x / X) ** 2)) - 0.005; else q.x = s * X * Math.sqrt(Math.max(0, 1 - ((q.z + 0.005) / Z) ** 2)); } }
     // 머리가 커서, 든 팔이 머리 뒤로 숨지 않게 바깥과 앞으로 밀어낸다
-    const hd = a.hand ? n1(a.hand) : fo.clone(); let tip = null;
-    if (headAt) {
+    let tip = null;
+    if (headAt && !(T && T[2] * T[3] > 0.5)) {
       const out = (q, pad) => { const x = q.x - headAt.x, y = q.y - headAt.y, z = Math.max(q.z - headAt.z, 0.02), d = Math.hypot(x / (headAt.rx + pad), y / (headAt.ry + pad), z / (headAt.rz + pad)); if (d >= 1) return; const flat = Math.hypot(x / (headAt.rx + pad), z / (headAt.rz + pad)) || 1e-3, grow = Math.sqrt(Math.max(0, 1 - (y / (headAt.ry + pad)) ** 2)) / flat; q.x = headAt.x + (Math.abs(x) < 0.02 ? s * 0.02 : x) * grow; q.z = headAt.z + z * grow; };
       out(E, 0.05); out(W, 0.045); tip = W.clone().addScaledVector(hd, 0.13); const was = tip.clone(); out(tip, 0.03); if (tip.distanceTo(was) < 1e-4) tip = null; }
     up.copy(E).sub(S).normalize(); fo.copy(W).sub(E).normalize(); const bendy = 1 - up.dot(fo);
@@ -72,7 +83,7 @@ export function dress({ THREE, V, M, body, knit, skin: SKIN = SKIN0, fine = 1, h
       const lay = 0.010 * (1 - Math.abs(up.y)) * cl(-(N[j].y * c + Bn[j].y * q), 0, 1) * (1 - cuff) * ss(0.04, 0.12, d); o[1] -= lay; },     // 천은 아래로 늘어진다
       (u, v, o, k) => { const t = ss(Ltot - 0.040, Ltot - 0.037, v * Ltot); k[0] = mix(YC.r, RC.r, t); k[1] = mix(YC.g, RC.g, t); k[2] = mix(YC.b, RC.b, t); });
     // 손
-    if (tip) hd.copy(tip).sub(W).normalize(); else if (!a.hand) hd.copy(fo); { const m = fo.dot(hd); if (m < 0.2) hd.addScaledVector(fo, 0.35 - m).normalize(); } const pn = n1(a.palm); pn.addScaledVector(hd, -pn.dot(hd)); if (pn.length() < 0.1) pn.set(0, 0, 1).addScaledVector(hd, -hd.z); pn.normalize(); const x = V(0, 0, 0).crossVectors(hd, pn);
+    if (tip) hd.copy(tip).sub(W).normalize(); else if (!a.hand) hd.copy(fo); if (!T || T[3] < 0.5) { const m = fo.dot(hd); if (m < 0.2) hd.addScaledVector(fo, 0.35 - m).normalize(); } pn.addScaledVector(hd, -pn.dot(hd)); if (pn.length() < 0.1) pn.set(0, 0, 1).addScaledVector(hd, -hd.z); pn.normalize(); const x = V(0, 0, 0).crossVectors(hd, pn);
     h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, hd, pn)); h.g.scale.setScalar(0.90); h.g.position.copy(W).addScaledVector(fo, -0.004).addScaledVector(hd, 0.012);
     const cu = a.curl, sp = a.spread ?? 0.2; for (let f = 0; f < 5; f++) { const b = 1 + f * 3, k = cl(cu[f], 0, 1); if (!f) { h.bones[b].rotation.set(0.25 + k * 0.35, 0.35 * k, -0.18 * k + 0.25 * sp - 0.05); h.bones[b + 1].rotation.set(0.12 + k * 0.45, 0, -0.45 * k); h.bones[b + 2].rotation.set(0.10 + k * 0.7, 0, -0.35 * k); } else { h.bones[b].rotation.set(0.06 + k * 1.45, 0, [0, 0.13, 0.02, -0.08, -0.2][f] * (sp * 1.6 - 0.25) * (1 - k)); h.bones[b + 1].rotation.x = 0.10 + k * 1.65; h.bones[b + 2].rotation.x = 0.06 + k * 1.05; } }
   }

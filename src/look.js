@@ -56,6 +56,12 @@ export function readLook({ landmarks, matrix, rgba, width, height, mask, maskWid
   look.skin = middle([50, 280, 101, 330, 151, 4].flatMap(around));
   look.lip = middle([0, 17, 37, 267, 84, 314].flatMap(around));
   look.hair = middle(gather(HAIR, -0.9, 0.9, -0.6, 1.2)); look.cloth = middle(gather(CLOTHES, -1, 1, -2.4, -0.9));
+  // 머리카락 색은 벽 색이 섞이는 가장자리를 빼고, 빛이 비쳐 하얗게 뜬 곳도 빼고 한 번 더 잰다
+  const inner = []; for (let u = -0.9; u <= 0.9; u += 0.02) for (let v = -0.8; v <= 1.2; v += 0.02) if ([[0, 0], [0.035, 0], [-0.035, 0], [0, 0.035], [0, -0.035]].every(([a, b]) => kind(u + a, v + b) === HAIR)) { const c = color(u, v); if (c) inner.push(c); }
+  inner.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); look.hairDeep = middle(inner.slice(0, Math.ceil(inner.length * 0.5)));
+  // 화면이 뿌연 정도: 화면에서 가장 어두운 1%가 얼마나 밝은가. 뿌연 웹캠에서는 까만 머리도 회색으로 찍힌다
+  const all = []; for (let k = 0; k < width * height; k += 23) all.push(0.3 * rgba[k * 4] + 0.59 * rgba[k * 4 + 1] + 0.11 * rgba[k * 4 + 2]);
+  look.haze = all.sort((a, b) => a - b)[Math.floor(all.length * 0.01)] || 0;
 
   // 이마에서 위로 올라가며 머리카락이 시작되는 높이. 눈썹 가까이에서 시작하면 앞머리가 있는 것이다
   const starts = [-0.24, -0.16, -0.08, 0, 0.08, 0.16, 0.24].map((u) => { for (let v = 0.1; v < 1.1; v += 0.01) if (kind(u, v) === HAIR) return [v, u]; return null; }).filter(Boolean);

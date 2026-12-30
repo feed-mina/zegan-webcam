@@ -6,7 +6,7 @@ import { readLook, isCalm, settle } from './look.js';
 
 export const SHOTS = 10;
 const KEY = 'clay-me-look', FACE_NEAR = 0.16;
-export const WISH = { amount: 1, hair: 'auto', bangs: 'auto', wave: false, glasses: false, tone: 0, cloth: '' };
+export const WISH = { amount: 1, hair: 'auto', bangs: 'auto', wave: false, glasses: false, tone: 0, cloth: '', dye: 'auto' };
 
 export function createMe({ video, loadSegmenter, onRead, makeCanvas = () => document.createElement('canvas') }) {
   let segmenter = null, shots = null, started = 0, last = -1e9, canvas = null, state = '';
