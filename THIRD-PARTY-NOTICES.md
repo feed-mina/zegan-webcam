@@ -105,6 +105,10 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 모델 데이터(body_gen.bin, clothes.glb, 만들어진 캐릭터)는 이 저장소에 없어요. `docs/anime.webp`는 그 모델을 그린 그림이에요. 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 
+## nanolize (https://github.com/NVlabs/nanolize)
+
+`nano/capture.cjs`는 그 저장소의 `nano-code2video/skill/assets/capture.cjs`(Apache License 2.0)예요. 영상 크기와 길이, 부르는 꾸러미 이름(`playwright`), 그래픽 카드 없이 그리는 선택(`CPU`)을 고쳤어요.
+
 ## 함께 들어 있지 않고 따로 설치하는 것
 
 - `gnm/` 서버는 google/gnm(Apache-2.0)을 설치할 때 받아 써요. 모델 파일도 이 저장소에 없어요.
