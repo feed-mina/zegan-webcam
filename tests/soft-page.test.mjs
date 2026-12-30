@@ -1,18 +1,18 @@
 // 3D 병아리 화면 전체를 가짜 브라우저 + 진짜 3D 그리기로 돌린다 (진짜 크롬은 아니다). SHOTS=폴더 를 주면 그림도 남긴다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 import { build } from 'esbuild'; import { shot } from './shot.mjs';
-const SIZE = 160, here = import.meta.dirname, require = createRequire(import.meta.url), GL = require('gl');
+const SIZE = 160, WIDE = 480, here = import.meta.dirname, require = createRequire(import.meta.url), GL = require('gl');
 for (const k of ['WebGLRenderingContext', 'WebGL2RenderingContext']) if (GL[k]) globalThis[k] = GL[k];
-const gl = GL(SIZE, SIZE, { alpha: true, preserveDrawingBuffer: true, antialias: false }, { contextType: 'webgl2' }), html = fs.readFileSync(path.join(here, '../src/soft/index.html'), 'utf8');
+const gl = GL(WIDE, SIZE, { alpha: true, preserveDrawingBuffer: true, antialias: false }, { contextType: 'webgl2' }), html = fs.readFileSync(path.join(here, '../src/soft/index.html'), 'utf8');
 const B = JSON.parse(fs.readFileSync(path.join(here, 'bodies.json'))).pointing_up, point = (p) => ({ x: p[0], y: p[1], z: p[2], visibility: p[3] });
 const on = { shot: null, camera: 'ok', parts: true, cut: 0, body: false, hands: 0, handsOk: true }; let now = 0, frames = [], copied = '';
-const el = (id) => ({ id, style: {}, attrs: {}, on: {}, hidden: false, textContent: '', clientWidth: SIZE, clientHeight: SIZE, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, addEventListener(k, f) { this.on[k] = f; }, removeEventListener() {} });
+const el = (id) => ({ id, style: {}, attrs: {}, on: {}, hidden: false, textContent: '', clientWidth: WIDE, clientHeight: SIZE, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, addEventListener(k, f) { this.on[k] = f; }, removeEventListener() {} });
 const els = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(([, id]) => [id, el(id)])); els.arms.attrs['aria-pressed'] = 'true';
 Object.assign(els.clay, { getContext: (n) => (n === 'webgl2' ? gl : null) }); Object.assign(els.webcam, { readyState: 4, currentTime: 0, videoWidth: 640, videoHeight: 480, play: async () => {} });
 globalThis.self = globalThis.window = globalThis; globalThis.location = { protocol: 'file:' };
 globalThis.document = { hidden: false, baseURI: 'file:///x/', body: { style: {}, prepend() {} }, getElementById: (id) => { assert.ok(els[id], `없는 자리: ${id}`); return els[id]; }, querySelectorAll: () => [], createElement: () => Object.assign(el(), { getContext: () => ({ drawImage() {}, getImageData: () => ({ data: on.shot.rgba }) }) }), addEventListener() {}, removeEventListener() {} };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'test', clipboard: { writeText: async (t) => { copied = t; } }, mediaDevices: { getUserMedia: async () => { if (on.camera !== 'ok') throw Object.assign(new Error('x'), { name: on.camera }); return { getTracks: () => [{ stop() {} }] }; } } } });
-Object.assign(globalThis, { innerWidth: SIZE, innerHeight: SIZE, devicePixelRatio: 1, matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} disconnect() {} }, addEventListener() {}, removeEventListener() {}, requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame() {}, setInterval: () => 0 });
+Object.assign(globalThis, { innerWidth: WIDE, innerHeight: SIZE, devicePixelRatio: 1, matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} disconnect() {} }, addEventListener() {}, removeEventListener() {}, requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame() {}, setInterval: () => 0 });
 Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
 const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
 globalThis.__vision = async () => ({
@@ -28,12 +28,13 @@ const tmp = path.join(here, `.soft.${process.pid}.mjs`); fs.writeFileSync(tmp, c
 const app = await import(tmp).finally(() => fs.rmSync(tmp)); for (let i = 0; i < 5; i++) { frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 1)); }
 const stage = await app.ready; assert.ok(stage, els.note.textContent);
 const live = async (ms, step = 270) => { for (let t = 0; t < ms; t += step) { now += step; els.webcam.currentTime = now; frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 0)); } };
-const picture = (name) => { stage.redraw(); const px = new Uint8Array(SIZE * SIZE * 4); gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${name}.raw`), px); return px; };
+const picture = (name) => { stage.redraw(); const px = new Uint8Array(WIDE * SIZE * 4); gl.readPixels(0, 0, WIDE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${name}.raw`), px); return px; };
 const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) n += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) > 30; return n; };
 const use = (name) => { on.shot = shot(name); els.webcam.videoWidth = on.shot.width; els.webcam.videoHeight = on.shot.height; };
 
 test('처음에는 병아리가 보이고, 카메라가 막히면 까닭을 말한다', async () => {
   await live(300); assert.equal(els.chick.attrs['aria-pressed'], 'true'); const px = picture('idle'); let yellow = 0; for (let i = 0; i < px.length; i += 4) yellow += px[i] > 200 && px[i + 2] < 110; assert.ok(yellow > SIZE * SIZE * 0.08, `${yellow}`);
+  let dark = 0; for (let i = 0; i < px.length; i += 4) { const x = i / 4 % WIDE; if (x < WIDE * 0.2 || x > WIDE * 0.8) dark += px[i + 2] < 150; } assert.equal(dark, 0, '옆으로 긴 창에서도 배경이 끝까지 찬다');
   on.camera = 'NotAllowedError'; await els.cam.onclick(); await live(300); assert.match(els.hint.textContent, /막혀/); assert.equal(els.cam.textContent, '웹캠 켜기'); on.camera = 'ok';
 });
 test('웹캠을 켜면 표정과 든 손을 따라 한다', async () => {
