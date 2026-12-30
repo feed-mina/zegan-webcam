@@ -70,6 +70,41 @@ THE SOFTWARE.
 
 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
 
+## @pixiv/three-vrm 3.7.0 (https://github.com/pixiv/three-vrm)
+
+`anime.html` 안에 들어 있어요.
+
+```
+Copyright (c) 2019-2026 pixiv Inc.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## anime-body 0.2.0 (https://github.com/aigamedev916/anime-body)
+
+`anime/vendor/`의 네 파일(library.js, clothes.js, terms.js, words.js)은 그 저장소의 코드 그대로예요. Copyright 2026 The anime-body authors, Apache License 2.0. 라이선스와 알림 글은 `anime/vendor/LICENSE`, `anime/vendor/NOTICE`에 있어요.
+
+모델 데이터(body_gen.bin, clothes.glb, 만들어진 캐릭터)는 이 저장소에 없어요. `docs/anime.webp`는 그 모델을 그린 그림이에요. 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+
 ## 함께 들어 있지 않고 따로 설치하는 것
 
 - `gnm/` 서버는 google/gnm(Apache-2.0)을 설치할 때 받아 써요. 모델 파일도 이 저장소에 없어요.
