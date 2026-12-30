@@ -21,8 +21,8 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / 'src/soft/chick-face.glb'
 CY, DX, DY, DZ, RX, RY = 0.43, 0.60, 0.53, 0.60, 0.572, 0.505      # hero.js 의 머리 크기
 SKIN, BLUSH = (0.985, 0.775, 0.475), (0.98, 0.30, 0.27)
-EYE = dict(x=0.212, y=0.392, w=0.062, h=0.081, turn=0.31)
-BEAK_Y, CHEEK = 0.262, (0.330, 0.262, 0.082)
+EYE = dict(x=0.218, y=0.385, w=0.077, h=0.101, turn=0.31)
+BEAK_Y, CHEEK = 0.250, (0.345, 0.238, 0.088)
 
 at = lambda x, y, z: (x, -z, y)
 mix = lambda a, b, k: a + (b - a) * k
@@ -39,9 +39,9 @@ def dome(x, y):
 
 
 def face_z(x, y):
-    z = dome(x, y) + 0.030 * bell(x, y, 0, 0.64, 0.30, 0.14) + 0.018 * bell(x, y, 0, 0.075, 0.09, 0.05)
+    z = dome(x, y) + 0.030 * bell(x, y, 0, 0.64, 0.30, 0.14) + 0.026 * bell(x, y, 0, 0.070, 0.10, 0.055)
     for s in (-1, 1):
-        z += -0.020 * bell(x, y, s * 0.205, 0.40, 0.10, 0.11) + 0.047 * bell(x, y, s * CHEEK[0], CHEEK[1], 0.12, 0.105)
+        z += -0.020 * bell(x, y, s * 0.205, 0.40, 0.10, 0.11) + 0.068 * bell(x, y, s * CHEEK[0], CHEEK[1], 0.125, 0.105)
     return z - 0.075 * ss(0.77, 0.90, y)      # 정수리는 앞머리 밑으로 숨긴다
 
 
@@ -155,18 +155,18 @@ def eye(s, side):
     # 감은 눈: 아래로 휜 가는 줄. 웃는 눈: 위로 휜 가는 줄
     line = lambda bend, low: lambda u, v, w: (u * W * 1.22, low + bend * (1 - u * u) + v * thick(u) / max(0.25, math.sqrt(max(0.06, 1 - u * u))), w * 0.010 + 0.006)
     keys = {'blink' + side: place(line(-0.030, 0.0)), 'happy' + side: place(line(0.052, -0.022)), 'wide' + side: place(lambda u, v, w: (u * W * 1.13, v * H * 1.17, w * D + 0.005)), 'smile' + side: ride(s, place(full))}
-    dark, warm = (0.020, 0.008, 0.006), (0.13, 0.050, 0.025)
+    dark, warm = (0.020, 0.008, 0.006), (0.24, 0.095, 0.040)
     colors = [[mix(a, b, ss(0.05, 0.85, -v) * ss(0.95, 0.6, abs(u)) * 0.8) for a, b in zip(dark, warm)] for u, v, _ in raw]
     mesh('eye' + side, place(full), faces, colors, keys, 'eye')
     # 눈빛 두 점. 눈을 감으면 작아져서 사라진다
-    for n, (gx, gy, r) in enumerate(((-0.018, 0.030, 0.0190), (0.020, -0.030, 0.0095))):
+    for n, (gx, gy, r) in enumerate(((-0.022, 0.038, 0.0260), (0.026, -0.036, 0.0130))):
         dot, f = ball(12, 7, lambda u, v: (math.sin(math.pi * v) * math.cos(u * math.tau), math.cos(math.pi * v), math.sin(math.pi * v) * math.sin(u * math.tau)))
         lift = lambda gx=gx, gy=gy: D * math.sqrt(max(0, 1 - (gx / W) ** 2 - (gy / H) ** 2)) + 0.004
         spot = [on_eye(s, gx + p[0] * r, gy + p[1] * r, lift() + p[2] * r * 0.45 + 0.002) for p in dot]
         gone = [on_eye(s, gx * 0.4, 0, -0.03)] * len(dot)
         mesh(f'glint{side}{n}', spot, f, [(1, 1, 1)] * len(dot), {'blink' + side: gone, 'happy' + side: gone, 'wide' + side: [(x, y + 0.004, z + 0.002) for x, y, z in spot], 'smile' + side: ride(s, spot)}, 'glint')
     # 속눈썹 두 가닥
-    for n, (a, l) in enumerate(((0.55, 0.036), (0.95, 0.032))):
+    for n, (a, l) in enumerate(((0.55, 0.040), (0.95, 0.036))):
         root = (s * W * math.sin(math.pi / 2 - a + 0.25) * 0.93, H * math.sin(a) * 0.93)
         def hair(cx, cy, dx, dy, z=0.012, l=l):
             pts, f = ball(6, 5, lambda u, v: (v, u, 0))
@@ -186,7 +186,7 @@ def eye(s, side):
 
 
 def brow(s, side):
-    def strip(y0=0.560, tilt=0.0, bow=0.016, lift=0.007):
+    def strip(y0=0.572, tilt=0.0, bow=0.016, lift=0.007):
         def shape(u, v):
             t, r = v * 2 - 1, 0.0135 * math.sqrt(max(0, 1 - (v * 2 - 1) ** 4)) * mix(1.1, 0.75, v)
             x = s * (0.165 + t * 0.052)
@@ -194,14 +194,14 @@ def brow(s, side):
             return x, y + math.cos(u * math.tau) * r, face_z(x, y) + lift + math.sin(u * math.tau) * r * 0.55
         return ball(10, 14, shape)
     points, faces = strip()
-    mesh('brow' + side, points, faces, [(0.10, 0.045, 0.022)] * len(points), {'browUp' + side: strip(0.612, 0, 0.022, 0.034)[0], 'browTilt' + side: strip(0.572, 0.045, 0.006)[0]}, 'ink')
+    mesh('brow' + side, points, faces, [(0.10, 0.045, 0.022)] * len(points), {'browUp' + side: strip(0.622, 0, 0.022, 0.034)[0], 'browTilt' + side: strip(0.584, 0.045, 0.006)[0]}, 'ink')
 
 
 # ---------- 부리 ----------
 
 
 def beak():
-    W, D, Z = 0.086, 0.098, face_z(0, BEAK_Y) - 0.012
+    W, D, Z = 0.088, 0.108, face_z(0, BEAK_Y) - 0.012
     colour = (0.90, 0.275, 0.030)
 
     def part(name, sign, thick):
@@ -227,8 +227,8 @@ def beak():
         squeeze = lambda x, y, z: (x * 0.66, BEAK_Y + (y - BEAK_Y) * 1.16, z + 0.024 * ss(Z - 0.02, Z + D, z) + 0.022)
         wide = lambda x, y, z: (x * 1.20, y, z - 0.010 * (x / W) ** 2)
         return mesh(name, points, faces, [colour] * len(points), dict(open=open_, smileL=smile(1), smileR=smile(-1), pucker=squeeze, wide=wide), 'beak')
-    part('beakUp', 1, 0.050)
-    part('beakLow', -1, 0.033)
+    part('beakUp', 1, 0.056)
+    part('beakLow', -1, 0.038)
     # 입속과 혀: 다물면 납작하게 숨어 있다
     for name, colour2, w, h, y0, z0, d in (('mouth', (0.20, 0.026, 0.026), 0.070, 0.046, -0.022, 0.012, 0.012), ('tongue', (0.84, 0.25, 0.23), 0.040, 0.015, -0.046, 0.038, 0.028)):
         unit, faces = ball(20, 10, lambda u, v: (math.sin(math.pi * v) * math.cos(u * math.tau), math.cos(math.pi * v), math.sin(math.pi * v) * math.sin(u * math.tau)))
