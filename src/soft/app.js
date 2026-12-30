@@ -4,16 +4,19 @@
  */
 import { mountStage } from 'claymation/mount';
 import { build as makeHero } from './hero.js';
-import { CHICK, mine } from './looks.js';
+import { CHICK, mine, blender } from './looks.js';
+import { loadFace } from './blend-face.js';
 import { VIEWS, SMILE, light } from './studio.js';
 import { createFace } from './face.js';
 import { createBody, mirrorBody } from './body.js';
 import { plan, NORMAL } from '../person.js';
 import { createTracker } from '../tracker.js';
 import { createMe, SHOTS } from '../me.js';
+import { createGnm } from '../gnm.js';
+import { createGnmFace } from './gnm-face.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on)), now = () => performance.now();
-const cl = (v, a, b) => Math.max(a, Math.min(b, v)), LOOKS = ['chick', 'mid', 'mine'];
+const cl = (v, a, b) => Math.max(a, Math.min(b, v)), LOOKS = ['chick', 'blend', 'mid', 'mine'];
 const HINTS = {
   off: '', asking: '브라우저가 카메라를 써도 되는지 물으면 "허용"을 눌러 주세요', loading: '얼굴 읽는 프로그램을 받는 중이에요. 처음에는 조금 걸려요', calibrating: '정면을 보고 1초만 가만히 있어 주세요',
   tracking: '웃고, 윙크하고, 손을 흔들어 보세요', lost: '얼굴이 안 보여요. 카메라 앞으로 와 주세요', denied: '카메라가 막혀 있어요. 주소창 왼쪽 아이콘을 눌러 카메라를 허용한 뒤 다시 눌러 주세요',
@@ -22,19 +25,23 @@ const HINTS = {
 };
 const READ = { load: '머리카락을 나눠 보는 도구를 받는 중이에요 (16MB, 처음 한 번)', look: '얼굴을 재는 중이에요. 정면을 보고 편안한 표정으로 있어 주세요', far: '조금 더 가까이 와 주세요', near: '머리끝까지 보이게 조금 뒤로 가 주세요', turned: '정면을 봐 주세요', moving: '입을 다물고 편안한 표정을 지어 주세요' };
 
-let which = 'chick', view = 'full', camOn = false, seen = null, acted = null, limbs = null, wave = -1e9, status = 'off', readText = '', note = '', noteUntil = 0, cast = null, reframe = null, stage = null, stageError = '', turned = 0;
+let which = 'chick', view = 'full', camOn = false, seen = null, acted = null, limbs = null, wave = -1e9, status = 'off', readText = '', note = '', noteUntil = 0, cast = null, reframe = null, model = null, stage = null, stageError = '', turned = 0;
 const say = (text) => { note = text; noteUntil = now() + 6000; showHint(); };
 function showHint() {
   const quiet = which === 'mine' ? (me.look ? '왼쪽에서 머리 길이와 색을 바꿔 볼 수 있어요' : '아직 재지 않아서 보통 얼굴이에요. "내 얼굴 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
   $('hint').textContent = (status !== 'lost' && readText) || (now() < noteUntil ? note : '') || HINTS[status] || quiet;
 }
+// gnm/server.py 로 열었을 때만 켜진다. 얼굴은 GNM 이, 팔과 손가락은 MediaPipe 가 맡는다
+const gnmMode = document.documentElement?.dataset?.gnm || '', gnm = gnmMode ? createGnm({ url: `ws://${location.host}/ws` }) : null;
+const byGnm = () => !!gnm && tracker.info.gnm && gnm.info.state === '켜짐';
 const tracker = createTracker({
-  video: $('webcam'), fingers: true, onStatus(s) { status = s; showHint(); },
+  video: $('webcam'), fingers: true, gnm, wantsFace: () => me.reading, onStatus(s) { status = s; showHint(); },
   onAct(act) { if (act && !seen) wave = now(); seen = act; if (!act) acted = limbs = null; },      // 다시 보이면 손을 흔든다
-  onFace(_, stamp, s) { acted = face.read(s, ratio(), stamp) || acted; if (me.reading) me.see(s, stamp); },
+  onPoints(points, stamp) { acted = gnmFace.read(points, stamp) || acted; },
+  onFace(_, stamp, s) { if (!byGnm()) acted = face.read(s, ratio(), stamp) || acted; if (me.reading) me.see(s, stamp); },
   onBody(pose, hands) { limbs = pose && mirrorBody(pose, hands, ratio()); },
 });
-const face = createFace(), body = createBody(), ratio = () => $('webcam').videoWidth / $('webcam').videoHeight || 4 / 3;
+const face = createFace(), gnmFace = createGnmFace(), body = createBody(), ratio = () => $('webcam').videoWidth / $('webcam').videoHeight || 4 / 3;
 const me = createMe({
   video: $('webcam'), loadSegmenter: tracker.loadSegmenter,
   onRead({ state, count, kept }) {
@@ -55,12 +62,15 @@ function panel() {
 }
 for (const k of ['hair', 'bangs', 'dye', 'glasses', 'amount', 'tone']) $('k_' + k).onchange = () => { const v = $('k_' + k).value; me.set({ [k]: k === 'glasses' ? !!v : k === 'amount' || k === 'tone' ? Number(v) : v }); show('mine'); };
 for (const k of LOOKS) $(k).onclick = () => show(k);
+$('blend').onclick = async () => { try { model ||= await loadFace(); show('blend'); } catch (error) { console.warn(error); stageError = String(error?.message || error); say('블렌더 얼굴을 열지 못했어요. "상태 복사"를 눌러 알려 주세요'); } };
 $('whole').onclick = () => { view = view === 'face' ? 'full' : 'face'; $('whole').textContent = view === 'face' ? '온몸 보기' : '얼굴 보기'; reframe?.(); };
-$('center').onclick = () => { tracker.recenter(); face.recenter(); say('편안한 표정으로 1초만 정면을 봐 주세요'); };
+$('center').onclick = () => { tracker.recenter(); face.recenter(); gnmFace.recenter(); say('편안한 표정으로 1초만 정면을 봐 주세요'); };
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); tracker.setArms(on); };
+if (gnm) { $('gnm').hidden = false; tracker.setGnm(true); }
+$('gnm').onclick = () => { const on = $('gnm').getAttribute('aria-pressed') !== 'true'; press('gnm', on); tracker.setGnm(on); acted = null; say(on ? '얼굴을 GNM으로 읽어요' : '얼굴을 원래 방법(MediaPipe)으로 읽어요'); };
 $('erase').onclick = () => { me.forget(); show('chick'); say('읽은 얼굴 숫자를 지웠어요'); };
 
-function setCam(on) { camOn = on; $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = !on; $('center').hidden = $('arms').hidden = !on; face.recenter(); if (!on) { me.cancel(); readText = ''; seen = acted = limbs = null; } panel(); showHint(); }
+function setCam(on) { camOn = on; $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = !on; $('center').hidden = $('arms').hidden = !on; face.recenter(); gnmFace.recenter(); if (!on) { me.cancel(); readText = ''; seen = acted = limbs = null; } panel(); showHint(); }
 function openCam() { setCam(true); return tracker.start().then(() => true, (error) => { console.warn(error); setCam(false); return false; }); }
 $('cam').onclick = () => { if (camOn) { tracker.stop(); setCam(false); } else openCam(); };
 $('read').onclick = async () => {
@@ -92,7 +102,7 @@ const scene = {
     reframe = () => ctx.kit.frame(ctx.camera, aspect, VIEWS[view]);
     cast = () => {
       restful = false; settled = 0;
-      const look = which === 'chick' ? CHICK : which === 'mine' ? mine(me.look || {}, me.wish, { plan, NORMAL }) : {}, next = makeHero({ THREE, kit: ctx.kit, look, fine: 0.65 });
+      const look = which === 'chick' ? CHICK : which === 'blend' ? blender(model) : which === 'mine' ? mine(me.look || {}, me.wish, { plan, NORMAL }) : {}, next = makeHero({ THREE, kit: ctx.kit, look, fine: 0.65 });
       next.root.scale.setScalar(4); next.root.position.y = -next.FLOOR * 4; next.update(SMILE);
       if (who) { spin.remove(who.root); who.root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
       who = next; spin.add(who.root);
@@ -113,7 +123,7 @@ canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, turned]; canv
 canvas.addEventListener('pointermove', (e) => { if (drag) turned = cl(drag[1] + (e.clientX - drag[0]) * 0.008, -3.2, 3.2); });
 for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, () => { drag = null; });
 
-export const report = () => ['3D 병아리 상태', `단계: ${status}`, `모습: ${which}`, `얼굴 읽기: ${me.info.state}, ${me.look ? '읽음' : '안 읽음'}`, `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`, `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `손가락: ${tracker.info.fingers ? '켜짐' : '꺼짐'} ${tracker.info.fingersOff}`, `손: ${limbs ? ['armR', 'armL'].map((k) => (limbs[k]?.touch ? '보임' : limbs[k] ? '팔만 보임' : '안 보임')).join(', ') : '아직'}`, `머리색: ${!me.look ? '안 읽음' : me.wish.dye !== 'auto' ? '직접 고름' : me.look.hairDeep ? '새로 읽음' : '예전에 읽은 값'}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`, `오류: ${stageError || tracker.info.error || me.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`].join('\n');
+export const report = () => ['3D 병아리 상태', `단계: ${status}`, `모습: ${which}`, `얼굴 읽기: ${me.info.state}, ${me.look ? '읽음' : '안 읽음'}`, `1초에 읽는 횟수: ${tracker.info.fps.toFixed(1)}`, ...(gnm ? [`GNM: ${gnmMode}, ${tracker.info.gnm ? gnm.info.state : '안 씀'}, 한 장에 ${gnm.info.ms.toFixed(0)}ms ${gnm.info.error}`] : []), `한 번 읽는 시간: ${tracker.info.cost.toFixed(0)}ms (${tracker.info.delegate || '아직'})`, `팔: ${tracker.info.arms ? '켜짐' : '꺼짐'} ${tracker.info.armsOff}`, `손가락: ${tracker.info.fingers ? '켜짐' : '꺼짐'} ${tracker.info.fingersOff}`, `손: ${limbs ? ['armR', 'armL'].map((k) => (limbs[k]?.touch ? '보임' : limbs[k] ? '팔만 보임' : '안 보임')).join(', ') : '아직'}`, `머리색: ${!me.look ? '안 읽음' : me.wish.dye !== 'auto' ? '직접 고름' : me.look.hairDeep ? '새로 읽음' : '예전에 읽은 값'}`, `그림 품질: ${stage ? stage.quality().toFixed(2) : '못 띄움'}`, `오류: ${stageError || tracker.info.error || me.info.error || '없음'}`, `주소 방식: ${location.protocol}`, `브라우저: ${navigator.userAgent}`].join('\n');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) press('arms', false); }, 1000);
 show('chick');

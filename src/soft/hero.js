@@ -4,6 +4,7 @@
  */
 import { cl, ss, mix, noise, fold, rnd, materials, grid, strands, curve } from './cloth.js';
 import { dress, setKit } from './hoodie.js';
+import { blendFace } from './blend-face.js';
 const SKIN = [0.96, 0.70, 0.545], BLUSH = [0.97, 0.36, 0.32], YELLOW = 0xf6bf3a, PINK = 0xf2a49a;
 const FACE0 = { head: [0, 0, 0], gap: 0, width: 0, shift: 0, cornerL: 0, cornerR: 0, pucker: 0, sl: 0, sr: 0, L: { open: 1, squint: 0 }, R: { open: 1, squint: 0 }, bL: { y: 0, tilt: 0 }, bR: { y: 0, tilt: 0 }, cL: [0, 0, 0], cR: [0, 0, 0], gx: 0, gy: 0 };
 const HS = 0.375;      // 머리 한 단위가 몸의 몇 미터인지: 클수록 머리가 크다
@@ -13,7 +14,7 @@ export const LOOK = {
   skin: SKIN, blush: BLUSH, lip: [0.70, 0.150, 0.135], hair: [0.0685, 0.0212, 0.0091], brow: [0.13, 0.060, 0.034],
   eye: { x: 0.205, y: 0.400, w: 0.093, h: 0.114, tilt: 0, kind: 'big' }, browAt: { x: 0.148, y: 0.605, tilt: 0, len: 1, thick: 1 },
   nose: { y: 0.295, w: 0.045, h: 0.058, real: 0 }, mouth: { y: 0.196, w: 0.080, lip: 1 }, cheek: { x: 0.335, y: 0.262, r: 0.090, puff: 1, hard: 0, k: 0.66 },
-  face: null, beak: false, fringe: 'some', part: 0, length: 'mid', drop: 0.5, tail: true, glasses: false,
+  face: null, beak: false, fringe: 'some', part: 0, length: 'mid', drop: 0.5, tail: true, glasses: false, blend: null,
 };
 export function build({ THREE, kit, look = {}, fine = 1 }) {
   const F = { ...LOOK, ...look }; for (const k of ['eye', 'browAt', 'nose', 'mouth', 'cheek']) F[k] = { ...LOOK[k], ...look[k] };
@@ -93,6 +94,9 @@ export function build({ THREE, kit, look = {}, fine = 1 }) {
     const part = (S, dir) => S.shape((u, v, o) => { const a = u * Math.PI * 2, r = Math.max(0, 1 - v ** 1.9) ** 0.62, c = Math.cos(a), t = Math.sin(a), x = c * r, main = t * dir > 0, hgt = dir > 0 ? 0.050 : 0.032; o[0] = x * W * (dir > 0 ? 1 : 0.90); o[1] = MY + y0 + (main ? t * hgt * r : t * 0.007 * r) + cup * x * x + skew * x - (dir > 0 ? 0.012 * v * v : open * (0.35 + 0.65 * v) - 0.004) + (dir > 0 ? gp * 0.022 : 0); o[2] = z0 + D * v * (dir > 0 ? 1 : 0.86) - 0.030 * x * x; });
     part(bill.up, 1); part(bill.low, -1); const n = bill.in; n.mesh.visible = gp > 0.04; if (n.mesh.visible) n.shape((i, j, o) => { const x = (i * 2 - 1) * 0.93, e = Math.sqrt(1 - x * x * 0.98), top = gp * 0.022, bot = -open * 0.62; o[0] = x * W * 0.92; o[1] = MY + y0 + cup * x * x + skew * x + mix(bot * e, top * e, j); o[2] = z0 + 0.026 - 0.030 * x * x + 0.030 * (1 - j); }, (i, j, o, c) => { const q = (1 - ss(0.35, 0.62, j)) * ss(1.0, 0.7, Math.abs(i * 2 - 1)); c[0] = mix(0.22, 0.86, q); c[1] = mix(0.03, 0.27, q); c[2] = mix(0.03, 0.25, q); });
   }
+  // 블렌더 얼굴을 끼우면 코드로 빚던 살결, 눈, 눈썹, 입은 숨기고 다시 빚지도 않는다
+  const swap = F.blend && blendFace({ THREE, model: F.blend, skin: skin.mesh.material, HS });
+  if (swap) { for (const o of [skin.mesh, brow.mesh, mouthG, eyes.L.g, eyes.R.g]) o.visible = false; head.add(swap.group); }
   const wob = { ear: 0, earV: 0, tail: 0, tailV: 0, t: 0, y: 0 }; let first = true;
   function update(A, dt = 1 / 30, faceOnly = false) {
     A = { ...FACE0, ...A }; const b = A.body || {}, h = A.head;
@@ -100,6 +104,7 @@ export function build({ THREE, kit, look = {}, fine = 1 }) {
     neck.position.set(0, 0.33 + 0.084, 0); neck.rotation.set(h[0] * 0.8, h[1], h[2] * 0.9, 'YXZ'); head.position.set(0, 0.05 * HS, 0.0);
     const tv = (h[2] - wob.t) / dt, yv = (h[1] - wob.y) / dt; wob.t = h[2]; wob.y = h[1]; if (first) { wob.ear = -h[2] * 0.4; wob.tail = -h[2] * 0.6; } else for (const [k, to, st, dm] of [['ear', -h[2] * 0.4 - cl(tv, -4, 4) * 0.09, 160, 9], ['tail', -h[2] * 0.6 - cl(tv + yv * 0.6, -5, 5) * 0.12, 90, 6]]) { wob[k + 'V'] += ((to - wob[k]) * st - wob[k + 'V'] * dm) * dt; wob[k] += wob[k + 'V'] * dt; }
     for (const [k, s] of [['L', 1], ['R', -1]]) ears[k].rotation.set(-0.10 - 0.15 * h[0], s * 0.18, -s * 0.24 + wob.ear); tail(wob.tail);
+    if (swap) { swap.update(A); first = false; return; }
 
     // 살결
     const sm = [Math.max(0, A.sl), Math.max(0, A.sr)], CX = F.cheek.x, CYY = F.cheek.y, ck = [[CX + A.cL[0] * 0.004, CYY + cl(A.cL[1], -3, 4) * 0.006 + 0.022 * sm[0], (0.052 + 0.045 * sm[0]) * F.cheek.puff], [-CX + A.cR[0] * 0.004, CYY + cl(A.cR[1], -3, 4) * 0.006 + 0.022 * sm[1], (0.052 + 0.045 * sm[1]) * F.cheek.puff]], gp = cl(A.gap / 22, 0, 1), pk = cl(A.pucker * 0.85 + cl(-A.width / 10, 0, 1) * 0.4, 0, 1); let iz = 0;

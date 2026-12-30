@@ -22,7 +22,7 @@ globalThis.__vision = async () => ({
   HandLandmarker: { createFromOptions: async (_, o) => { assert.equal(o.numHands, 2); if (!on.handsOk) throw new Error('offline'); return { detectForVideo: () => { on.hands++; return on.body ? { landmarks: B.hands.map((h) => h.l.map(point)), worldLandmarks: B.hands.map((h) => h.w.map(point)), handedness: B.hands.map((h) => [{ categoryName: h.c }]) } : { landmarks: [], worldLandmarks: [], handedness: [] }; } }; } },
   ImageSegmenter: { createFromOptions: async () => { if (!on.parts) throw new Error('offline'); return { segment: () => { on.cut++; return { categoryMask: { width: on.shot.width, height: on.shot.height, getAsUint8Array: () => on.shot.mask, close() {} } }; } }; } },
 });
-const out = await build({ entryPoints: [path.join(here, '../src/soft/app.js')], bundle: true, format: 'esm', write: false, target: 'chrome110', logLevel: 'error' });
+const out = await build({ entryPoints: [path.join(here, '../src/soft/app.js')], bundle: true, format: 'esm', write: false, loader: { '.glb': 'binary' }, target: 'chrome110', logLevel: 'error' });
 let code = out.outputFiles[0].text; const call = /import\(\s*(?:\/\*.*?\*\/\s*)?LIBRARY\d? \+ "\/vision_bundle\.mjs"\s*\)/s; assert.match(code, call); code = code.replace(call, 'globalThis.__vision()');
 const tmp = path.join(here, `.soft.${process.pid}.mjs`); fs.writeFileSync(tmp, code); console.warn = () => {};
 const app = await import(tmp).finally(() => fs.rmSync(tmp)); for (let i = 0; i < 5; i++) { frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 1)); }
@@ -47,6 +47,11 @@ test('내 얼굴로: 열 번 재서 숫자만 남기고, 지우면 사라진다'
   els.mine.onclick(); assert.equal(els.read.hidden, false); on.parts = false; await els.read.onclick(); assert.match(els.hint.textContent, /인터넷/); on.parts = true;
   await els.read.onclick(); await live(9500); assert.equal(on.cut, 10, els.hint.textContent); const text = kept.get('clay-me-look'); assert.ok(text.length < 1200); assert.doesNotMatch(text, /data:|landmarks|rgba/); assert.equal(els.knobs.hidden, false);
   els.k_hair.value = 'bob'; els.k_hair.onchange(); await live(300); picture('mine'); els.erase.onclick(); assert.equal(kept.size, 0); assert.equal(els.chick.attrs['aria-pressed'], 'true');
+});
+test('블렌더 얼굴로 바꾸면 파일이 열리고, 같은 표정을 따라 한다', async () => {
+  use('short'); const calm = on.shot; await live(900); const code = picture('code-face'); await els.blend.onclick(); await live(900); assert.equal(els.blend.attrs['aria-pressed'], 'true', els.hint.textContent); assert.equal(els.chick.attrs['aria-pressed'], 'false');
+  const before = picture('blend-calm'); assert.ok(differ(code, before) > 60, `${differ(code, before)}`);
+  on.shot = { ...calm, blendshapes: { ...calm.blendshapes, eyeBlinkLeft: 0.95, eyeBlinkRight: 0.95 } }; await live(900); assert.ok(differ(before, picture('blend-shut')) > 20); on.shot = calm;
 });
 test('상태 글에는 얼굴 숫자가 없고, 끄면 쉬는 자세로 돌아간다', async () => {
   await els.copy.onclick(); assert.match(copied, /손가락: 켜짐/); assert.match(copied, /오류: 없음/); assert.doesNotMatch(copied, /skin|eyeHigh|0\.\d{4}/);

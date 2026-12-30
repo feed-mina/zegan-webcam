@@ -5,7 +5,7 @@ import fs from 'node:fs'; import http from 'node:http'; import path from 'node:p
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft' };
 export async function make(folder = 'src') {
-  const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
+  const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, loader: { '.glb': 'binary' }, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
   return fs.readFileSync(path.join(here, folder, 'index.html'), 'utf8').replace('<!--APP-->', () => `<!-- 들어 있는 오픈소스: claymation 1.6.0 (MIT, Copyright (c) 2026 Narinthon Yangngam), three.js r162 (MIT, Copyright (c) 2010-2024 three.js authors)${folder === 'src/soft' ? ', GNM 얼굴 틀과 FaceFit.js, FaceCorrespondence.js (Apache-2.0, google/gnm, google/xrblocks)' : ''} -->\n<script type="module">\n${js}\n</script>`);
 }
