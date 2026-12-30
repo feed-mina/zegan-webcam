@@ -48,6 +48,12 @@ npm run build                      # 화면에 넣기
 
 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 
+## 코드로 만든 영상 (시험판)
+
+![코드로 만든 병아리 영상의 장면들](docs/nano.webp)
+
+엔비디아 연구팀의 nano-code2video 작성법으로, 이미 만들어 둔 블렌더 얼굴을 다시 써서 만든 12초 영상이에요. 방법은 [nano/README.md](nano/README.md)에 있어요.
+
 ## 바로 켜 보기 (찰흙 병아리)
 
 1. [clay-chick.html](clay-chick.html)을 내려받아 크롬이나 엣지로 열어요. 인터넷이 연결되어 있어야 해요.

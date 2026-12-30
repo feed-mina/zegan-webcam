@@ -5,3 +5,5 @@ __pycache__/
 *.blend1
 anime/cache/
 anime/model/
+nano/build/
+nano/out/
