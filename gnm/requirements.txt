@@ -1,0 +1,9 @@
+# GNM 은 2026-12-21 판으로 고정했다 (얼굴 읽기 부분이 막 나와서 자주 바뀐다)
+google-gnm[predict] @ https://github.com/google/gnm/archive/69a73d4e70c0daacdb2af9e71cc8e52260868781.zip
+# 텐서플로 2.22 가 numpy 2.6 에서 켜지지 않는다 (2026-12-29 확인)
+numpy<2.6
+# 모델 받기. GNM 의 받기 기능은 허깅페이스에서 자주 막힌다 (로그인은 필요 없다)
+huggingface_hub
+fastapi
+uvicorn
+websockets

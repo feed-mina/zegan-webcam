@@ -69,3 +69,8 @@ THE SOFTWARE.
 `tests/bodies.json`은 MediaPipe 공개 예시 사진에서 읽은 몸과 손 점의 숫자예요. 사진은 들어 있지 않아요.
 
 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
+
+## 함께 들어 있지 않고 따로 설치하는 것
+
+- `gnm/` 서버는 google/gnm(Apache-2.0)을 설치할 때 받아 써요. 모델 파일도 이 저장소에 없어요.
+- `blender/make_face.py`는 블렌더의 파이썬 꾸러미 `bpy`(GPL)를 불러 써요. 블렌더 자체는 이 저장소와 HTML에 들어 있지 않고, 만들어진 얼굴 파일(`chick-face.glb`, `chick-face.blend`)은 이 저장소에서 직접 빚은 모양이에요.

@@ -3,6 +3,8 @@ export const CHICK = {
   skin: [0.985, 0.775, 0.475], blush: [0.98, 0.30, 0.27], eye: { x: 0.212, y: 0.392, w: 0.060, h: 0.079, kind: 'dot' }, browAt: { x: 0.165, y: 0.560, len: 0.62, thick: 0.62 },
   nose: { y: 0.27, w: 0.05, h: 0 }, mouth: { y: 0.262 }, cheek: { x: 0.330, y: 0.262, r: 0.082, hard: 1, k: 0.80, puff: 0.9 }, beak: true,
 };
+// 블렌더에서 빚은 얼굴. 머리카락, 후드, 몸은 병아리와 같다
+export const blender = (model) => ({ ...CHICK, blend: model });
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), rgb = (h) => [h >> 16, (h >> 8) & 255, h & 255].map((v) => lin(v / 255));
 const light = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b, mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), PEACH = [0.96, 0.70, 0.545];
 
