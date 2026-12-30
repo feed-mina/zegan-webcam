@@ -19,11 +19,12 @@ import time
 
 import cv2
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 import numpy as np
 
 HOME = Path(__file__).resolve().parent.parent
-PAGES = {'/': HOME / 'soft-chick.html', '/clay': HOME / 'clay-chick.html'}
+PAGES = {'/': HOME / 'soft-chick.html', '/clay': HOME / 'clay-chick.html', '/anime': HOME / 'anime.html'}
+MODEL = HOME / 'anime/model/person.vrm'      # node anime/make.mjs 가 만든다
 
 
 def make_app(engine, port=8000):
@@ -36,6 +37,10 @@ def make_app(engine, port=8000):
 
     for path, file in PAGES.items():
         app.add_api_route(path, partial(page, file))
+
+    @app.get('/model/person.vrm')
+    def model():
+        return FileResponse(MODEL, media_type='model/gltf-binary', headers={'Cache-Control': 'no-store'}) if MODEL.exists() else Response(status_code=404)
 
     @app.websocket('/ws')
     async def talk(ws: WebSocket):

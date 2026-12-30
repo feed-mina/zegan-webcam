@@ -32,7 +32,7 @@ py -3.12 -m venv .venv
 # 3. 웹캠 없이 방향과 속도 확인하기 (처음에는 모델을 받아요)
 .venv/Scripts/python gnm/server.py --check
 
-# 4. 켜기. 그다음 크롬에서 http://localhost:8000 (3D 병아리) 또는 http://localhost:8000/clay (찰흙 병아리) 열기
+# 4. 켜기. 그다음 크롬에서 http://localhost:8000 (3D 병아리) 또는 http://localhost:8000/clay (찰흙 병아리) 또는 http://localhost:8000/anime (애니메이션 캐릭터, anime/README.md 먼저) 열기
 .venv/Scripts/python gnm/server.py
 ```
 
