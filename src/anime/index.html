@@ -13,12 +13,16 @@
   #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; pointer-events: none; transition: opacity .3s; }
   #hint { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 3px 14px; border-radius: 999px; background: rgba(255,250,240,.9); text-align: center; }
   #webcam { position: absolute; right: 16px; top: 12px; width: 180px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 12px; border: 4px solid var(--card); background: #2d2418; }
+  #mold { position: absolute; left: 16px; top: 12px; width: 250px; max-height: calc(100% - 24px); overflow: auto; padding: 14px; border-radius: 14px; background: rgba(255,250,240,.96); border: 1px solid var(--line); box-sizing: border-box; }
+  #mold[hidden], #wishes[hidden] { display: none; } #mold h2 { margin: 0 0 4px; font-size: 16px; } #mold p { margin: 0 0 10px; font-size: 13px; }
+  #wishes { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 14px; margin-bottom: 10px; } #wishes select { font: inherit; min-width: 0; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  #mold .row { display: flex; flex-wrap: wrap; gap: 6px; } #mold .row button { padding: 7px 12px; font-size: 14px; } button:disabled { opacity: .55; cursor: default; }
   footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
   button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
   button:hover { border-color: var(--go); } button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
   button[aria-pressed="true"]:not(.main) { background: #ffdf8f; border-color: var(--go); font-weight: 700; } button.main { background: #8a4f10; border-color: #8a4f10; color: #fff; font-weight: 700; }
   #credit { font-size: 12px; text-align: center; padding: 0 16px 10px; opacity: .85; } #credit a { color: inherit; }
-  @media (max-width: 640px) { #webcam { width: 110px; right: 8px; } }
+  @media (max-width: 640px) { #webcam { width: 110px; right: 8px; } #mold { left: 8px; right: 8px; top: auto; bottom: 40px; width: auto; max-height: 55%; } }
 </style>
 </head>
 <body>
@@ -30,6 +34,20 @@
   <canvas id="stage" role="img" aria-label="웹캠을 따라 하는 애니메이션 캐릭터"></canvas>
   <div id="note">캐릭터를 불러오는 중이에요…</div>
   <video id="webcam" playsinline muted hidden></video>
+  <section id="mold" hidden aria-label="나 닮은 캐릭터">
+    <h2>나 닮은 캐릭터</h2>
+    <p id="moldText"></p>
+    <div id="wishes" hidden>
+      <label for="w_hair">머리 모양</label><select id="w_hair"><option value="auto">잰 대로</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select>
+      <label for="w_bangs">앞머리</label><select id="w_bangs"><option value="auto">잰 대로</option><option value="yes">있음</option><option value="no">없음</option></select>
+      <label for="w_wave">머릿결</label><select id="w_wave"><option value="">곧은 머리</option><option value="1">웨이브</option></select>
+      <label for="w_dye">머리색</label><select id="w_dye"><option value="auto">잰 대로</option><option value="black">검정</option><option value="dark">짙은 갈색</option><option value="brown">갈색</option><option value="light">밝은 갈색</option><option value="blond">금발</option><option value="gray">회색</option></select>
+      <label for="w_eye">눈동자</label><select id="w_eye"><option value="auto">잰 대로</option><option value="dark">짙은 갈색</option><option value="brown">갈색</option><option value="hazel">밝은 갈색</option><option value="green">초록</option><option value="blue">파랑</option><option value="gray">회색</option></select>
+      <label for="w_tone">피부 밝기</label><select id="w_tone"><option value="-0.8">어둡게</option><option value="-0.4">조금 어둡게</option><option value="0">잰 대로</option><option value="0.4">조금 밝게</option><option value="0.8">밝게</option></select>
+      <label for="w_amount">닮은 정도</label><select id="w_amount"><option value="0.5">조금만</option><option value="1">보통</option><option value="1.6">과장해서</option></select>
+    </div>
+    <div class="row"><button id="read" class="main">내 모습 읽기</button><button id="make" hidden>이대로 만들기</button><button id="swap" hidden>기본 캐릭터로</button><button id="erase" hidden>지우기</button></div>
+  </section>
   <div id="hint" aria-live="polite"></div>
 </main>
 <footer>
@@ -37,6 +55,7 @@
   <button id="center" hidden>지금을 정면으로</button>
   <button id="arms" aria-pressed="true" hidden>몸도 따라 하기</button>
   <button id="big" aria-pressed="true">크게 움직이기</button>
+  <button id="like" aria-pressed="false">나 닮은 캐릭터</button>
   <button id="gnm" aria-pressed="true" hidden>GNM으로 읽기</button>
   <button id="whole">얼굴 보기</button>
   <button id="copy">상태 복사</button>

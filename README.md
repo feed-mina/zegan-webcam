@@ -101,7 +101,7 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run build    # clay-chick.html, soft-chick.html 다시 만들기
-npm test         # 시험 90개 돌리기 (4분쯤)
+npm test         # 시험 96개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |

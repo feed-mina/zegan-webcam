@@ -1,6 +1,6 @@
 // 애니메이션 캐릭터의 몸통, 다리, 새 표정, 머리카락 나누기. 3D 로 만든 사람을 가짜 웹캠에 비춰서 시험한다. 모델 데이터 없이 돈다
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Object3D, Quaternion, Vector3 } from 'three';
-import { createTorso, STAND } from '../src/anime/torso.js'; import { legTurns, pose, weigh } from '../src/anime/drive.js'; import { share, AROUND } from '../src/anime/hair.js'; import { corners, shape } from '../src/anime/extra.js'; import { createBody, mirrorBody } from '../src/soft/body.js';
+import { createTorso, STAND } from '../src/anime/torso.js'; import { legTurns, pose, weigh } from '../src/anime/drive.js'; import { share, joints, AROUND } from '../src/anime/hair.js'; import { corners, shape } from '../src/anime/extra.js'; import { createBody, mirrorBody } from '../src/soft/body.js';
 
 /** 사람 하나를 세워 웹캠이 읽은 것처럼 바꾼다. 각은 사람 기준: bend 는 자기 오른쪽으로 기울기, bow 는 숙이기, turn 은 자기 왼쪽으로 돌기 */
 export function person({ bend = 0, bow = 0, turn = 0, shrug = 0, far = 0.8, seated = true, knee = [0, 0], thigh = [0, 0], side = [0, 0], shift = 0, high = 0 } = {}) {
@@ -72,5 +72,7 @@ test('반쪽 표정 둘을 더하면 원래 표정과 같다', () => {
   const l = shape('smileLeft', place, src, m), r = shape('smileRight', place, src, m); l.forEach((v, i) => near(v + r[i], smile[i], 1e-8, i)); const down = shape('downLeft', place, src, m); assert.ok(down[1] < -0.004 && Math.abs(down[4]) < 1e-3);
 });
 test('머리카락 점마다 끄는 힘의 합은 1이고, 정수리는 흔들리지 않는다', () => {
-  for (let a = -3.2; a < 6.4; a += 0.17) for (let h = 0; h <= 1; h += 0.05) { const p = share(a, h); near(p.reduce((s, x) => s + x[1], 0), 1, 1e-4, '합'); assert.ok(p.length <= 4 && p.every(([b]) => b >= 0 && b <= AROUND * 2)); if (h >= 0.62) assert.deepEqual(p.map((x) => x[0]), [0]); }
+  for (const tall of [0.17, 0.26, 0.40, 0.54]) { const levels = joints(tall), n = levels.length - 1; assert.ok(levels[n] < tall && levels.every((l, i) => !i || l > levels[i - 1]), `마디 ${levels}`);
+    for (let a = -3.2; a < 6.4; a += 0.17) for (let d = 0; d <= tall; d += 0.01) for (const free of [0, 0.5, 1]) { const p = share(a, d, levels, free); near(p.reduce((s, x) => s + x[1], 0), 1, free === 0.5 ? 0.26 : 1e-4, '합'); assert.ok(p.length <= 4 && p.every(([b]) => b >= 0 && b <= AROUND * n)); if (d <= levels[0] || free === 0) assert.deepEqual(p.map((x) => x[0]), [0]); } }
+  assert.ok(joints(0.54).length > joints(0.26).length, '긴 머리는 마디가 더 많다');
 });
