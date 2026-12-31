@@ -1,0 +1,95 @@
+/* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. */
+import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
+import { createRoom, SPOT } from './room.js'; import { PARTS, THEMES } from './themes.js';
+
+const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+const FPS = 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let status = 'off', person = null, problem = '', near = false, move = null, picked = null, pickedUntil = 0, down = null, last = 0, cost = 0, count = 0, since = 0, rate = 0;
+
+/* ---------- 방과 카메라 ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60), home = createRoom(), { scene } = home;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
+// 가구는 움직이지 않으므로 그림자는 필요할 때 한 번만 계산한다
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+const controls = new OrbitControls(camera, renderer.domElement); Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: 1.2, maxDistance: 18, minPolarAngle: 0.35, maxPolarAngle: 1.5 });
+const stand = new THREE.Group(); stand.position.set(...SPOT); home.room.add(stand);
+
+/** 방 전체 보기와 캐릭터 가까이 보기의 카메라 자리 */
+function place() {
+  const thin = Math.min(1, camera.aspect * 0.95), at = near ? [SPOT[0], 1.2, SPOT[2]] : [0, 0.85, 0], from = near ? [0.42, 0.1, 1] : [4.6, 3.25, 6.4], far = near ? 2.5 / Math.min(1, camera.aspect * 1.2) : Math.min(17.5, Math.max(10.8, 9 / thin));
+  const target = new THREE.Vector3(...at); return { target, position: new THREE.Vector3(...from).setLength(far).add(target) };
+}
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1.3e6 / (w * h)))); renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.setViewOffset(w, h, 0, h * 0.08, w, h);      // 아래쪽 버튼 자리를 비운다
+  const to = place(); camera.position.copy(to.position); controls.target.copy(to.target); move = null;
+}
+addEventListener('resize', resize); resize();
+$('near').onclick = () => { near = !near; $('near').textContent = near ? '방 전체 보기' : '가까이 보기'; move = place(); };
+
+/* ---------- 테마 ---------- */
+function setTheme(id, now) {
+  home.setTheme(id, now || still); for (const k in THEMES[id].page) document.documentElement.style.setProperty('--' + k, THEMES[id].page[k]);
+  $('mood').textContent = THEMES[id].mood; for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.id === 'theme-' + id));
+  hideTag(); try { localStorage.setItem('room-theme', id); } catch { /* 저장하지 못해도 화면은 그대로 쓴다 */ }
+}
+for (const id in THEMES) { const b = document.createElement('button'); b.type = 'button'; b.id = 'theme-' + id; b.textContent = THEMES[id].name; b.onclick = () => setTheme(id); $('themes').append(b); }
+
+/* ---------- 물건을 누르면 이름 보기 ---------- */
+const ray = new THREE.Raycaster(); function hideTag() { $('tag').style.opacity = 0; pickedUntil = 0; }
+$('view').addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; move = null; });
+$('view').addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, things = []; home.room.traverse((o) => { if (o.userData.part && shown(o)) things.push(o); });
+  const part = ray.intersectObjects(things, false)[0]?.object.userData.part; if (!part) return hideTag();
+  const tag = $('tag'), dot = document.createElement('i'), color = THEMES[home.theme].parts[part]; dot.style.background = color; tag.replaceChildren(...(color ? [dot] : []), PARTS[part]);
+  tag.style.left = Math.max(8, Math.min(innerWidth - tag.offsetWidth - 8, e.clientX - tag.offsetWidth / 2)) + 'px'; tag.style.top = Math.max(8, e.clientY - 54) + 'px'; tag.style.opacity = 1; picked = part; pickedUntil = performance.now() + 1800;
+});
+
+/* ---------- 웹캠 ---------- */
+const showHint = () => { $('hint').textContent = HINTS[status] || '끌어서 돌리기, 휠로 확대, 물건을 누르면 이름 보기'; };
+const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); } }), { tracker } = follow;
+function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; showHint(); }
+$('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
+$('center').onclick = () => follow.recenter();
+$('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
+setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);
+
+const report = () => ['캐릭터 방 상태', `단계: ${status}, 테마: ${home.theme}`, `그림: 1초에 ${rate.toFixed(1)}번, 한 번 그리는 준비 ${cost.toFixed(1)}ms, 삼각형 ${renderer.info.render.triangles}`, ...follow.lines(), `브라우저: ${navigator.userAgent}`, `오류: ${tracker.info.error || problem || '없음'}`].join('\n');
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };
+
+/* ---------- 그리기: 그래픽 카드가 약한 노트북을 생각해 1초에 24번까지만 그린다 ---------- */
+const toCam = new THREE.Vector3();
+function draw(dt, t) {
+  if (!still) { home.step(dt); home.float(t); }
+  if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); if (camera.position.distanceTo(move.position) < 0.01) move = null; }
+  controls.update(); home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); if (performance.now() >= pickedUntil) $('tag').style.opacity = 0;
+  if (person) {
+    toCam.copy(camera.position).sub(stand.position); stand.rotation.y = Math.atan2(toCam.x, toCam.z);      // 거울처럼 늘 보는 사람을 향한다
+    const { value, gaze } = follow.act(dt); pose(person, value, { gaze, camera }); person.update(dt);
+  }
+  renderer.render(scene, camera);
+}
+function tick(t) {
+  requestAnimationFrame(tick); if (t - last < 1000 / FPS - 3) return; const dt = Math.min(0.2, (t - last) / 1000); last = t;
+  const a = performance.now(); draw(dt, t / 1000); cost = cost * 0.9 + (performance.now() - a) * 0.1; count++; if (t - since > 1000) { rate = count * 1000 / (t - since); count = 0; since = t; }
+}
+
+/** 캐릭터 발밑 그늘과, 눌렀을 때 이름을 찾는 투명한 기둥 */
+function dress() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(20,10,30,.55)'); r.addColorStop(1, 'rgba(20,10,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.02; shade.renderOrder = 2;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.6, 12), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); post.position.y = 0.8; post.userData.part = 'chara'; stand.add(shade, post);
+}
+
+let saved = null; try { saved = localStorage.getItem('room-theme'); } catch { /* 기본 테마로 시작한다 */ }
+home.float(0); setTheme(THEMES[saved] ? saved : 'cozy', true); showHint(); requestAnimationFrame(tick);
+export const ready = (async () => {
+  const answer = await fetch('/model/person.vrm').catch(() => null);
+  if (!answer?.ok) { problem = '캐릭터 파일 없음'; $('msg').textContent = '캐릭터 파일이 아직 없어요. 터미널에서 npm run room 으로 다시 켜 주세요'; return; }
+  try { person = await loadPerson(await answer.arrayBuffer()); stand.add(person.scene); dress(); $('msg').hidden = true; }
+  catch (error) { console.warn(error); problem = String(error?.message || error); $('msg').textContent = '캐릭터를 띄우지 못했어요. "상태 복사"를 눌러 알려 주세요'; }
+})();
+globalThis.__room = { home, renderer, camera, follow, get person() { return person; } };
