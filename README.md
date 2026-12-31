@@ -48,6 +48,10 @@ npm run build                      # 화면에 넣기
 
 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 
+## ESP32 카메라 보드를 웹캠으로 (시험판)
+
+카메라 보드(DFR1154)에 넣으면 USB 웹캠이 되게 하는 프로그램이에요. 아직 진짜 보드로는 시험하지 못했어요. 넣는 법은 [firmware/esp32-webcam/README.md](firmware/esp32-webcam/README.md)에 있어요.
+
 ## 캐릭터가 사는 방 (시험판)
 
 애니메이션 캐릭터가 3D 예시 방 안에서 나를 따라 해요. **포근한 낮, 네온 밤, 숲속 아침** 테마를 고르면 벽, 가구, 조명, 창밖 풍경과 캐릭터가 받는 빛이 함께 바뀌어요.

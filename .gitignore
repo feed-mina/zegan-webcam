@@ -7,3 +7,10 @@ anime/cache/
 anime/model/
 nano/build/
 nano/out/
+
+# 보드 프로그램을 만들 때 생기는 것
+firmware/**/build/
+firmware/**/managed_components/
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
+firmware/**/dependencies.lock
