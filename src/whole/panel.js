@@ -9,7 +9,7 @@ export function connectMe({ $, press, graft, whole, face, follow, fail, sample =
   // 예시 인물: 웹캠 대신 예시 얼굴을 읽혀서 3D 인물을 새로 만든다
   if (sample && $('sample')) $('sample').onclick = async () => { if (busy) return; busy = true; try { if (graft.on) graft.stop(); await sample.start(); await whole.start(true); } catch (error) { console.warn(error); fail(error); } busy = false; show(); };
   $('body3d').onclick = () => pick(whole, graft, 'body3d'); $('real').onclick = () => pick(graft, whole, 'real');
-  for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe']]) $(id).onchange = () => whole.change({ [key]: $(id).value });
+  for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe'], ['me_print', 'print']].filter(([id]) => $(id))) $(id).onchange = () => whole.change({ [key]: $(id).value });
   for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
   // 내 몸 비율 재기: 다시 누르면 처음 비율로 되돌린다
