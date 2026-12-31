@@ -30,3 +30,15 @@ export const THEMES = {
     glow: 0.8, hemi: ['#eef8d8', '#5d6b3a', 1.6], key: ['#fff2c0', 1.9], lampLight: ['#ffe08a', 3], strip: ['#c8ff8a', 0], patch: ['#f4ffb8', 0.4]
   }
 };
+
+/**
+ * 한자리에서 앞을 보는 테마. 방 대신 360도 사진을 두르므로 부분의 색이 없다.
+ * face 는 사진에서 가운데로 볼 자리(왼쪽 끝 0, 오른쪽 끝 1), photo 는 사진에 덧입힐 색, fire 는 벽난로 쪽 빛이다
+ */
+export const SEATS = {
+  wizard: {
+    name: '마법사 서재', mood: '벽난로 앞에 촛불과 책이 떠다니는 밤',
+    page: { bg: '#1d110b', ink: '#fbeed8', panel: '#3a2418', accent: '#e8a33d', on: '#24140a' },
+    face: 0.505, photo: '#c9b3a6', gold: '#ffcf5a', hemi: ['#d9c4c0', '#4a2c1c', 0.6], key: ['#ccd2ff', 0.65], fire: ['#ff7a24', 3]
+  }
+};

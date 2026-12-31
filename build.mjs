@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'; import fs from 'node:fs'; import htt
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'my-face.html': 'src/me3d' };
 export async function make(folder = 'src') {
-  const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, loader: { '.glb': 'binary' }, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
+  const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, loader: { '.glb': 'binary', '.jpg': 'binary' }, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
   return fs.readFileSync(path.join(here, folder, 'index.html'), 'utf8').replace('<!--APP-->', () => `<!-- 들어 있는 오픈소스: ${['src/anime', 'src/room'].includes(folder) ? '@pixiv/three-vrm 3.7.0 (MIT, Copyright (c) 2019-2026 pixiv Inc.)' : folder === 'src/me3d' ? 'GNMModel.js (Apache-2.0, google/xrblocks)' : 'claymation 1.6.0 (MIT, Copyright (c) 2026 Narinthon Yangngam)'}, ${['src/anime', 'src/room'].includes(folder) ? 'GNMModel.js, GNMBodyModel.js (Apache-2.0, google/xrblocks), ' : ''}three.js r162 (MIT, Copyright (c) 2010-2024 three.js authors)${folder !== 'src' ? ', GNM 얼굴 틀과 FaceFit.js, FaceCorrespondence.js (Apache-2.0, google/gnm, google/xrblocks)' : ''} -->\n<script type="module">\n${js}\n</script>`);
 }

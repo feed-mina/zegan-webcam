@@ -102,13 +102,22 @@ npm install
 npm run room
 ```
 
+![벽난로 앞에 선 캐릭터 둘레에 촛불, 펼친 책, 빗자루, 금가루가 떠 있는 마법사 서재 테마](docs/wizard-library.webp)
+
+3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+
+**마법사 서재**는 방을 바깥에서 돌려 보는 대신, 한자리에 앉아 앞을 보는 테마예요. 360도 사진을 두르고 촛불, 책, 빗자루와 금가루 30개를 캐릭터 뒤에 띄워요. 끌면 고개만 조금 돌아가요.
+
 처음에는 캐릭터 파일을 만드느라 약 64MB를 받아요. "크롬에서 여세요"가 나오면 http://localhost:5173/room 을 열고 **웹캠 켜기**를 눌러요.
 
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - **캐릭터에 내 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
+- 마법사 서재의 색, 빛, 사진 방향은 `src/room/themes.js`의 `SEATS`에, 소품 자리는 `src/room/seat.js`의 `PLACES`에 있어요. 재료는 모두 CC0이고 [출처](src/room/assets/SOURCES.md)를 적어 두었어요.
+- **가볍게**를 누르면 화면을 덜 촘촘하게 그려요. 배율은 1까지, 점은 모두 80만 개까지만 써요 (끄면 1.5배, 130만 개).
 - 캐릭터 파일은 이용 조건 때문에 저장소에 없어요. 이 화면을 그대로 인터넷에 올리면 안 돼요 ([까닭](anime/README.md#이용-조건)).
-- 예시 사진을 웹캠처럼 넣어 확인했어요. 진짜 웹캠과 노트북에서의 속도는 아직 몰라요.
+- 예시 사진을 웹캠처럼 넣어 확인했어요. 진짜 웹캠을 켠 상태의 속도는 아직 몰라요.
+- 그래픽 카드가 따로 없는 PC(Intel N100, 60Hz 모니터)에서 웹캠을 끄고 재면 네 테마 모두 1초에 20번쯤 그려요 (2026-12-31). 1초 24번 제한이 60Hz 모니터에서는 20번으로 맞춰지기 때문이에요. 한 장을 그리는 데는 방 테마가 14~16ms, 마법사 서재가 11ms쯤 걸렸어요.
 
 ## 코드로 만든 영상 (시험판)
 
@@ -164,7 +173,7 @@ npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, anime.html 다시 만들기
-npm test         # 시험 116개 돌리기 (4분쯤)
+npm test         # 시험 119개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -191,6 +200,7 @@ npm test         # 시험 116개 돌리기 (4분쯤)
 | `src/anime/follow.js` | 웹캠에서 읽은 값을 캐릭터의 연기 값으로 바꿔요. 캐릭터 화면과 방 화면이 함께 써요 |
 | `src/room/themes.js` | 방 크기, 부분 이름표, 테마 색 표예요 |
 | `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
+| `src/room/seat.js`, `assets/` | 마법사 서재처럼 앉아서 보는 장면과 그 재료예요 |
 | `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
 
 ## 지금 상태
