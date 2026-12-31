@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node build.mjs --serve",
+    "room": "node build.mjs --room",
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs"
   },
