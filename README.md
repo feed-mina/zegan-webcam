@@ -164,7 +164,7 @@ npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, anime.html 다시 만들기
-npm test         # 시험 114개 돌리기 (4분쯤)
+npm test         # 시험 116개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |

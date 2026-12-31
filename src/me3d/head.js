@@ -4,16 +4,17 @@
  */
 import * as THREE from 'three';
 import { REQUIRED_LANDMARKS } from '../soft/gnm/FaceCorrespondence.js';
+import { even } from './even.js';
 
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const PLAIN = { skin: [205, 160, 135], hair: [52, 38, 32], iris: [70, 45, 30], lips: [176, 98, 92] };
-const FIXED = { teeth: [196, 188, 174], gums: [112, 56, 56], tongue: [124, 62, 62], scleras: [206, 197, 190] };
+const FIXED = { teeth: [198, 186, 168], gums: [92, 44, 44], tongue: [112, 54, 54], scleras: [190, 181, 174] };
 const CLAY = [214, 206, 196];
 
 export function createHead(model) {
   const n = model.numVertices, geometry = new THREE.BufferGeometry(), attr = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size);
-  const position = attr(3), normal = attr(3), color = attr(3), spot = attr(2), cover = attr(1), lift = attr(1), ball = attr(3), pull = attr(3);
+  const position = attr(3), normal = attr(3), color = attr(3), spot = attr(4), cover = attr(2), lift = attr(1), ball = attr(3), pull = attr(3);
   position.usage = normal.usage = THREE.DynamicDrawUsage;
   for (const [k, v] of Object.entries({ position, normal, color, spot, cover, lift, ball, pull })) geometry.setAttribute(k, v);
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(model.triangles), 1));
@@ -21,8 +22,8 @@ export function createHead(model) {
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   skin.onBeforeCompile = (s) => {
     s.uniforms.picture = picture; s.uniforms.amount = amount; s.uniforms.iris = iris; s.uniforms.glow = glow;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 spot; attribute float cover; attribute float lift; attribute vec3 ball; attribute vec3 pull; varying vec3 vBall; uniform float amount; varying vec2 vSpot; varying float vCover;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot; vCover = cover; vBall = ball; transformed += normal * lift * amount + pull;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; uniform float glow; varying vec3 vBall; varying vec2 vSpot; varying float vCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(picture, vSpot).rgb, clamp(vCover, 0.0, 1.0) * amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = b.z > 0.0 ? length(b.xy) : 1.0; vec3 white = diffuseColor.rgb * (1.0 - 0.5 * smoothstep(0.05, 0.5, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.55 + 0.75 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.42, 0.49, d)); vec3 eye = mix(ring, white, smoothstep(0.46, 0.51, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); diffuseColor.rgb = eye; }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 spot; attribute vec2 cover; attribute float lift; attribute vec3 ball; attribute vec3 pull; varying vec3 vBall; uniform float amount; varying vec4 vSpot; varying vec2 vCover;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot; vCover = cover; vBall = ball; transformed += normal * lift * amount + pull;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; uniform float glow; varying vec3 vBall; varying vec4 vSpot; varying vec2 vCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(picture, vSpot.xy).rgb, texture2D(picture, vSpot.zw).rgb, clamp(vCover.y, 0.0, 1.0)), clamp(vCover.x, 0.0, 1.0) * amount);\ndiffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.0 + 0.08 * amount)) * mix(vec3(1.0), vec3(1.05, 1.0, 0.97), amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = b.z > 0.0 ? length(b.xy) : 1.0; vec3 white = diffuseColor.rgb * (1.0 - 0.6 * smoothstep(-0.05, 0.4, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.6 + 0.7 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.43, 0.52, d)); vec3 eye = mix(ring, white, smoothstep(0.48, 0.54, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); diffuseColor.rgb = eye * (1.0 - 0.45 * smoothstep(0.05, 0.42, b.y)); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;');
   };
   const mesh = new THREE.Mesh(geometry, skin); mesh.frustumCulled = false;
 
@@ -32,8 +33,14 @@ export function createHead(model) {
   const scalp = new Float32Array(n), t = model.template;
   for (let v = 0; v < n; v++) {
     if (part[v] !== 'skin' || region[v]) continue; const x = Math.abs(t[v * 3]), y = t[v * 3 + 1], z = t[v * 3 + 2];
-    const line = z > 0.04 ? 0.318 + (z - 0.04) * 0.75 : z > 0 ? 0.300 + z * 0.45 : 0.300 + Math.max(-0.085, z * 2.6), ear = x > 0.068 && z > -0.024 && z < 0.036 && y < 0.313 ? 0 : 1; scalp[v] = ss(-0.008, 0.012, y - line) * ear;
+    const line = z > 0.036 ? 0.272 + (0.318 + (z - 0.04) * 0.75 - 0.272) * ss(0.046, 0.066, z) : z > 0 ? 0.300 + z * 0.45 : 0.300 + Math.max(-0.085, z * 2.6), ear = x > 0.068 && z > -0.024 && z < 0.036 && y < 0.313 ? 0 : 1; scalp[v] = ss(-0.008, 0.012, y - line) * ear;
   }
+
+  // 귀: 머리 옆으로 튀어나온 곳. 짧은 머리가 귀 위로 올라타지 않게 한다
+  const ears = Float32Array.from({ length: n }, (_, v) => (Math.abs(t[v * 3]) > 0.068 && t[v * 3 + 2] > -0.034 && t[v * 3 + 2] < 0.036 && t[v * 3 + 1] < 0.318 ? 1 : 0));
+  // 얼굴 반대쪽의 같은 자리. 한쪽이 그늘이면 여기 살결을 빌린다
+  const other = new Int32Array(n), K = 0.004, grid = new Map(), cell = (x, y, z) => `${Math.floor(x / K)},${Math.floor(y / K)},${Math.floor(z / K)}`; for (let v = 0; v < n; v++) { other[v] = v; if (part[v] !== 'skin') continue; const k = cell(t[v * 3], t[v * 3 + 1], t[v * 3 + 2]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(v); }
+  for (let v = 0; v < n; v++) { if (part[v] !== 'skin') continue; const x = -t[v * 3], y = t[v * 3 + 1], z = t[v * 3 + 2]; let best = K * K; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const j of grid.get(cell(x + a * K, y + b * K, z + c * K)) || []) { const d = (t[j * 3] - x) ** 2 + (t[j * 3 + 1] - y) ** 2 + (t[j * 3 + 2] - z) ** 2; if (d < best) { best = d; other[v] = j; } } }
 
   for (let v = 0; v < n; v++) lift.array[v] = scalp[v] ** 2 * 0.008;
   // 눈알 점마다 눈 가운데에서 본 방향을 적어 둔다. 눈동자를 점 색 대신 둥글게 그린다
@@ -43,7 +50,7 @@ export function createHead(model) {
     for (let v = 0; v < n; v++) {
       const p = part[v]; let c;
       if (look === 'clay') c = p === 'skin' ? CLAY : [230, 226, 220];
-      else if (p === 'skin') { const lips = /_lip/.test(region[v]) ? 0.8 : 0, h = scalp[v]; const right = tone.sides ? ss(-0.05, 0.05, t[v * 3]) : 0; c = (tone.sides ? tone.sides[0].map((s, i) => s * (1 - right) + tone.sides[1][i] * right) : tone.skin).map((s, i) => (s * (1 - lips) + tone.lips[i] * lips) * (1 - h) + tone.hair[i] * h); }
+      else if (p === 'skin') { const lips = /_lip/.test(region[v]) ? 0.8 : 0, h = scalp[v]; c = tone.skin.map((s, i) => (s * (1 - lips) + tone.lips[i] * lips) * (1 - h) + tone.hair[i] * h); }
       else c = /irises|pupils/.test(p) ? FIXED.scleras : FIXED[p] || tone.skin;
       color.setXYZ(v, lin(c[0]), lin(c[1]), lin(c[2]));
     }
@@ -56,23 +63,25 @@ export function createHead(model) {
     model.setExpressionVector(pose.expression); model.resetPose(); update();
     const { scale: s, rotation: r, translation: t } = pose.transform, q = position.array, m = normal.array, t0 = model.template;
     const reach = new Float32Array(n), side = (v, a) => (q[v * 3 + a] - t[a]) / s; tone = colors(canvas, landmarks);
-    const { width, height } = canvas, seen = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height).data, bright = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], usual = bright(tone.skin), gate = cl(bright(tone.hair) / usual * 1.35, 0.1, 0.4);     // 그늘진 살보다 어둡고 머리카락만큼 어두운 곳만 거른다
+    // 사진의 빛과 그늘을 걷어낸 사본을 입힌다. 가장자리는 고른 살색이라 옆얼굴, 목과 이어진다
+    const clean = document.createElement('canvas'); clean.width = canvas.width; clean.height = canvas.height; const ink = clean.getContext('2d', { willReadFrequently: true }); ink.drawImage(canvas, 0, 0);
+    const sheet = ink.getImageData(0, 0, clean.width, clean.height), flat = landmarks.length < REQUIRED_LANDMARKS ? null : even(sheet.data, clean.width, clean.height, landmarks); if (flat) { ink.putImageData(sheet, 0, 0); tone = { ...tone, skin: flat.tone }; }
+    const shot = new Float32Array(n * 2), dark = flat ? flat.dark : 0; let right = 0;
     for (let v = 0; v < n; v++) {
-      const a = side(v, 0), b = side(v, 1), c = side(v, 2), px = (r[0] * a + r[3] * b + r[6] * c) / aspect, py = -(r[1] * a + r[4] * b + r[7] * c); spot.setXY(v, px, 1 - py);
+      const a = side(v, 0), b = side(v, 1), c = side(v, 2), px = (r[0] * a + r[3] * b + r[6] * c) / aspect, py = -(r[1] * a + r[4] * b + r[7] * c); shot[v * 2] = px; shot[v * 2 + 1] = 1 - py; if (part[v] === 'skin') right += (t0[v * 3] - 0) * (px - 0.5);
       if (part[v] !== 'skin' || px < 0.01 || px > 0.99 || py < 0.01 || py > 0.99) continue;
-      const face = r[2] * m[v * 3] + r[5] * m[v * 3 + 1] + r[8] * m[v * 3 + 2], x = Math.abs(t0[v * 3]), y = t0[v * 3 + 1], z = t0[v * 3 + 2];
-      let on = ss(0.25, 0.6, face) * ss(0.02, 0.055, z) * (region[v] || y > 0.3 ? 1 : ss(0.186, 0.200, y) * ss(0.075, 0.095, z));
-      // 얼굴 가장자리에 흘러내린 머리카락은 얼굴에 묻히지 않는다. 눈썹, 눈, 입, 수염이 있는 안쪽은 어두워도 그대로 둔다
-      const inner = Math.max(ss(0.060, 0.046, x) * ss(0.190, 0.205, y) * ss(0.345, 0.325, y), /orbital|_lip|nose|brow/.test(region[v]) ? ss(0.066, 0.052, x) : 0), i = (Math.floor(py * height) * width + Math.floor(px * width)) * 4, dark = ss(gate, gate * 1.5, bright([seen[i], seen[i + 1], seen[i + 2]]) / usual);
-      if (!scalp[v]) on *= inner + (1 - inner) * dark; reach[v] = on;
+      const face = r[2] * m[v * 3] + r[5] * m[v * 3 + 1] + r[8] * m[v * 3 + 2], y = t0[v * 3 + 1], z = t0[v * 3 + 2];
+      reach[v] = ss(0.12, 0.5, face) * ss(0.02, 0.055, z) * (region[v] || y > 0.3 ? 1 : ss(0.186, 0.200, y) * ss(0.075, 0.095, z)) * (1 - scalp[v]);
     }
-    cover.array.set(reach); cover.needsUpdate = true; spot.needsUpdate = true;
-    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; picture.value.dispose(); picture.value = texture;
+    // 사진의 왼쪽이 모델의 어느 쪽인지는 비춘 자리로 안다
+    for (let v = 0; v < n; v++) { const o = other[v], x = t0[v * 3] * Math.sign(right) * -Math.sign(dark), k = part[v] === 'skin' && o !== v ? ss(0.004, 0.022, x) * Math.abs(dark) : 0; spot.setXYZW(v, shot[v * 2], shot[v * 2 + 1], shot[o * 2], shot[o * 2 + 1]); cover.setXY(v, reach[v] * (1 - k) + reach[o] * k, k); }
+    cover.needsUpdate = true; spot.needsUpdate = true;
+    const texture = new THREE.CanvasTexture(clean); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; picture.value.dispose(); picture.value = texture;
     paint();
   }
   paint(); update();
   return {
-    mesh, update, wear, paint, model, part, region, pull, lift, scalp, skin, get tone() { return tone; },
+    mesh, update, wear, paint, model, part, region, pull, lift, scalp, ears, skin, get tone() { return tone; },
     /** 사진에는 이미 빛이 담겨 있다. 어두운 무대에서는 그만큼 스스로 밝게 한다 */
     set glow(value) { glow.value = value; },
     set look(value) { look = value; paint(); }, get look() { return look; },
@@ -93,6 +102,8 @@ export function colors(canvas, landmarks) {
   const at = (l) => [landmarks[l].x, landmarks[l].y], up = (l, k) => [landmarks[l].x + (landmarks[l].x - landmarks[168].x) * k, landmarks[l].y + (landmarks[l].y - landmarks[168].y) * k];
   const size = Math.abs(landmarks[454].x - landmarks[234].x) * w * 0.03;
   const tops = [10, 338, 297, 109, 67].flatMap((l) => [0.28, 0.4, 0.52].map((k) => take([up(l, k)], size * 0.6))).filter(Boolean).sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
-  const skin = take([at(50), at(280), at(151), at(205), at(425)], size) || PLAIN.skin, sides = [[at(50), at(205), at(123)], [at(280), at(425), at(352)]].map((spots) => (take(spots, size) || skin).map((v, i) => (v * 0.7 + skin[i] * 0.3) * 0.93));
-  return { sides, skin, hair: tops[Math.floor(tops.length * 0.35)] || PLAIN.hair, lips: take([at(17), at(0), at(314), at(84)], size * 0.4) || PLAIN.lips, iris: take([at(470), at(472), at(475), at(477)], Math.max(1, size * 0.25)) || PLAIN.iris };
+  const skin = take([at(50), at(280), at(151), at(205), at(425)], size) || PLAIN.skin, L = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  // 눈동자색은 테두리가 아니라 가운데와 테두리 사이에서 잰다. 눈꺼풀이나 흰자가 섞인 밝은 값은 버린다
+  const rings = [[468, [469, 471, 472, 470]], [473, [474, 476, 477, 475]]].flatMap(([c, ring]) => ring.map((k) => take([[landmarks[c].x * 0.42 + landmarks[k].x * 0.58, landmarks[c].y * 0.42 + landmarks[k].y * 0.58]], Math.max(1, size * 0.15)))).filter(Boolean).sort((p, q) => L(p) - L(q)), found = rings[Math.floor(rings.length * 0.4)] || PLAIN.iris, most = Math.min(1, 0.52 * L(skin) / Math.max(1, L(found))), iris = found.map((v) => v * most);
+  return { skin, hair: tops[Math.floor(tops.length * 0.35)] || PLAIN.hair, lips: take([at(17), at(0), at(314), at(84)], size * 0.4) || PLAIN.lips, iris };
 }

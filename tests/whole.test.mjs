@@ -1,7 +1,7 @@
 // 온몸 3D 나: 옷 자르기, 뼈 옮기기, 머리카락 길, 머리 길이 짐작. 15MB 모델 없이, 뼈 자리만 적어 둔 표로 돈다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { cut } from '../src/whole/clothes.js'; import { createRig, NAMES } from '../src/whole/rig.js'; import { strand, dice, KINDS } from '../src/whole/hair.js'; import { guessHair } from '../src/whole/whole.js';
-import { GNMBodyModel } from '../src/soft/gnm/GNMBodyModel.js'; import { pose } from '../src/anime/drive.js'; import { createBody } from '../src/soft/body.js'; import { STAND } from '../src/anime/torso.js';
+import { GNMBodyModel } from '../src/soft/gnm/GNMBodyModel.js'; import { even } from '../src/me3d/even.js'; import { pose } from '../src/anime/drive.js'; import { createBody } from '../src/soft/body.js'; import { STAND } from '../src/anime/torso.js';
 
 test('옷은 끝단에서 매끈하게 잘린다', () => {
   const height = [0, 0, 1, 1], { points, triangles } = cut([0, 1, 2, 1, 3, 2], height.map((y) => y - 0.25)); assert.equal(triangles.length % 3, 0);
@@ -37,4 +37,15 @@ test('양쪽 턱 옆이 모두 어두울 때만 내려온 머리로 본다', () 
   const l = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 })); l[234] = { x: 0.35, y: 0.5 }; l[454] = { x: 0.65, y: 0.5 }; l[152] = { x: 0.5, y: 0.7 }; l[10] = { x: 0.5, y: 0.3 }; l[9] = { x: 0.5, y: 0.42 }; l[108] = { x: 0.45, y: 0.38 }; l[337] = { x: 0.55, y: 0.38 };
   const tone = { skin: [200, 160, 130], hair: [35, 28, 22] }, photo = (dark) => ({ width: 200, height: 200, getContext: () => ({ getImageData: (x, y, w, h) => { const c = dark((x + w / 2) / 200, (y + h / 2) / 200) ? tone.hair : [210, 205, 200], data = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < data.length; i += 4) data.set([...c, 255], i); return { data }; } }) });
   assert.equal(guessHair(photo(() => false), l, tone).kind, 'short'); assert.equal(guessHair(photo((x) => x > 0.6), l, tone).kind, 'short'); assert.equal(guessHair(photo((x, y) => (x < 0.36 || x > 0.64) && y < 0.75), l, tone).kind, 'bob'); assert.equal(guessHair(photo((x) => x < 0.36 || x > 0.64), l, tone).kind, 'long'); assert.equal(guessHair(photo((x, y) => y < 0.45), l, tone).fringe, true);
+});
+
+/** 한쪽이 어두운 가짜 얼굴 사진: 고른 살색에 빛만 비스듬히 준다 */
+test('사진의 그늘을 걷어내면 얼굴 양쪽이 같은 살색이 된다', () => {
+  const w = 240, h = 300, l = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 })), ring = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  ring.forEach((k, i) => { const a = i / ring.length * Math.PI * 2; l[k] = { x: 0.5 + 0.3 * Math.sin(a), y: 0.5 - 0.36 * Math.cos(a), z: 0 }; }); l[6] = { x: 0.5, y: 0.42, z: 0 };
+  const data = new Uint8ClampedArray(w * h * 4), at = (x, y) => (Math.round(y * h) * w + Math.round(x * w)) * 4; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = 0.35 + 0.65 * x / w, i = (y * w + x) * 4; [210, 165, 135].forEach((c, a) => { data[i + a] = c * k; }); data[i + 3] = 255; }
+  // 관자놀이에 머리카락 한 줄
+  for (let y = 100; y < 140; y++) for (let x = 60; x < 68; x++) for (let a = 0; a < 3; a++) data[(y * w + x) * 4 + a] = 18;
+  const before = data[at(0.68, 0.6)] - data[at(0.32, 0.6)], got = even(data, w, h, l), after = Math.abs(data[at(0.68, 0.6)] - data[at(0.32, 0.6)]); assert.ok(before > 40 && after < 10, `${before} → ${after}`); assert.ok(got.dark > 0.5, '왼쪽이 어둡다');
+  assert.ok(Math.abs(data[at(0.265, 0.4)] - got.tone[0]) < 25, '머리카락이 얼굴에 묻지 않는다'); assert.ok(Math.abs(got.tone[0] / got.tone[2] - 210 / 135) < 0.1, '살색의 색감은 그대로'); assert.ok(Math.abs(data[at(0.03, 0.03)] - got.tone[0]) < 2, '얼굴 밖은 살색');
 });

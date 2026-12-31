@@ -31,7 +31,7 @@ export function createTwin(model) {
   fixLips(model);
   const row = new Map(); F.landmarks.forEach((l, i) => row.set(l, i));
   const vertex = (l) => F.vertices[row.get(l)], stride = model.numVertices * 3, names = model.meta.expressionNames, basis = (k, v, a) => model.expressionBasis[k * stride + v * 3 + a] * model.expressionScales[k];
-  const solver = new FaceRetargeter(model, { smoothing: 0, regionBudget: { left_eye_region: 8, right_eye_region: 8, lower_face_region: 30, tongue: 0, pupils: 0 }, regionGain: {} });
+  const solver = new FaceRetargeter(model, { smoothing: 0, regionBudget: { left_eye_region: 8, right_eye_region: 8, lower_face_region: 14, tongue: 0, pupils: 0 }, regionGain: {} });
   const middle = (ids, get) => mean(ids.filter((l) => row.has(l)).map(get));
   // 표정 성분 하나가 눈이나 입을 몇 m 벌리는지
   const widen = Object.fromEntries(Object.entries(GAPS).map(([k, [up, low]]) => [k, Float64Array.from({ length: model.expressionDim }, (_, c) => middle(up, (l) => basis(c, vertex(l), 1)) - middle(low, (l) => basis(c, vertex(l), 1)))]));
@@ -49,7 +49,7 @@ export function createTwin(model) {
   for (const [k, [up, low, region, hold]] of Object.entries(LIDS)) act[k] = pose(region, [...up.map((l, i) => { const u = vertex(l), d = vertex(low[i]); return [u, [0, (T(d, 1) - T(u, 1)) * 0.86, 0.0012], 1]; }), ...low.map((l, i) => { const u = vertex(up[i]), d = vertex(l); return [d, [0, (T(u, 1) - T(d, 1)) * 0.14, 0], 1]; }), ...hold.map(still)]);
   act.mouth = pose('lower_face_region', [...[178, 87, 402].map((l) => [vertex(l), [0, -0.012, -0.004], 1]), ...[181, 84, 17, 314, 405].map((l) => [vertex(l), [0, -0.012, -0.004], 1]), ...[152, 148, 377, 200].map((l) => [vertex(l), [0, -0.011, -0.005], 1]), ...[81, 82, 13, 312, 311, 37, 0, 267, 2, 164].map(still), ...[78, 308, 61, 291].map((l) => [vertex(l), [0, -0.004, -0.002], 0.6])]);
 
-  let identity = null, rest = null, base = {}, usual = {}, expression = new Float32Array(model.expressionDim);
+  let identity = null, rest = null, base = {}, expression = new Float32Array(model.expressionDim);
   const seen = new Float64Array(F.count * 3), flat = new Float64Array(F.count * 3);
   const y = (l) => flat[row.get(l) * 3 + 1], x = (l) => flat[row.get(l) * 3];
   function measure(landmarks, aspect, transform) {
@@ -72,7 +72,7 @@ export function createTwin(model) {
     use(values) {
       identity = Float32Array.from(values); solver.setIdentity(identity); model.setIdentityVector(identity);
       const at = (l) => { const v = vertex(l); let s = T(v, 1); for (let k = 0; k < identity.length; k++) if (identity[k]) s += identity[k] * model.identityBasis[k * stride + v * 3 + 1] * model.identityScales[k]; return s; };
-      for (const [k, [up, low]] of Object.entries(GAPS)) { base[k] = middle(up, at) - middle(low, at); const ref = (l) => F.reference[row.get(l) * 3 + 1]; usual[k] = middle(up, ref) - middle(low, ref); }
+      for (const [k, [up, low]] of Object.entries(GAPS)) { base[k] = middle(up, at) - middle(low, at); }
     },
     set rest(value) { rest = value; }, get rest() { return rest; },
     /** 한 장 → 표정 383개, 고개(축과 각도), 눈동자 각도. blink 는 MediaPipe 가 본 눈 감은 정도(없어도 된다) */
@@ -81,7 +81,7 @@ export function createTwin(model) {
       const open = {};
       for (const [k, side] of [['eyeL', 'eyeBlinkLeft'], ['eyeR', 'eyeBlinkRight']]) {
         const shut = cl(((blink[side] || 0) - 0.35) / 0.35, 0, 1); open[k] = cl((m.gap[k] / Math.max(r.gap[k], 0.002) - 0.22) / 0.78, 0, 1.3) * (1 - shut);
-        add(k, base[k] * cl(r.gap[k] / usual[k], 0.55, 1.25) * open[k]);     // 원래 눈이 큰지 작은지도 살린다
+        add(k, cl(r.gap[k], base[k] * 0.5, base[k] * 1.2) * open[k]);     // 사진에서 잰 눈 크기 그대로. 모델의 눈은 보통보다 크게 떠 있어서 그대로 두면 노려보는 것 같다
       }
       open.mouth = Math.max(0, m.gap.mouth - r.gap.mouth - 0.0008); add('mouth', base.mouth + open.mouth);
       return { expression, head: s.headRotation, eyes: [cl((m.look[0] - r.look[0]) / 0.011, -0.55, 0.55), cl(-(m.look[1] - r.look[1]) / 0.011, -0.35, 0.35)], open, transform: s.transform, rms: s.rms };

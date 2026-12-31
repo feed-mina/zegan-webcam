@@ -26,7 +26,7 @@ function draw(time) {
   if (head) {
     // 새로 읽은 값으로 부드럽게 다가간다. 읽는 횟수보다 화면이 더 자주 바뀌어도 끊겨 보이지 않는다
     const quick = 1 - Math.exp(-dt / 0.045), to = goal || { expression: null, head: [0, 0, 0], eyes: [0, 0] }; let far = 0;
-    for (let i = 0; i < now.expression.length; i++) { const d = (to.expression ? to.expression[i] : 0) - now.expression[i]; if (d) { now.expression[i] += d * quick; far = Math.max(far, Math.abs(d)); } }
+    for (let i = 0; i < now.expression.length; i++) { const d = (to.expression ? to.expression[i] : calm ? calm[i] : 0) - now.expression[i]; if (d) { now.expression[i] += d * quick; far = Math.max(far, Math.abs(d)); } }
     if (far > 0.004) model.setExpressionVector(now.expression);
     for (let i = 0; i < 3; i++) now.head[i] += (to.head[i] - now.head[i]) * quick; for (let i = 0; i < 2; i++) now.eyes[i] += (to.eyes[i] - now.eyes[i]) * quick;
     model.setJointRotation(1, ...now.head); for (const j of [2, 3]) model.setJointRotation(j, now.eyes[1], now.eyes[0], 0);
@@ -44,11 +44,11 @@ const tracker = createTracker({ video, size: { width: { ideal: 1280 }, height: {
 } });
 tracker.info.arms = false;
 
-const learner = createLearner(video);
+let calm = null; const learner = createLearner(video);
 function learn(landmarks, stamp, blend) {
   const got = learner.see(landmarks, stamp, blend, ratio()); hint(); if (!got) return;
-  fit = twin.learn(got.shots, ratio()); head.wear(got.canvas, got.landmarks, twin.follow(got.landmarks, ratio()), ratio());
-  learning = false; now.expression.fill(0); model.setExpressionVector(now.expression); light(); $('again').hidden = $('save').hidden = $('looks').hidden = false; hint();
+  fit = twin.learn(got.shots, ratio()); const still = twin.follow(got.landmarks, ratio()); head.wear(got.canvas, got.landmarks, still, ratio()); calm = Float32Array.from(still.expression);      // 얼굴이 안 보이면 이 표정으로 돌아간다
+  learning = false; now.expression.set(calm); model.setExpressionVector(now.expression); light(); $('again').hidden = $('save').hidden = $('looks').hidden = false; hint();
 }
 function again() { learning = true; learner.reset(); goal = null; hint(); }
 

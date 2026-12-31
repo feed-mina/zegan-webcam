@@ -30,7 +30,7 @@ export function createFigure(body, head) {
   const n = body.vertexCount, face = head.model, { to } = match(body, face), blend = new Float32Array(n), inner = new Uint8Array(n); for (const v of body.innerVertices) inner[v] = 1;
   for (let v = 0; v < n; v++) if (to[v] >= 0) blend[v] = inner[v] ? 1 : ss(...NECK, body.templateVertices[v * 3 + 1]);
   const moving = Uint32Array.from({ length: n }, (_, v) => v).filter((v) => blend[v] > 0), geometry = new THREE.BufferGeometry(), attr = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size);
-  const at = { position: attr(3), normal: attr(3), color: attr(3), spot: attr(2), cover: attr(1), lift: attr(1), ball: attr(3), pull: attr(3), skinIndex: new THREE.BufferAttribute(body.skinIndices, 4), skinWeight: new THREE.BufferAttribute(body.skinWeights, 4, true) }; for (const k in at) geometry.setAttribute(k, at[k]);
+  const at = { position: attr(3), normal: attr(3), color: attr(3), spot: attr(4), cover: attr(2), lift: attr(1), ball: attr(3), pull: attr(3), skinIndex: new THREE.BufferAttribute(body.skinIndices, 4), skinWeight: new THREE.BufferAttribute(body.skinWeights, 4, true) }; for (const k in at) geometry.setAttribute(k, at[k]);
   at.position.usage = at.normal.usage = THREE.DynamicDrawUsage; const first = moving[0], last = moving.at(-1), from = head.mesh.geometry.attributes, bones = new Bones(body), mesh = skinned(geometry, head.skin, bones);
   geometry.setIndex(new THREE.BufferAttribute(body.visibleTriangles, 1));
 
@@ -56,8 +56,9 @@ export function createFigure(body, head) {
     },
     /** 사진과 색을 옮긴다 */
     paint() {
-      const { skin } = head.tone; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v] = from.cover.array[j] * w; for (let a = 0; a < 2; a++) at.spot.array[v * 2 + a] = from.spot.array[j * 2 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
-      for (const k of ['color', 'cover', 'spot', 'ball']) at[k].needsUpdate = true;
+      const { skin } = head.tone; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v * 2] = from.cover.array[j * 2] * w; at.cover.array[v * 2 + 1] = from.cover.array[j * 2 + 1]; for (let a = 0; a < 4; a++) at.spot.array[v * 4 + a] = from.spot.array[j * 4 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
+      for (let v = 0; v < n; v++) if (to[v] >= 0) at.lift.array[v] = from.lift.array[to[v]] * 0.4;      // 머리카락 밑의 두피를 조금 올려 틈이 비치지 않게 한다
+      for (const k of ['color', 'cover', 'spot', 'ball', 'lift']) at[k].needsUpdate = true;
     },
     /** 표정이 바뀐 만큼만 */
     express() { head.update(); face2body(); },

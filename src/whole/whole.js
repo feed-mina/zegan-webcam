@@ -25,10 +25,10 @@ export function createWhole({ face, onText = () => {} }) {
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
   /** 얼굴을 다 쟀거나 체형, 머리를 바꿨을 때 다시 만든다 */
   function make() {
-    const { head, photo } = face; head.glow = 0.4; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
+    const { head, photo } = face; head.glow = 0.24; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
     body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
     const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214] }); figure.hide(clothes.covered);
-    const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
+    const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
     face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
   }
