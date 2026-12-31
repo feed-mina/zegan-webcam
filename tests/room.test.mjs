@@ -26,7 +26,7 @@ test('테마를 고르면 색이 목표 색까지 옮겨 간다', () => {
 
 /* ---------- 한자리에서 앞을 보는 테마 ---------- */
 const jpg = { name: 'bytes', setup(b) { b.onLoad({ filter: /\.(jpg|glb)$/ }, (a) => ({ contents: fs.readFileSync(a.path), loader: 'binary' })); } };
-const built = await build({ entryPoints: [path.join(import.meta.dirname, '../src/room/seat.js')], bundle: true, format: 'esm', write: false, plugins: [jpg], logLevel: 'error' });
+const built = await build({ entryPoints: [path.join(import.meta.dirname, '../src/room/seat.js')], bundle: true, format: 'esm', write: false, target: 'node20', plugins: [jpg], logLevel: 'error' });
 const { bake, createSeat, EYE, GOLD, PLACES } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64'));
 
 test('앉아서 보는 테마마다 화면 색과 빛이 있고, 이름이 방 테마와 겹치지 않는다', () => {
