@@ -59,17 +59,19 @@ export function mixWeights(body, a, b, k) { const sum = new Map(); for (const [v
 
 const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 /** 천: 거칠고, 짜임과 잔주름이 조금 보인다 */
-export function cloth(color, { knit = 0.05, crease = 0.35 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, side: THREE.DoubleSide }); m.color.setRGB(...color.map(lin));
+export function cloth(color, { knit = 0.05, crease = 0.35, print = null } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, side: THREE.DoubleSide }); m.color.setRGB(...(print ? [1, 1, 1] : color.map(lin)));
+  // 사진에서 뜬 무늬: 앞과 등은 앞에서 본 그대로, 옆구리는 옆에서 본 대로 입힌다. 조각은 거울처럼 이어 붙어 끝없이 되풀이된다
+  const sheet = print && new THREE.DataTexture(print.data, print.width, print.height, THREE.RGBAFormat); if (sheet) { sheet.colorSpace = THREE.SRGBColorSpace; sheet.wrapS = sheet.wrapT = THREE.MirroredRepeatWrapping; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.needsUpdate = true; m.userData.sheet = sheet; }
   m.onBeforeCompile = (s) => {
-    s.uniforms.selfLight = SELF;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest;
+    s.uniforms.selfLight = SELF; if (sheet) { s.uniforms.sheet = { value: sheet }; s.uniforms.sheetSize = { value: new THREE.Vector2(...print.metres) }; }
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec3 vRestUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestUp = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest; varying vec3 vRestUp;${sheet ? ' uniform sampler2D sheet; uniform vec2 sheetSize;' : ''}
       float dot3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
       float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dot3(i), dot3(i + vec3(1,0,0)), f.x), mix(dot3(i + vec3(0,1,0)), dot3(i + vec3(1,1,0)), f.x), f.y), mix(mix(dot3(i + vec3(0,0,1)), dot3(i + vec3(1,0,1)), f.x), mix(dot3(i + vec3(0,1,1)), dot3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       float folds(vec3 p) { return cloud(p * vec3(16.0, 7.0, 16.0)) * 0.7 + cloud(p * vec3(38.0, 17.0, 38.0)) * 0.3; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = folds(vRest) * 0.012 * ${crease.toFixed(2)}; float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;');
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${sheet ? 'float side = smoothstep(0.6, 0.9, abs(normalize(vRestUp).x)); diffuseColor.rgb *= mix(texture2D(sheet, vec2(vRest.x, -vRest.y) / sheetSize + 0.5).rgb, texture2D(sheet, vec2(vRest.z, -vRest.y) / sheetSize + 0.5).rgb, side);' : ''} diffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;');
   };
   return m;
 }
@@ -80,8 +82,8 @@ export function wornColor(canvas, landmarks, skin) {
   if (all.length < 40) return null; const c = [0, 1, 2].map((i) => all.map((p) => p[i]).sort((a, b) => a - b)[all.length >> 1]); return Math.hypot(...c.map((v, i) => v - skin[i])) < 38 ? null : c;
 }
 
-export function dress(body, { top, bottom, feet, skin = body.identityVertices }) {
+export function dress(body, { top, bottom, feet, skin = body.identityVertices, print = null }) {
   const part = limbs(body), f = fields(body, part), hips = body.bindJoints[body.jointIndex.get('hips') * 3 + 1], covered = new Uint8Array(body.vertexCount); for (let v = 0; v < covered.length; v++) covered[v] = f.shirt[v] > 0.012 || f.pants[v] > 0.018 || f.socks[v] > 0.012 ? 1 : 0;
   const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 , skin }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 , skin }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 , skin });
-  return { covered, parts: [[shirt, cloth(top)], [pants, cloth(bottom, { crease: 0.45 })], [socks, cloth(feet, { crease: 0.1 })]] };
+  return { covered, parts: [[shirt, cloth(top, { print })], [pants, cloth(bottom, { crease: 0.45 })], [socks, cloth(feet, { crease: 0.1 })]] };
 }
