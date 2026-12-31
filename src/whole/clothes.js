@@ -36,9 +36,10 @@ export function fields(body, part, { sleeve = 0.165 } = {}) {
   return { shirt, pants, socks };
 }
 
-/** 옷 한 벌. gap(v): 살에서 띄울 거리, loose: 천처럼 펴는 횟수 */
-export function sew(body, field, { gap, loose = 20, hem = 0.005 }) {
-  const { points, triangles } = cut(body.visibleTriangles, field), n = points.length, P = body.identityVertices, N = body.bindNormals, skin = new Float32Array(n * 3), out = new Float32Array(n * 3), up = new Float32Array(n * 3), space = new Float32Array(n);
+/** 옷 한 벌. gap(v): 살에서 띄울 거리, loose: 천처럼 펴는 횟수, skin: 지금 화면에 그리는 살의 자리.
+    목과 어깨의 살은 내 얼굴형을 따라 조금 옮겨지므로, 옷도 그 자리에서 떠야 살이 옷을 뚫고 나오지 않는다 */
+export function sew(body, field, { gap, loose = 20, hem = 0.005, skin: P = body.identityVertices }) {
+  const { points, triangles } = cut(body.visibleTriangles, field), n = points.length, N = body.bindNormals, skin = new Float32Array(n * 3), out = new Float32Array(n * 3), up = new Float32Array(n * 3), space = new Float32Array(n);
   points.forEach(([a, b, k], i) => { let l = 0; for (let c = 0; c < 3; c++) { skin[i * 3 + c] = P[a * 3 + c] * (1 - k) + P[b * 3 + c] * k; up[i * 3 + c] = N[a * 3 + c] * (1 - k) + N[b * 3 + c] * k; l += up[i * 3 + c] ** 2; } l = Math.sqrt(l) || 1; for (let c = 0; c < 3; c++) up[i * 3 + c] /= l; space[i] = gap(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2], a); });
   const near = Array.from({ length: n }, () => new Set()), rim = new Map(); for (let i = 0; i < triangles.length; i += 3) for (let e = 0; e < 3; e++) { const a = triangles[i + e], b = triangles[i + (e + 1) % 3]; near[a].add(b); near[b].add(a); const back = b + '_' + a; if (rim.has(back)) rim.delete(back); else rim.set(a + '_' + b, [a, b]); }
   const edge = new Uint8Array(n); for (const [a, b] of rim.values()) edge[a] = edge[b] = 1; const ring = Array.from({ length: n }, () => []); for (const [a, b] of rim.values()) { ring[a].push(b); ring[b].push(a); }
@@ -79,8 +80,8 @@ export function wornColor(canvas, landmarks, skin) {
   if (all.length < 40) return null; const c = [0, 1, 2].map((i) => all.map((p) => p[i]).sort((a, b) => a - b)[all.length >> 1]); return Math.hypot(...c.map((v, i) => v - skin[i])) < 38 ? null : c;
 }
 
-export function dress(body, { top, bottom, feet }) {
+export function dress(body, { top, bottom, feet, skin = body.identityVertices }) {
   const part = limbs(body), f = fields(body, part), hips = body.bindJoints[body.jointIndex.get('hips') * 3 + 1], covered = new Uint8Array(body.vertexCount); for (let v = 0; v < covered.length; v++) covered[v] = f.shirt[v] > 0.012 || f.pants[v] > 0.018 || f.socks[v] > 0.012 ? 1 : 0;
-  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 });
+  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 , skin }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 , skin }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 , skin });
   return { covered, parts: [[shirt, cloth(top)], [pants, cloth(bottom, { crease: 0.45 })], [socks, cloth(feet, { crease: 0.1 })]] };
 }

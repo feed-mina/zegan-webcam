@@ -79,3 +79,14 @@ test('카메라가 읽은 몸 점에서 잰 비율대로 모델의 어깨, 팔, 
   // 너무 튀는 값은 ±2에서 멈추고, 몇 번 못 본 부분은 내지 않는다
   assert.equal(fitTo(make(), { shoulder: 9 })[10], 2); const few = createGauge(); for (let i = 0; i < 3; i++) few.add(world()); assert.deepEqual(few.result(), {});
 });
+
+test('그늘 경계가 입을 지나가도 입술 양쪽이 같은 밝기가 된다', () => {
+  const w = 240, h = 300, l = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 })), ring = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  ring.forEach((k, i) => { const a = i / ring.length * Math.PI * 2; l[k] = { x: 0.5 + 0.3 * Math.sin(a), y: 0.5 - 0.36 * Math.cos(a), z: 0 }; }); l[6] = { x: 0.5, y: 0.42, z: 0 };
+  // 입술: 가로로 긴 타원. 0이 윗입술 가운데, 17이 아랫입술 가운데
+  const lips = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146]; lips.forEach((k, i) => { const a = Math.PI + i / lips.length * Math.PI * 2; l[k] = { x: 0.5 + 0.12 * Math.cos(a), y: 0.68 - 0.035 * Math.sin(a), z: 0 }; });
+  const paint = (shade) => { const data = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, lip = ((x / w - 0.5) / 0.12) ** 2 + ((y / h - 0.68) / 0.035) ** 2 < 1, k = x > w / 2 ? shade : 1; (lip ? [190, 105, 100] : [210, 165, 135]).forEach((c, a) => { data[i + a] = c * k; }); data[i + 3] = 255; } return data; }, at = (x, y) => (Math.round(y * h) * w + Math.round(x * w)) * 4;
+  const data = paint(0.45), before = data[at(0.44, 0.68)] - data[at(0.56, 0.68)]; even(data, w, h, l); const after = Math.abs(data[at(0.44, 0.68)] - data[at(0.56, 0.68)]); assert.ok(before > 90 && after < 25, `${before} → ${after}`); assert.ok(data[at(0.44, 0.68)] > data[at(0.44, 0.68) + 1] + 40, '입술 색은 그대로 붉다');
+  // 그늘이 없는 사진의 입술은 건드리지 않는다
+  const plain = paint(1), was = plain[at(0.56, 0.68)]; even(plain, w, h, l); const flat = paint(1); assert.ok(Math.abs(plain[at(0.56, 0.68)] - plain[at(0.44, 0.68)]) < 4); assert.ok(was === flat[at(0.56, 0.68)]);
+});

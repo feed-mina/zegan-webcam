@@ -35,7 +35,7 @@ export function createWhole({ face, onText = () => {} }) {
   function make() {
     const { head, photo } = face; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
     shapeBody(); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
-    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214] }); figure.hide(clothes.covered);
+    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214], skin: figure.attributes.position.array }); figure.hide(clothes.covered);
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
     face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
