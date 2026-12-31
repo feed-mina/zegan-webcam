@@ -1,0 +1,47 @@
+/*
+ * 온몸 3D 나: 구글의 온몸 모델(GNM Body)에 내 얼굴, 옷, 머리카락을 입힌다. 얼굴부터 손끝까지 한 덩어리라 이음매가 없다.
+ * 모델 파일(약 15MB)은 구글의 GNM 안내 페이지에서 받는다. 몸도 거울이라 통째로 좌우를 뒤집어 그린다.
+ */
+import * as THREE from 'three';
+import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js';
+import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js';
+
+/** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
+export function guessHair(canvas, l, tone) {
+  const { width: w, height: h } = canvas, ink = canvas.getContext('2d', { willReadFrequently: true }), wide = (l[454].x - l[234].x) * w, far = (c, d) => Math.hypot(...c.map((v, i) => v - d[i]));
+  const light = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], most = light(tone.skin) * 0.62;
+  const dark = (x, y) => { const X = Math.round(x), Y = Math.round(y); if (X < 2 || Y < 2 || X > w - 3 || Y > h - 3) return false; const d = ink.getImageData(X - 2, Y - 2, 5, 5).data, c = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let a = 0; a < 3; a++) c[a] += d[i + a] * 4 / d.length; return light(c) < Math.max(most, light(tone.hair) * 1.3) && far(c, tone.hair) < 110; };
+  // 어두운 배경에 속지 않게, 얼굴 양쪽이 모두 머리카락 색일 때만 내려온 머리로 본다
+  const both = (dy) => [[l[234].x, -1], [l[454].x, 1]].every(([x, s]) => [0.08, 0.16, 0.24].filter((d) => dark(x * w + s * d * Math.abs(wide), l[152].y * h + dy * Math.abs(wide))).length >= 1), brow = [[l[9].x, mid(l[9].y, l[10].y, 0.55)], [l[108].x, l[108].y], [l[337].x, l[337].y]].filter(([x, y]) => dark(x * w, y * h)).length;
+  return { kind: both(-0.12) ? (both(0.30) ? 'long' : 'bob') : 'short', fringe: brow > 1, part: 0.4 };
+}
+/** 고른 키, 체형, 어깨 → 온몸 모델의 숫자. 모델의 평균 체형은 화면에서 커 보여서, 가운데(0)를 조금 날씬하게 잡는다 */
+export const BASE = { height: -0.6, build: -1.25, shoulder: -0.9, chest: -0.9 };
+export const shapeOf = (w) => [[0, BASE.height + w.height], [16, BASE.build + w.build], [10, BASE.shoulder + w.shoulder], [17, BASE.chest]];
+const mid = (a, b, k) => a + (b - a) * k;
+
+export function createWhole({ face, onText = () => {} }) {
+  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null; const wish = { hair: 'auto', fringe: 'auto', height: 0, build: 0, shoulder: 0 };
+  async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
+  /** 얼굴을 다 쟀거나 체형, 머리를 바꿨을 때 다시 만든다 */
+  function make() {
+    const { head, photo } = face; head.glow = 0.24; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
+    body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
+    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214] }); figure.hide(clothes.covered);
+    const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
+    for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
+    face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
+  }
+  return {
+    group, wish, get on() { return on; }, get body() { return body; }, get figure() { return figure; }, get rig() { return rig; }, get worn() { return worn; }, get style() { return chosen; },
+    async start(again = false) {
+      await face.ready(); await (loading ||= load().catch((error) => { loading = null; throw error; })); on = true;
+      const show = () => { if (!on) return; make(); group.visible = true; }; if (!face.fit || again) face.learn(onText, show); else { face.listen(onText); onText(''); show(); }
+    },
+    stop() { on = false; face.quit(); onText(''); group.visible = false; },
+    change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
+    get shown() { return on && made && group.visible; },
+    /** 연기 값으로 한 장면 움직인다 */
+    step(value, dt) { if (!this.shown) return; pose(rig.vrm, value, { gaze: true }); face.model.resetPose(); const moved = face.step(dt); rig.apply(face.eyes); if (moved) figure.express(); },
+  };
+}

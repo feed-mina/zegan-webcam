@@ -22,5 +22,8 @@ test('얼굴형을 재기 좋지 않으면 까닭을 말한다', () => {
 test('편안한 얼굴이 다 모여야 끝난다', () => {
   globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {} }) }) }; const learner = createLearner({ videoWidth: 640, videoHeight: 480 }); let done = null;
   for (let i = 0; i < 5; i++) assert.equal(learner.see(looking(), i * 40, { jawOpen: 0.9 }, 4 / 3), null); assert.match(learner.text, /입을/);
-  for (let i = 0; i < SHOTS; i++) { assert.equal(done, null); done = learner.see(looking(), 300 + i * 40, {}, 4 / 3); } assert.equal(done.shots.length, SHOTS); assert.equal(done.landmarks.length, 478); assert.match(learner.text, /0%/);
+  for (let i = 0; i < SHOTS; i++) { assert.equal(done, null); done = learner.see(looking(), 300 + i * 40, {}, 4 / 3); } assert.equal(done.shots.length, Math.ceil(SHOTS * 0.6), "편안한 장만 남긴다"); assert.equal(done.landmarks.length, 478); assert.match(learner.text, /0%/);
+});
+test('움직이는 동안에는 재지 않는다', () => {
+  const learner = createLearner({ videoWidth: 640, videoHeight: 480 }), slide = (k) => looking().map((p) => ({ ...p, x: p.x + k * 0.02 })); let done = null; for (let i = 0; i < SHOTS * 2; i++) done ||= learner.see(slide(i % 5), 100 + i * 40, {}, 4 / 3); assert.equal(done, null); assert.match(learner.text, /가만히/);
 });

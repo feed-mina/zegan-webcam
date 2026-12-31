@@ -199,7 +199,7 @@ export function createRoom() {
   /* ---------- 빛 ---------- */
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
   const key = new THREE.DirectionalLight(); key.position.set(2.6, 5, 4); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 4; key.shadow.normalBias = 0.03;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 4; key.shadow.normalBias = 0.014;
   Object.assign(key.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 1, far: 12 }); scene.add(key);
   const lampLight = new THREE.PointLight('#fff', 1, 5); lampLight.position.set(-0.36, 0.95, -1.35); scene.add(lampLight);
   const stripLight = new THREE.PointLight('#fff', 1, 6); stripLight.position.set(0.5, 2.15, -1.1); scene.add(stripLight);
