@@ -3,7 +3,7 @@
  * 모델 파일(약 15MB)은 구글의 GNM 안내 페이지에서 받는다. 몸도 거울이라 통째로 좌우를 뒤집어 그린다.
  */
 import * as THREE from 'three';
-import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js';
+import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js'; import { createGauge, fitTo, NAMES as PART_NAMES, PARTS } from './fit.js';
 import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { SELF } from './self.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
@@ -21,12 +21,20 @@ export const shapeOf = (w) => [[0, BASE.height + w.height], [16, BASE.build + w.
 const mid = (a, b, k) => a + (b - a) * k, GLOW = 0.24;
 
 export function createWhole({ face, onText = () => {} }) {
-  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null; const wish = { hair: 'auto', fringe: 'auto', height: 0, build: 0, shoulder: 0 };
+  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null; const wish = { hair: 'auto', fringe: 'auto', height: 0, build: 0, shoulder: 0 };
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
+  /** 고른 체형에, 카메라로 잰 내 비율을 더한다. 어깨 칸은 잰 값 위에서 움직인다 */
+  function shapeBody() { body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); for (const k in fitted || {}) body.identity[k] = fitted[k] + (Number(k) === PARTS.shoulder ? wish.shoulder : 0); }
+  function endGauge() {
+    if (!gauge) return; const { done, timer } = gauge, want = gauge.result(); gauge = null; clearTimeout(timer); const parts = Object.keys(want);
+    if (!parts.length) { onText('몸이 잘 안 보여서 비율을 못 쟀어요. "몸도 따라 하기"를 켜고 어깨와 골반이 보이게 서 주세요.'); done(false); return; }
+    const shoulder = wish.shoulder; fitted = null; wish.shoulder = 0; shapeBody(); body.updateIdentity(); fitted = fitTo(body, want); wish.shoulder = shoulder; if (on && face.fit) make();
+    onText(`${parts.map((p) => PART_NAMES[p]).join(', ')} 비율을 내 몸에 맞췄어요.`); done(true);
+  }
   /** 얼굴을 다 쟀거나 체형, 머리를 바꿨을 때 다시 만든다 */
   function make() {
     const { head, photo } = face; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
-    body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
+    shapeBody(); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
     const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214] }); figure.hide(clothes.covered);
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
@@ -41,6 +49,11 @@ export function createWhole({ face, onText = () => {} }) {
     stop() { on = false; face.quit(); onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
     get shown() { return on && made && group.visible; },
+    /** 카메라가 읽은 몸 점을 받는다. 비율을 재는 동안에만 모은다 */
+    see(pose) { if (!gauge || !pose?.worldLandmarks || pose === gauge.last) return; gauge.last = pose; gauge.add(pose.worldLandmarks); if (gauge.count >= 24) endGauge(); },
+    /** 내 몸 비율 재기: 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 맞춘다. 맞췄으면 true */
+    fitBody(wait = 6000) { if (gauge) return Promise.resolve(false); onText('몸 비율을 재는 중이에요. 어깨와 골반이 보이게 서 주세요.'); return new Promise((done) => { gauge = Object.assign(createGauge(), { done, last: null, timer: setTimeout(endGauge, wait) }); }); },
+    unfit() { fitted = null; if (on && face.fit) make(); onText(''); }, get fitted() { return fitted; },
     /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */
     set self(k) { SELF.value = k; if (made) face.head.glow = GLOW * k; }, get self() { return SELF.value; },
     /** 연기 값으로 한 장면 움직인다 */

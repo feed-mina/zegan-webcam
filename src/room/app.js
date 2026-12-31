@@ -63,7 +63,7 @@ $('view').addEventListener('pointerup', (e) => {
 /* ---------- 웹캠 ---------- */
 let faceText = ''; const showHint = () => { $('hint').textContent = (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (seated() ? '끌어서 고개를 조금 돌리기' : '끌어서 돌리기, 휠로 확대, 물건을 누르면 이름 보기'); };
 const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), graft = createGraft({ face, onText }), whole = createWhole({ face, onText });
-const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); } }), { tracker } = follow;
+const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow;
 function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; showHint(); }
 $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => follow.recenter();

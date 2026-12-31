@@ -12,6 +12,9 @@ export function connectMe({ $, press, graft, whole, face, follow, fail, sample =
   for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe']]) $(id).onchange = () => whole.change({ [key]: $(id).value });
   for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
+  // 내 몸 비율 재기: 다시 누르면 처음 비율로 되돌린다
+  const body = $('me_body'), name = () => { if (body) body.textContent = whole.fitted ? '몸 비율 되돌리기' : '내 몸 비율 재기'; };
+  if (body) body.onclick = async () => { if (whole.fitted) whole.unfit(); else { if (!follow.on) $('cam').onclick(); await whole.fitBody(); } name(); };
   // 예시를 끝내면 예시 얼굴을 잊고 만화 캐릭터로 돌아간다. 그래야 다음에 누를 때 내 얼굴을 새로 잰다
   return { show, endSample() { if (whole.on) whole.stop(); if (graft.on) graft.stop(); face.forget(); show(); } };
 }

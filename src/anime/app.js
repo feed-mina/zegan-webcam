@@ -13,7 +13,7 @@ const showHint = () => { $('hint').textContent = faceText ? (status === 'trackin
 
 const gnmMode = document.documentElement?.dataset?.gnm || '', gnm = gnmMode ? createGnm({ url: `ws://${location.host}/ws` }) : null;
 const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), graft = createGraft({ face, onText }), whole = createWhole({ face, onText });
-const follow = createFollower({ video: $('webcam'), gnm, gnmMode, onStatus(s) { status = s; showHint(); }, wantsFace: () => me.reading || graft.on || whole.on, onFace(points, stamp, s) { if (me.reading) me.see(s, stamp); if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); } }), { tracker, act } = follow;
+const follow = createFollower({ video: $('webcam'), gnm, gnmMode, onStatus(s) { status = s; showHint(); }, wantsFace: () => me.reading || graft.on || whole.on, onFace(points, stamp, s) { if (me.reading) me.see(s, stamp); if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker, act } = follow;
 
 function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = !on; $('center').hidden = $('arms').hidden = !on; if (!on && (me.reading || readText)) stopReading(); showHint(); }
 $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };

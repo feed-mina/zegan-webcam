@@ -60,3 +60,22 @@ test('예시 얼굴 사진은 가로 4, 세로 3 그림판의 가운데에 비�
   const calls = [], ink = { set filter(v) { calls.push(['filter', v]); }, drawImage: (...a) => calls.push(a.slice(1)) }; frame(ink, { width: 384, height: 480 }, 640, 480);
   assert.deepEqual(calls, [['filter', 'blur(18px)'], [0, 0, 640, 480], ['filter', 'none'], [128, 0, 384, 480]]);
 });
+
+test('카메라가 읽은 몸 점에서 잰 비율대로 모델의 어깨, 팔, 다리 길이를 맞춘다', async () => {
+  const { measure, modelRatios, fitTo, createGauge, PARTS } = await import('../src/whole/fit.js');
+  // 값 하나가 길이 하나를 곧게 늘리는 작은 몸. 진짜 모델과 같은 이름의 관절만 가진다
+  const names = ['arm', 'elbow', 'hand', 'leg', 'knee', 'foot'].flatMap((j) => [`left_${j}`, `right_${j}`]);
+  const stand = (id) => { const g = (k) => 1 + 0.07 * id[k], sh = 0.18 * g(10), hip = 0.10 * g(13), up = 0.27 * g(11), low = 0.24 * g(12), th = 0.42 * g(14), shin = 0.40 * g(15), at = {}; for (const s of [1, -1]) { const n = s > 0 ? 'left' : 'right'; at[`${n}_arm`] = [s * sh, 1.4, 0]; at[`${n}_elbow`] = [s * (sh + up), 1.4, 0]; at[`${n}_hand`] = [s * (sh + up + low), 1.4, 0]; at[`${n}_leg`] = [s * hip, 0.9, 0]; at[`${n}_knee`] = [s * hip, 0.9 - th, 0]; at[`${n}_foot`] = [s * hip, 0.9 - th - shin, 0]; } return Float32Array.from(names.flatMap((n) => at[n])); };
+  const make = () => { const b = { jointNames: names, identity: new Float32Array(42), setIdentityCoefficient(k, v) { b.identity[k] = v; b.bindJoints = stand(b.identity); } }; b.bindJoints = stand(b.identity); return b; };
+  const me = make(), truth = { 10: 1.2, 11: -0.8, 12: 0.6, 13: 0.5, 14: 1.1, 15: -1.3 }; for (const k in truth) me.setIdentityCoefficient(Number(k), truth[k]);
+  // 카메라는 몸을 다른 크기로, 위아래를 뒤집어 읽는다. 비율만 쓰므로 상관없어야 한다
+  const POINT = { arm: [11, 12], elbow: [13, 14], hand: [15, 16], leg: [23, 24], knee: [25, 26], foot: [27, 28] }, world = (hide = []) => { const w = []; names.forEach((n, i) => { const [side, j] = n.split('_'), at = POINT[j][side === 'left' ? 0 : 1]; w[at] = { x: me.bindJoints[i * 3] * 1.7, y: -me.bindJoints[i * 3 + 1] * 1.7, z: 0.3, visibility: hide.includes(j) ? 0.2 : 0.9 }; }); return w; };
+  const gauge = createGauge(); for (let i = 0; i < 10; i++) gauge.add(world()); const mine = make(), fit = fitTo(mine, gauge.result());
+  for (const k in truth) assert.ok(Math.abs(fit[k] - truth[k]) < 1e-3, `${k}: ${fit[k]}`); for (const k in fit) mine.setIdentityCoefficient(Number(k), fit[k]);
+  const a = modelRatios(me), b = modelRatios(mine); for (const part in PARTS) assert.ok(Math.abs(a[part] - b[part]) < 1e-4, part);
+  // 책상 앞: 다리가 안 보이면 다리 값은 건드리지 않는다. 골반까지 안 보이면 아무것도 재지 않는다
+  const desk = measure(world(['knee', 'foot'])); assert.ok(desk.shoulder > 0 && desk.upperArm > 0 && !('thigh' in desk) && !('shin' in desk)); assert.deepEqual(Object.keys(fitTo(make(), desk)).map(Number).sort((x, y) => x - y), [10, 11, 12, 13]);
+  assert.equal(measure(world(['leg'])), null); assert.equal(measure(null), null);
+  // 너무 튀는 값은 ±2에서 멈추고, 몇 번 못 본 부분은 내지 않는다
+  assert.equal(fitTo(make(), { shoulder: 9 })[10], 2); const few = createGauge(); for (let i = 0; i < 3; i++) few.add(world()); assert.deepEqual(few.result(), {});
+});
