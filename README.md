@@ -48,6 +48,10 @@ npm run build                      # 화면에 넣기
 
 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 
+## ESP32 카메라 보드를 웹캠으로 (시험판)
+
+카메라 보드(DFR1154)에 넣으면 USB 웹캠이 되게 하는 프로그램이에요. 아직 진짜 보드로는 시험하지 못했어요. 넣는 법은 [firmware/esp32-webcam/README.md](firmware/esp32-webcam/README.md)에 있어요.
+
 ## 코드로 만든 영상 (시험판)
 
 ![코드로 만든 병아리 영상의 장면들](docs/nano.webp)

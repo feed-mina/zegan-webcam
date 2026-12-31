@@ -113,3 +113,59 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 - `gnm/` 서버는 google/gnm(Apache-2.0)을 설치할 때 받아 써요. 모델 파일도 이 저장소에 없어요.
 - `blender/make_face.py`는 블렌더의 파이썬 꾸러미 `bpy`(GPL)를 불러 써요. 블렌더 자체는 이 저장소와 HTML에 들어 있지 않고, 만들어진 얼굴 파일(`chick-face.glb`, `chick-face.blend`)은 이 저장소에서 직접 빚은 모양이에요.
+
+## ESP32 웹캠 프로그램 (firmware/esp32-webcam/bin/zegan-webcam.bin)
+
+아래 도구가 함께 들어 있어요. `bootloader_components/boot_hooks`와 `partitions.csv`는 esp-iot-solution 예제를 그대로 옮긴 것이에요.
+
+- ESP-IDF 5.4.1, esp32-camera 2.0.15, usb_device_uvc 1.3.1 (Copyright Espressif Systems, Apache License 2.0). 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0 , ESP-IDF 안의 다른 도구: https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/COPYRIGHT.html
+- TinyUSB 0.19.0 (https://github.com/hathach/tinyusb)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2018, hathach (tinyusb.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+- esp_new_jpeg 1.0.2 (https://github.com/espressif/esp-adf-libs). 에스프레시프 칩에서만 쓸 수 있어요.
+
+```
+ESPRESSIF MIT License
+
+ Copyright (c) 2024 <ESPRESSIF SYSTEMS (SHANGHAI) CO.，LTD>
+
+ Permission is hereby granted for use on all ESPRESSIF SYSTEMS products, in which case,
+ it is free of charge, to any person obtaining a copy of this software and associated
+ documentation files (the "Software"), to deal in the Software without restriction, including
+ without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ and/or sell copies of the Software, and to permit persons to whom the Software is furnished
+ to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all copies or
+ substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
