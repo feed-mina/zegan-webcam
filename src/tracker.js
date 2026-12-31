@@ -13,7 +13,7 @@ const MODELS = {
   parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
   let useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0;
@@ -114,10 +114,11 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     else if (info.arms && pose && turn > 40 && info.cost > 110) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
 
     const next = solve(seen, lastPose, memory, dt, video.videoWidth / video.videoHeight || 4 / 3);
-    if (next.found) { act = smooth(act, next, dt); lastSeen = stamp; misses = 0; } else misses++;
+    // 온몸이 보이게 물러서면 얼굴이 작아 못 찾는다. bodyAlone 이면 몸만 보여도 계속 따라 한다
+    if (next.found || (bodyAlone && lastPose)) { act = smooth(act, next, dt); lastSeen = stamp; misses = 0; } else misses++;
     // 화면이 잠깐 멈춘 시간은 얼굴이 없던 시간이 아니다. 연달아 못 봤을 때만 놓친 것으로 본다
     if (misses > 3 && stamp - lastSeen > 700) { act = null; onAct(null); report('lost'); return; }
-    onAct(act); onBody?.(lastPose, lastHands);
+    onAct(act, next.found); onBody?.(lastPose, lastHands, dt);
     if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp, seen.read || seen);
     report(next.calibrating || !act ? 'calibrating' : 'tracking');
   }

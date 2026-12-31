@@ -13,16 +13,16 @@ const CLAY = [214, 206, 196];
 
 export function createHead(model) {
   const n = model.numVertices, geometry = new THREE.BufferGeometry(), attr = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size);
-  const position = attr(3), normal = attr(3), color = attr(3), spot = attr(2), cover = attr(1), lift = attr(1), ball = attr(3);
+  const position = attr(3), normal = attr(3), color = attr(3), spot = attr(2), cover = attr(1), lift = attr(1), ball = attr(3), pull = attr(3);
   position.usage = normal.usage = THREE.DynamicDrawUsage;
-  for (const [k, v] of Object.entries({ position, normal, color, spot, cover, lift, ball })) geometry.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ position, normal, color, spot, cover, lift, ball, pull })) geometry.setAttribute(k, v);
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(model.triangles), 1));
-  const picture = { value: new THREE.DataTexture(new Uint8Array([200, 160, 140, 255]), 1, 1) }, amount = { value: 0 }, iris = { value: new THREE.Vector3(0.06, 0.03, 0.02) }; picture.value.needsUpdate = true;
+  const picture = { value: new THREE.DataTexture(new Uint8Array([200, 160, 140, 255]), 1, 1) }, amount = { value: 0 }, glow = { value: 0 }, iris = { value: new THREE.Vector3(0.06, 0.03, 0.02) }; picture.value.needsUpdate = true;
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   skin.onBeforeCompile = (s) => {
-    s.uniforms.picture = picture; s.uniforms.amount = amount; s.uniforms.iris = iris;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 spot; attribute float cover; attribute float lift; attribute vec3 ball; varying vec3 vBall; uniform float amount; varying vec2 vSpot; varying float vCover;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot; vCover = cover; vBall = ball; transformed += normal * lift * amount;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; varying vec3 vBall; varying vec2 vSpot; varying float vCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(picture, vSpot).rgb, clamp(vCover, 0.0, 1.0) * amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = b.z > 0.0 ? length(b.xy) : 1.0; vec3 white = diffuseColor.rgb * (1.0 - 0.5 * smoothstep(0.05, 0.5, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.55 + 0.75 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.42, 0.49, d)); vec3 eye = mix(ring, white, smoothstep(0.46, 0.51, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); diffuseColor.rgb = eye; }');
+    s.uniforms.picture = picture; s.uniforms.amount = amount; s.uniforms.iris = iris; s.uniforms.glow = glow;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 spot; attribute float cover; attribute float lift; attribute vec3 ball; attribute vec3 pull; varying vec3 vBall; uniform float amount; varying vec2 vSpot; varying float vCover;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot; vCover = cover; vBall = ball; transformed += normal * lift * amount + pull;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; uniform float glow; varying vec3 vBall; varying vec2 vSpot; varying float vCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(picture, vSpot).rgb, clamp(vCover, 0.0, 1.0) * amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = b.z > 0.0 ? length(b.xy) : 1.0; vec3 white = diffuseColor.rgb * (1.0 - 0.5 * smoothstep(0.05, 0.5, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.55 + 0.75 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.42, 0.49, d)); vec3 eye = mix(ring, white, smoothstep(0.46, 0.51, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); diffuseColor.rgb = eye; }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;');
   };
   const mesh = new THREE.Mesh(geometry, skin); mesh.frustumCulled = false;
 
@@ -72,7 +72,9 @@ export function createHead(model) {
   }
   paint(); update();
   return {
-    mesh, update, wear, get tone() { return tone; },
+    mesh, update, wear, model, part, region, pull, lift, get tone() { return tone; },
+    /** 사진에는 이미 빛이 담겨 있다. 어두운 무대에서는 그만큼 스스로 밝게 한다 */
+    set glow(value) { glow.value = value; },
     set look(value) { look = value; paint(); }, get look() { return look; },
     set wire(value) { skin.wireframe = value; },
     /** 다른 3D 프로그램에서 열 수 있는 OBJ 글. 지금 표정 그대로 담는다 */
