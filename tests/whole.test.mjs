@@ -1,6 +1,6 @@
 // 온몸 3D 나: 옷 자르기, 뼈 옮기기, 머리카락 길, 머리 길이 짐작. 15MB 모델 없이, 뼈 자리만 적어 둔 표로 돈다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { cut } from '../src/whole/clothes.js'; import { createRig, NAMES } from '../src/whole/rig.js'; import { strand, dice, KINDS } from '../src/whole/hair.js'; import { guessHair } from '../src/whole/whole.js';
+import { cut, cloth } from '../src/whole/clothes.js'; import { hairMaterial } from '../src/whole/hair.js'; import { SELF } from '../src/whole/self.js'; import { frame } from '../src/whole/frame.js'; import { createRig, NAMES } from '../src/whole/rig.js'; import { strand, dice, KINDS } from '../src/whole/hair.js'; import { guessHair } from '../src/whole/whole.js';
 import { GNMBodyModel } from '../src/soft/gnm/GNMBodyModel.js'; import { even } from '../src/me3d/even.js'; import { pose } from '../src/anime/drive.js'; import { createBody } from '../src/soft/body.js'; import { STAND } from '../src/anime/torso.js';
 
 test('옷은 끝단에서 매끈하게 잘린다', () => {
@@ -48,4 +48,15 @@ test('사진의 그늘을 걷어내면 얼굴 양쪽이 같은 살색이 된다'
   for (let y = 100; y < 140; y++) for (let x = 60; x < 68; x++) for (let a = 0; a < 3; a++) data[(y * w + x) * 4 + a] = 18;
   const before = data[at(0.68, 0.6)] - data[at(0.32, 0.6)], got = even(data, w, h, l), after = Math.abs(data[at(0.68, 0.6)] - data[at(0.32, 0.6)]); assert.ok(before > 40 && after < 10, `${before} → ${after}`); assert.ok(got.dark > 0.5, '왼쪽이 어둡다');
   assert.ok(Math.abs(data[at(0.265, 0.4)] - got.tone[0]) < 25, '머리카락이 얼굴에 묻지 않는다'); assert.ok(Math.abs(got.tone[0] / got.tone[2] - 210 / 135) < 0.1, '살색의 색감은 그대로'); assert.ok(Math.abs(data[at(0.03, 0.03)] - got.tone[0]) < 2, '얼굴 밖은 살색');
+});
+
+test('옷과 머리카락이 스스로 내는 빛은 한 값을 함께 써서, 테마가 한 번에 줄일 수 있다', () => {
+  for (const m of [cloth([58, 72, 98]), hairMaterial([40, 30, 25])]) {
+    const s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <skinnormal_vertex>', fragmentShader: '#include <common>\n#include <normal_fragment_maps>\n#include <normal_fragment_begin>\n#include <color_fragment>\n#include <emissivemap_fragment>\n#include <opaque_fragment>' };
+    m.onBeforeCompile(s); assert.equal(s.uniforms.selfLight, SELF); assert.match(s.fragmentShader, /uniform float selfLight;/); assert.match(s.fragmentShader, /\* selfLight;/);
+  }
+});
+test('예시 얼굴 사진은 가로 4, 세로 3 그림판의 가운데에 비율대로 놓인다', () => {
+  const calls = [], ink = { set filter(v) { calls.push(['filter', v]); }, drawImage: (...a) => calls.push(a.slice(1)) }; frame(ink, { width: 384, height: 480 }, 640, 480);
+  assert.deepEqual(calls, [['filter', 'blur(18px)'], [0, 0, 640, 480], ['filter', 'none'], [128, 0, 384, 480]]);
 });

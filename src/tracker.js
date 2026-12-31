@@ -125,14 +125,15 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
 
   function closeCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 
-  async function start() {
+  /** given 을 주면 웹캠 대신 그 영상 흐름을 읽는다 (예시 인물) */
+  async function start(given = null) {
     if (running) return;
     const mine = ++session;
     info.error = '';
-    if (!navigator.mediaDevices?.getUserMedia) { report('unsupported'); throw new Error('no camera api'); }
+    if (!given && !navigator.mediaDevices?.getUserMedia) { report('unsupported'); throw new Error('no camera api'); }
     report('asking');
     let opened;
-    try { opened = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: 'user' }, audio: false }); }
+    try { opened = given || await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: 'user' }, audio: false }); }
     catch (error) {
       info.error = `${error?.name}: ${error?.message}`;
       if (mine === session) report({ NotAllowedError: 'denied', SecurityError: 'denied', NotFoundError: 'nocamera', NotReadableError: 'busy' }[error?.name] || 'nocamera');

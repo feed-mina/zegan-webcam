@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js';
-import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js';
+import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { SELF } from './self.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
 export function guessHair(canvas, l, tone) {
@@ -18,14 +18,14 @@ export function guessHair(canvas, l, tone) {
 /** 고른 키, 체형, 어깨 → 온몸 모델의 숫자. 모델의 평균 체형은 화면에서 커 보여서, 가운데(0)를 조금 날씬하게 잡는다 */
 export const BASE = { height: -0.6, build: -1.25, shoulder: -0.9, chest: -0.9 };
 export const shapeOf = (w) => [[0, BASE.height + w.height], [16, BASE.build + w.build], [10, BASE.shoulder + w.shoulder], [17, BASE.chest]];
-const mid = (a, b, k) => a + (b - a) * k;
+const mid = (a, b, k) => a + (b - a) * k, GLOW = 0.24;
 
 export function createWhole({ face, onText = () => {} }) {
   const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null; const wish = { hair: 'auto', fringe: 'auto', height: 0, build: 0, shoulder: 0 };
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
   /** 얼굴을 다 쟀거나 체형, 머리를 바꿨을 때 다시 만든다 */
   function make() {
-    const { head, photo } = face; head.glow = 0.24; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
+    const { head, photo } = face; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } worn = [];
     body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
     const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], clothes = dress(body, { top, bottom: [46, 50, 62], feet: [222, 220, 214] }); figure.hide(clothes.covered);
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
@@ -41,6 +41,8 @@ export function createWhole({ face, onText = () => {} }) {
     stop() { on = false; face.quit(); onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
     get shown() { return on && made && group.visible; },
+    /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */
+    set self(k) { SELF.value = k; if (made) face.head.glow = GLOW * k; }, get self() { return SELF.value; },
     /** 연기 값으로 한 장면 움직인다 */
     step(value, dt) { if (!this.shown) return; pose(rig.vrm, value, { gaze: true }); face.model.resetPose(); const moved = face.step(dt); rig.apply(face.eyes); if (moved) figure.express(); },
   };
