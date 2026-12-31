@@ -52,6 +52,22 @@ npm run build                      # 화면에 넣기
 
 카메라 보드(DFR1154)에 넣으면 USB 웹캠이 되게 하는 프로그램이에요. 아직 진짜 보드로는 시험하지 못했어요. 넣는 법은 [firmware/esp32-webcam/README.md](firmware/esp32-webcam/README.md)에 있어요.
 
+## 캐릭터가 사는 방 (시험판)
+
+애니메이션 캐릭터가 3D 예시 방 안에서 나를 따라 해요. **포근한 낮, 네온 밤, 숲속 아침** 테마를 고르면 벽, 가구, 조명, 창밖 풍경과 캐릭터가 받는 빛이 함께 바뀌어요.
+
+```bash
+npm install
+npm run room
+```
+
+처음에는 캐릭터 파일을 만드느라 약 64MB를 받아요. "크롬에서 여세요"가 나오면 http://localhost:5173/room 을 열고 **웹캠 켜기**를 눌러요.
+
+- 표정, 고개, 팔, 손가락을 따라 해요. 다리와 걷기는 아직이에요.
+- 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
+- 캐릭터 파일은 이용 조건 때문에 저장소에 없어요. 이 화면을 그대로 인터넷에 올리면 안 돼요 ([까닭](anime/README.md#이용-조건)).
+- 예시 사진을 웹캠처럼 넣어 확인했어요. 진짜 웹캠과 노트북에서의 속도는 아직 몰라요.
+
 ## 코드로 만든 영상 (시험판)
 
 ![코드로 만든 병아리 영상의 장면들](docs/nano.webp)
@@ -104,8 +120,9 @@ Node 22 이상이 있어야 해요.
 ```bash
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
-npm run build    # clay-chick.html, soft-chick.html 다시 만들기
-npm test         # 시험 70개 돌리기 (4분쯤)
+npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
+npm run build    # clay-chick.html, soft-chick.html, anime.html 다시 만들기
+npm test         # 시험 80개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -129,6 +146,10 @@ npm test         # 시험 70개 돌리기 (4분쯤)
 | `src/soft/looks.js` | 얼굴 네 가지(병아리, 블렌더, 코와 입, 내 얼굴)의 생김새 값이에요 |
 | `src/soft/gnm/` | GNM 얼굴 틀과 맞추는 계산이에요 |
 | `src/soft/app.js`, `index.html` | 3D 병아리 화면이에요 |
+| `src/anime/follow.js` | 웹캠에서 읽은 값을 캐릭터의 연기 값으로 바꿔요. 캐릭터 화면과 방 화면이 함께 써요 |
+| `src/room/themes.js` | 방 크기, 부분 이름표, 테마 색 표예요 |
+| `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
+| `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
 
 ## 지금 상태
 
