@@ -72,7 +72,7 @@ export function createHead(model) {
   }
   paint(); update();
   return {
-    mesh, update, wear, model, part, region, pull, lift, get tone() { return tone; },
+    mesh, update, wear, paint, model, part, region, pull, lift, scalp, skin, get tone() { return tone; },
     /** 사진에는 이미 빛이 담겨 있다. 어두운 무대에서는 그만큼 스스로 밝게 한다 */
     set glow(value) { glow.value = value; },
     set look(value) { look = value; paint(); }, get look() { return look; },

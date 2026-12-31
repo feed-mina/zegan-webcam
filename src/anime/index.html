@@ -23,6 +23,7 @@
   button[aria-pressed="true"]:not(.main) { background: #ffdf8f; border-color: var(--go); font-weight: 700; } button.main { background: #8a4f10; border-color: #8a4f10; color: #fff; font-weight: 700; }
   #credit { font-size: 12px; text-align: center; padding: 0 16px 10px; opacity: .85; } #credit a { color: inherit; }
   @media (max-width: 640px) { #webcam { width: 110px; right: 8px; } #mold { left: 8px; right: 8px; top: auto; bottom: 40px; width: auto; max-height: 55%; } }
+  #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -48,11 +49,20 @@
     </div>
     <div class="row"><button id="read" class="main">내 모습 읽기</button><button id="make" hidden>이대로 만들기</button><button id="swap" hidden>기본 캐릭터로</button><button id="erase" hidden>지우기</button></div>
   </section>
+  <section id="mePanel" hidden aria-label="3D 나 고르기">
+    <label>머리 모양 <select id="me_hair"><option value="auto">사진에서 짐작</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
+    <label>앞머리 <select id="me_fringe"><option value="auto">사진에서 짐작</option><option value="yes">있음</option><option value="no">없음</option></select></label>
+    <label>키 <input id="me_height" type="range" min="-1.8" max="1.8" step="0.1" value="0"></label>
+    <label>체형 <input id="me_build" type="range" min="-1" max="2.6" step="0.1" value="0"></label>
+    <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
+    <button id="me_again" type="button">얼굴 다시 재기</button>
+  </section>
   <div id="hint" aria-live="polite"></div>
 </main>
 <footer>
   <button id="cam" class="main" aria-pressed="false">웹캠 켜기</button>
-  <button id="real" type="button" aria-pressed="false">내 3D 얼굴 얹기</button>
+  <button id="body3d" type="button" aria-pressed="false">3D 나로 바꾸기</button>
+    <button id="real" type="button" aria-pressed="false">캐릭터에 내 얼굴 얹기</button>
   <button id="center" hidden>지금을 정면으로</button>
   <button id="arms" aria-pressed="true" hidden>몸도 따라 하기</button>
   <button id="big" aria-pressed="true">크게 움직이기</button>
@@ -61,7 +71,7 @@
   <button id="whole">얼굴 보기</button>
   <button id="copy">상태 복사</button>
 </footer>
-<div id="credit">3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></div>
+<div id="credit">3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0) · 3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></div>
 <!--APP-->
 </body>
 </html>

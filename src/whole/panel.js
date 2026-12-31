@@ -1,0 +1,13 @@
+/* "3D 나로 바꾸기", "캐릭터에 내 얼굴 얹기" 단추와 고르는 칸. 캐릭터 화면과 방 화면이 함께 쓴다. */
+export function connectMe({ $, press, graft, whole, face, follow, fail }) {
+  let busy = false; const show = () => { press('body3d', whole.on); press('real', graft.on); $('mePanel').hidden = !whole.on; };
+  async function pick(one, other, id) {
+    if (busy) return; if (one.on) { one.stop(); show(); return; } if (other.on) other.stop();
+    busy = true; press(id, true); if (!follow.on && !face.fit) $('cam').onclick();
+    try { await one.start(); } catch (error) { console.warn(error); fail(error); } busy = false; show();
+  }
+  $('body3d').onclick = () => pick(whole, graft, 'body3d'); $('real').onclick = () => pick(graft, whole, 'real');
+  for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe']]) $(id).onchange = () => whole.change({ [key]: $(id).value });
+  for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
+  $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
+}
