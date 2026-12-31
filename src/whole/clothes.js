@@ -2,7 +2,7 @@
  * 옷을 몸에서 바로 뜬다: 몸의 겉면을 필요한 만큼만 매끈하게 잘라 내고, 바깥으로 띄우고, 오목한 곳은 천처럼 편다.
  * 몸과 같은 뼈를 따라가므로 어떤 자세에서도 함께 움직인다. 색은 웹캠 사진 속 옷에서 잰다.
  */
-import * as THREE from 'three';
+import * as THREE from 'three'; import { SELF } from './self.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 /** 점마다 정한 값(field)이 0보다 큰 쪽만 남긴다. 경계에서는 삼각형을 잘라 밑단이 톱니가 되지 않게 한다. 점은 [a, b, 섞는 몫] 으로 돌려준다 */
@@ -36,9 +36,10 @@ export function fields(body, part, { sleeve = 0.165 } = {}) {
   return { shirt, pants, socks };
 }
 
-/** 옷 한 벌. gap(v): 살에서 띄울 거리, loose: 천처럼 펴는 횟수 */
-export function sew(body, field, { gap, loose = 20, hem = 0.005 }) {
-  const { points, triangles } = cut(body.visibleTriangles, field), n = points.length, P = body.identityVertices, N = body.bindNormals, skin = new Float32Array(n * 3), out = new Float32Array(n * 3), up = new Float32Array(n * 3), space = new Float32Array(n);
+/** 옷 한 벌. gap(v): 살에서 띄울 거리, loose: 천처럼 펴는 횟수, skin: 지금 화면에 그리는 살의 자리.
+    목과 어깨의 살은 내 얼굴형을 따라 조금 옮겨지므로, 옷도 그 자리에서 떠야 살이 옷을 뚫고 나오지 않는다 */
+export function sew(body, field, { gap, loose = 20, hem = 0.005, skin: P = body.identityVertices }) {
+  const { points, triangles } = cut(body.visibleTriangles, field), n = points.length, N = body.bindNormals, skin = new Float32Array(n * 3), out = new Float32Array(n * 3), up = new Float32Array(n * 3), space = new Float32Array(n);
   points.forEach(([a, b, k], i) => { let l = 0; for (let c = 0; c < 3; c++) { skin[i * 3 + c] = P[a * 3 + c] * (1 - k) + P[b * 3 + c] * k; up[i * 3 + c] = N[a * 3 + c] * (1 - k) + N[b * 3 + c] * k; l += up[i * 3 + c] ** 2; } l = Math.sqrt(l) || 1; for (let c = 0; c < 3; c++) up[i * 3 + c] /= l; space[i] = gap(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2], a); });
   const near = Array.from({ length: n }, () => new Set()), rim = new Map(); for (let i = 0; i < triangles.length; i += 3) for (let e = 0; e < 3; e++) { const a = triangles[i + e], b = triangles[i + (e + 1) % 3]; near[a].add(b); near[b].add(a); const back = b + '_' + a; if (rim.has(back)) rim.delete(back); else rim.set(a + '_' + b, [a, b]); }
   const edge = new Uint8Array(n); for (const [a, b] of rim.values()) edge[a] = edge[b] = 1; const ring = Array.from({ length: n }, () => []); for (const [a, b] of rim.values()) { ring[a].push(b); ring[b].push(a); }
@@ -61,13 +62,14 @@ const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 export function cloth(color, { knit = 0.05, crease = 0.35 } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, side: THREE.DoubleSide }); m.color.setRGB(...color.map(lin));
   m.onBeforeCompile = (s) => {
+    s.uniforms.selfLight = SELF;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest;
       float dot3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
       float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dot3(i), dot3(i + vec3(1,0,0)), f.x), mix(dot3(i + vec3(0,1,0)), dot3(i + vec3(1,1,0)), f.x), f.y), mix(mix(dot3(i + vec3(0,0,1)), dot3(i + vec3(1,0,1)), f.x), mix(dot3(i + vec3(0,1,1)), dot3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       float folds(vec3 p) { return cloud(p * vec3(16.0, 7.0, 16.0)) * 0.7 + cloud(p * vec3(38.0, 17.0, 38.0)) * 0.3; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = folds(vRest) * 0.012 * ${crease.toFixed(2)}; float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22;');
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;');
   };
   return m;
 }
@@ -78,8 +80,8 @@ export function wornColor(canvas, landmarks, skin) {
   if (all.length < 40) return null; const c = [0, 1, 2].map((i) => all.map((p) => p[i]).sort((a, b) => a - b)[all.length >> 1]); return Math.hypot(...c.map((v, i) => v - skin[i])) < 38 ? null : c;
 }
 
-export function dress(body, { top, bottom, feet }) {
+export function dress(body, { top, bottom, feet, skin = body.identityVertices }) {
   const part = limbs(body), f = fields(body, part), hips = body.bindJoints[body.jointIndex.get('hips') * 3 + 1], covered = new Uint8Array(body.vertexCount); for (let v = 0; v < covered.length; v++) covered[v] = f.shirt[v] > 0.012 || f.pants[v] > 0.018 || f.socks[v] > 0.012 ? 1 : 0;
-  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 });
+  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 , skin }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 , skin }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 , skin });
   return { covered, parts: [[shirt, cloth(top)], [pants, cloth(bottom, { crease: 0.45 })], [socks, cloth(feet, { crease: 0.1 })]] };
 }

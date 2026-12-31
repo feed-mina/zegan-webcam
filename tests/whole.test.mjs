@@ -1,6 +1,6 @@
 // 온몸 3D 나: 옷 자르기, 뼈 옮기기, 머리카락 길, 머리 길이 짐작. 15MB 모델 없이, 뼈 자리만 적어 둔 표로 돈다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { cut } from '../src/whole/clothes.js'; import { createRig, NAMES } from '../src/whole/rig.js'; import { strand, dice, KINDS } from '../src/whole/hair.js'; import { guessHair } from '../src/whole/whole.js';
+import { cut, cloth } from '../src/whole/clothes.js'; import { hairMaterial } from '../src/whole/hair.js'; import { SELF } from '../src/whole/self.js'; import { frame } from '../src/whole/frame.js'; import { createRig, NAMES } from '../src/whole/rig.js'; import { strand, dice, KINDS } from '../src/whole/hair.js'; import { guessHair } from '../src/whole/whole.js';
 import { GNMBodyModel } from '../src/soft/gnm/GNMBodyModel.js'; import { even } from '../src/me3d/even.js'; import { pose } from '../src/anime/drive.js'; import { createBody } from '../src/soft/body.js'; import { STAND } from '../src/anime/torso.js';
 
 test('옷은 끝단에서 매끈하게 잘린다', () => {
@@ -48,4 +48,45 @@ test('사진의 그늘을 걷어내면 얼굴 양쪽이 같은 살색이 된다'
   for (let y = 100; y < 140; y++) for (let x = 60; x < 68; x++) for (let a = 0; a < 3; a++) data[(y * w + x) * 4 + a] = 18;
   const before = data[at(0.68, 0.6)] - data[at(0.32, 0.6)], got = even(data, w, h, l), after = Math.abs(data[at(0.68, 0.6)] - data[at(0.32, 0.6)]); assert.ok(before > 40 && after < 10, `${before} → ${after}`); assert.ok(got.dark > 0.5, '왼쪽이 어둡다');
   assert.ok(Math.abs(data[at(0.265, 0.4)] - got.tone[0]) < 25, '머리카락이 얼굴에 묻지 않는다'); assert.ok(Math.abs(got.tone[0] / got.tone[2] - 210 / 135) < 0.1, '살색의 색감은 그대로'); assert.ok(Math.abs(data[at(0.03, 0.03)] - got.tone[0]) < 2, '얼굴 밖은 살색');
+});
+
+test('옷과 머리카락이 스스로 내는 빛은 한 값을 함께 써서, 테마가 한 번에 줄일 수 있다', () => {
+  for (const m of [cloth([58, 72, 98]), hairMaterial([40, 30, 25])]) {
+    const s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <skinnormal_vertex>', fragmentShader: '#include <common>\n#include <normal_fragment_maps>\n#include <normal_fragment_begin>\n#include <color_fragment>\n#include <emissivemap_fragment>\n#include <opaque_fragment>' };
+    m.onBeforeCompile(s); assert.equal(s.uniforms.selfLight, SELF); assert.match(s.fragmentShader, /uniform float selfLight;/); assert.match(s.fragmentShader, /\* selfLight;/);
+  }
+});
+test('예시 얼굴 사진은 가로 4, 세로 3 그림판의 가운데에 비율대로 놓인다', () => {
+  const calls = [], ink = { set filter(v) { calls.push(['filter', v]); }, drawImage: (...a) => calls.push(a.slice(1)) }; frame(ink, { width: 384, height: 480 }, 640, 480);
+  assert.deepEqual(calls, [['filter', 'blur(18px)'], [0, 0, 640, 480], ['filter', 'none'], [128, 0, 384, 480]]);
+});
+
+test('카메라가 읽은 몸 점에서 잰 비율대로 모델의 어깨, 팔, 다리 길이를 맞춘다', async () => {
+  const { measure, modelRatios, fitTo, createGauge, PARTS } = await import('../src/whole/fit.js');
+  // 값 하나가 길이 하나를 곧게 늘리는 작은 몸. 진짜 모델과 같은 이름의 관절만 가진다
+  const names = ['arm', 'elbow', 'hand', 'leg', 'knee', 'foot'].flatMap((j) => [`left_${j}`, `right_${j}`]);
+  const stand = (id) => { const g = (k) => 1 + 0.07 * id[k], sh = 0.18 * g(10), hip = 0.10 * g(13), up = 0.27 * g(11), low = 0.24 * g(12), th = 0.42 * g(14), shin = 0.40 * g(15), at = {}; for (const s of [1, -1]) { const n = s > 0 ? 'left' : 'right'; at[`${n}_arm`] = [s * sh, 1.4, 0]; at[`${n}_elbow`] = [s * (sh + up), 1.4, 0]; at[`${n}_hand`] = [s * (sh + up + low), 1.4, 0]; at[`${n}_leg`] = [s * hip, 0.9, 0]; at[`${n}_knee`] = [s * hip, 0.9 - th, 0]; at[`${n}_foot`] = [s * hip, 0.9 - th - shin, 0]; } return Float32Array.from(names.flatMap((n) => at[n])); };
+  const make = () => { const b = { jointNames: names, identity: new Float32Array(42), setIdentityCoefficient(k, v) { b.identity[k] = v; b.bindJoints = stand(b.identity); } }; b.bindJoints = stand(b.identity); return b; };
+  const me = make(), truth = { 10: 1.2, 11: -0.8, 12: 0.6, 13: 0.5, 14: 1.1, 15: -1.3 }; for (const k in truth) me.setIdentityCoefficient(Number(k), truth[k]);
+  // 카메라는 몸을 다른 크기로, 위아래를 뒤집어 읽는다. 비율만 쓰므로 상관없어야 한다
+  const POINT = { arm: [11, 12], elbow: [13, 14], hand: [15, 16], leg: [23, 24], knee: [25, 26], foot: [27, 28] }, world = (hide = []) => { const w = []; names.forEach((n, i) => { const [side, j] = n.split('_'), at = POINT[j][side === 'left' ? 0 : 1]; w[at] = { x: me.bindJoints[i * 3] * 1.7, y: -me.bindJoints[i * 3 + 1] * 1.7, z: 0.3, visibility: hide.includes(j) ? 0.2 : 0.9 }; }); return w; };
+  const gauge = createGauge(); for (let i = 0; i < 10; i++) gauge.add(world()); const mine = make(), fit = fitTo(mine, gauge.result());
+  for (const k in truth) assert.ok(Math.abs(fit[k] - truth[k]) < 1e-3, `${k}: ${fit[k]}`); for (const k in fit) mine.setIdentityCoefficient(Number(k), fit[k]);
+  const a = modelRatios(me), b = modelRatios(mine); for (const part in PARTS) assert.ok(Math.abs(a[part] - b[part]) < 1e-4, part);
+  // 책상 앞: 다리가 안 보이면 다리 값은 건드리지 않는다. 골반까지 안 보이면 아무것도 재지 않는다
+  const desk = measure(world(['knee', 'foot'])); assert.ok(desk.shoulder > 0 && desk.upperArm > 0 && !('thigh' in desk) && !('shin' in desk)); assert.deepEqual(Object.keys(fitTo(make(), desk)).map(Number).sort((x, y) => x - y), [10, 11, 12, 13]);
+  assert.equal(measure(world(['leg'])), null); assert.equal(measure(null), null);
+  // 너무 튀는 값은 ±2에서 멈추고, 몇 번 못 본 부분은 내지 않는다
+  assert.equal(fitTo(make(), { shoulder: 9 })[10], 2); const few = createGauge(); for (let i = 0; i < 3; i++) few.add(world()); assert.deepEqual(few.result(), {});
+});
+
+test('그늘 경계가 입을 지나가도 입술 양쪽이 같은 밝기가 된다', () => {
+  const w = 240, h = 300, l = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 })), ring = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  ring.forEach((k, i) => { const a = i / ring.length * Math.PI * 2; l[k] = { x: 0.5 + 0.3 * Math.sin(a), y: 0.5 - 0.36 * Math.cos(a), z: 0 }; }); l[6] = { x: 0.5, y: 0.42, z: 0 };
+  // 입술: 가로로 긴 타원. 0이 윗입술 가운데, 17이 아랫입술 가운데
+  const lips = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146]; lips.forEach((k, i) => { const a = Math.PI + i / lips.length * Math.PI * 2; l[k] = { x: 0.5 + 0.12 * Math.cos(a), y: 0.68 - 0.035 * Math.sin(a), z: 0 }; });
+  const paint = (shade) => { const data = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, lip = ((x / w - 0.5) / 0.12) ** 2 + ((y / h - 0.68) / 0.035) ** 2 < 1, k = x > w / 2 ? shade : 1; (lip ? [190, 105, 100] : [210, 165, 135]).forEach((c, a) => { data[i + a] = c * k; }); data[i + 3] = 255; } return data; }, at = (x, y) => (Math.round(y * h) * w + Math.round(x * w)) * 4;
+  const data = paint(0.45), before = data[at(0.44, 0.68)] - data[at(0.56, 0.68)]; even(data, w, h, l); const after = Math.abs(data[at(0.44, 0.68)] - data[at(0.56, 0.68)]); assert.ok(before > 90 && after < 25, `${before} → ${after}`); assert.ok(data[at(0.44, 0.68)] > data[at(0.44, 0.68) + 1] + 40, '입술 색은 그대로 붉다');
+  // 그늘이 없는 사진의 입술은 건드리지 않는다
+  const plain = paint(1), was = plain[at(0.56, 0.68)]; even(plain, w, h, l); const flat = paint(1); assert.ok(Math.abs(plain[at(0.56, 0.68)] - plain[at(0.44, 0.68)]) < 4); assert.ok(was === flat[at(0.56, 0.68)]);
 });

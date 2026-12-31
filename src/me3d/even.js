@@ -50,6 +50,12 @@ export function even(data, w, h, l) {
     const part = cl(ss(0.01, 0.22, browNear[i]) + ss(0.01, 0.22, otherNear[i]), 0, 1), keep = Math.max(ss(0.35, 1, soft[i]) * ss(0.55, 0.95, inside[i]), part * ss(0.5, 0.8, inside[i])); const low = ss(0.12, 0.3, (Math.floor(i / w) - cy) / wide), near1 = (low > 0 ? 1 : 0.5) * cl((browNear[i] + otherNear[i]) * 4 + partNear[i] * 3, 0, 1), L = light(base[0][i], base[1][i], base[2][i]) / light(...tone);
     for (let c = 0; c < 3; c++) { const own = base[c][i] / tone[c], k0 = 1 + 0.88 * (0.75 * own + 0.25 * L - 1), dim = Math.max(near1, 0.75 * low), k = k0 + (Math.max(k0, 1) - k0) * dim, v = data[i * 4 + c] / cl(k, 0.5, 1.8); data[i * 4 + c] = cl(tone[c] + (v - tone[c]) * keep, 0, 255); } data[i * 4 + 3] = 255;
   }
+  // 입술: 입술과 그 둘레는 살처럼 그늘을 걷어내지 않고 남겨 둔다. 그래서 사진의 그늘 경계가 입을 지나가면 입술 반쪽만 어둡고, 가운데에 금이 생긴다.
+  // 입술 가운데 선 건너편의 같은 자리가 더 밝으면 그 밝기에 맞춘다. 밝게만 하므로 원래 고른 입술은 그대로다
+  { const lip = fill(poly(PARTS.lips), w, h), zone = near(lip, wide * 0.03), rl = wide * 0.035, sum = near(zone, rl), L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = light(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) * zone[i];
+    const mean = near(L, rl), [ax, ay] = spot(0), [bx, by] = spot(17), len = Math.hypot(bx - ax, by - ay) || 1, dx = (bx - ax) / len, dy = (by - ay) / len;
+    if (len > wide * 0.02) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (zone[i] < 0.05 || sum[i] < 0.05) continue; const t = (x - ax) * dx + (y - ay) * dy, mx = Math.round(2 * (ax + t * dx) - x), my = Math.round(2 * (ay + t * dy) - y); if (mx < 0 || my < 0 || mx >= w || my >= h) continue; const j = my * w + mx; if (sum[j] < 0.05) continue;
+      const g = (mean[j] / sum[j] + 4) / (mean[i] / sum[i] + 4), k = 1 + (Math.min(g, 2.6) - 1) * ss(1.08, 1.3, g) * ss(0.05, 0.5, zone[i]); if (k > 1) for (let c = 0; c < 3; c++) data[i * 4 + c] = cl(data[i * 4 + c] * k, 0, 255); } }
   // 3. 어느 쪽이 더 어두웠는지. 차이가 크면 어두운 쪽은 밝은 쪽 살결을 빌린다. 1이면 사진의 왼쪽이 어둡다
   const side = (at) => { const t = term(cx + at * wide, cy + 0.15 * wide); return fit[1].reduce((s, k, i) => s + k * t[i], 0); }, gap = side(0.3) - side(-0.3); return { tone, dark: Math.sign(gap) * ss(0.12, 0.45, Math.abs(gap)) };
 }

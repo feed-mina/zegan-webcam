@@ -12,14 +12,14 @@ const eye = (open) => ({ open, squint: 0 }), REST = { gap: 0, width: 0, shift: 0
 const idle = (t) => { const k = eye(t % 3.7 < 0.14 ? 0 : 1); return { ...REST, L: k, R: k, head: [0.02 * Math.sin(t * 0.9), 0.07 * Math.sin(t * 0.6), 0.035 * Math.sin(t * 0.8)] }; };
 
 /** onFace(얼굴 점, 시각, 읽은 것 전부): 얼굴을 읽을 때마다 불린다. 내 모습 읽기와 내 3D 얼굴이 쓴다 */
-export function createFollower({ video, gnm = null, gnmMode = '', onStatus = () => {}, wantsFace = () => false, onFace = () => {} }) {
+export function createFollower({ video, gnm = null, gnmMode = '', onStatus = () => {}, wantsFace = () => false, onFace = () => {}, onBody: seeBody = null }) {
   let on = false, seen = null, acted = null, limbs = null, clock = 0, calm = null, faced = false, lastPose = null, wait = 0, big = true;
   const byGnm = () => !!gnm && tracker.info.gnm && gnm.info.state === '켜짐', ratio = () => video.videoWidth / video.videoHeight || 4 / 3;
   const face = createFace(), gnmFace = createGnmFace(), body = createBody(), torso = createTorso();
   const tracker = createTracker({
     video, fingers: true, gnm, wantsFace, onStatus, bodyAlone: true, onAct(act, found) { seen = act; faced = found ?? !!act; if (!act) { acted = limbs = null; torso.lose(); } },
     onPoints(points, stamp) { acted = gnmFace.read(points, stamp) || acted; }, onFace(points, stamp, s) { onFace(points, stamp, s); if (!byGnm()) acted = face.read(s, ratio(), stamp) || acted; },
-    onBody(pose, hands, dt) { limbs = pose && sure(mirrorBody(pose, hands, ratio()), pose.landmarks); if (pose === lastPose) wait += dt; else { torso.see(pose, ratio(), Math.min(0.3, wait + dt)); wait = 0; lastPose = pose; } },
+    onBody(pose, hands, dt) { seeBody?.(pose); limbs = pose && sure(mirrorBody(pose, hands, ratio()), pose.landmarks); if (pose === lastPose) wait += dt; else { torso.see(pose, ratio(), Math.min(0.3, wait + dt)); wait = 0; lastPose = pose; } },
   });
   // 새 값으로 조금씩 다가간다. 화면이 느려져도 같은 빠르기가 되게 지난 시간으로 계산한다
   function soften(want, dt) {

@@ -10,7 +10,7 @@ test('테마마다 모든 부분의 색과 빛, 화면 색이 있다', () => {
   for (const [id, t] of Object.entries(THEMES)) {
     for (const part in PARTS) if (part !== 'chara') assert.match(t.parts[part] || '', /^#[0-9a-f]{6}$/, `${id} ${part}`);
     for (const k of ['bg', 'ink', 'panel', 'accent', 'on']) assert.match(t.page[k] || '', /^#[0-9a-f]{6}$/, `${id} ${k}`);
-    assert.equal(t.hemi.length, 3); for (const k of ['key', 'lampLight', 'strip', 'patch']) assert.equal(t[k].length, 2, `${id} ${k}`);
+    assert.equal(t.hemi.length, 3); assert.ok(t.self > 0 && t.self <= 1, `${id} self`); for (const k of ['key', 'lampLight', 'strip', 'patch']) assert.equal(t[k].length, 2, `${id} ${k}`);
   }
 });
 test('방의 물건은 모두 아는 이름표를 달고, 벽과 바닥은 적어 둔 크기에 맞는다', () => {
@@ -32,7 +32,7 @@ const { bake, createSeat, EYE, GOLD, PLACES } = await import('data:text/javascri
 test('앉아서 보는 테마마다 화면 색과 빛이 있고, 이름이 방 테마와 겹치지 않는다', () => {
   for (const [id, t] of Object.entries(SEATS)) {
     assert.ok(!(id in THEMES), id); for (const k of ['bg', 'ink', 'panel', 'accent', 'on']) assert.match(t.page[k] || '', /^#[0-9a-f]{6}$/, `${id} ${k}`);
-    assert.equal(t.hemi.length, 3); for (const k of ['key', 'fire']) assert.equal(t[k].length, 2, `${id} ${k}`); assert.ok(t.face >= 0 && t.face <= 1);
+    assert.equal(t.hemi.length, 3); assert.ok(t.self > 0 && t.self <= 1, `${id} self`); for (const k of ['key', 'fire']) assert.equal(t[k].length, 2, `${id} ${k}`); assert.ok(t.face >= 0 && t.face <= 1);
   }
 });
 test('소품은 캐릭터보다 뒤에 있고, 금가루 30개도 앞을 가리지 않는다', () => {

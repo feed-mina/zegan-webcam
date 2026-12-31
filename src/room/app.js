@@ -1,7 +1,7 @@
 /* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을 쓴다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
-import { createGraft } from '../me3d/graft.js'; import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, EYE, TURN } from './seat.js'; import { PARTS, SEATS, THEMES } from './themes.js';
+import { createGraft } from '../me3d/graft.js'; import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, EYE, TURN } from './seat.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SEATS, THEMES } from './themes.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
 const ALL = { ...THEMES, ...SEATS }, FPS = 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,6 +41,7 @@ $('light').onclick = () => setLight(!light);
 function setTheme(id, now) {
   const was = seated(); theme = id; if (seated()) seat.load().catch((error) => { console.warn(error); problem = '배경과 소품을 띄우지 못함: ' + String(error?.message || error); }); else home.setTheme(id, now || still || was);
   if (now || was !== seated()) { stand.position.set(...(seated() ? [0, 0, 0] : SPOT)); (seated() ? seat.scene : home.room).add(stand); renderer.shadowMap.needsUpdate = true; resize(); nameNear(); showHint(); }
+  whole.self = ALL[id].self ?? 1;
   for (const k in ALL[id].page) document.documentElement.style.setProperty('--' + k, ALL[id].page[k]);
   $('mood').textContent = ALL[id].mood; for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.id === 'theme-' + id));
   hideTag(); try { localStorage.setItem('room-theme', id); } catch { /* 저장하지 못해도 화면은 그대로 쓴다 */ }
@@ -62,15 +63,20 @@ $('view').addEventListener('pointerup', (e) => {
 /* ---------- 웹캠 ---------- */
 let faceText = ''; const showHint = () => { $('hint').textContent = (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (seated() ? '끌어서 고개를 조금 돌리기' : '끌어서 돌리기, 휠로 확대, 물건을 누르면 이름 보기'); };
 const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), graft = createGraft({ face, onText }), whole = createWhole({ face, onText });
-const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); } }), { tracker } = follow;
+const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow;
 function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; showHint(); }
-$('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
+$('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => follow.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);
 
 // ── 내 3D 얼굴을 쓰는 두 가지: 캐릭터에 얼굴만 얹기, 온몸을 3D 나로 바꾸기. 한 번에 하나만 켠다 ──
-connectMe({ $, press, graft, whole, face, follow, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); } });
+/** 웹캠 자리에 예시 얼굴을 꽂는다. 얼굴만 나온 사진이라 몸은 따라 하지 않게 한다 */
+let sampling = false;
+async function useSample() { if (follow.on) tracker.stop(); sampling = true; setCam(true); $('cam').textContent = '예시 끄기'; press('arms', false); follow.setArms(false); await tracker.start(await sampleStream()); }
+/** 예시를 껐을 때: 예시 얼굴을 잊고, 꺼 두었던 몸 따라 하기를 되돌린다 */
+function endSample() { if (!sampling) return; sampling = false; me.endSample(); press('arms', true); follow.setArms(true); }
+const me = connectMe({ $, press, graft, whole, face, follow, sample: { start: useSample }, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); } });
 
 const report = () => ['캐릭터 방 상태', `단계: ${status}, 테마: ${theme}, 가볍게: ${light ? '켬' : '끔'}, 그린 크기: ${renderer.domElement.width}x${renderer.domElement.height}`, `그림: 1초에 ${rate.toFixed(1)}번, 한 번 그리는 준비 ${cost.toFixed(1)}ms, 삼각형 ${renderer.info.render.triangles}`, ...follow.lines(), `브라우저: ${navigator.userAgent}`, `오류: ${tracker.info.error || problem || '없음'}`].join('\n');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };

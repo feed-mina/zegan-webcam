@@ -57,6 +57,8 @@ THE SOFTWARE.
 
 ## GNM 예시 얼굴 (https://github.com/google/gnm)
 
+`src/whole/assets/sample-face.jpg`는 GNM 저장소의 합성 예시 얼굴 한 장(`gnm/prediction/fitter/sample_data/same_person_images/set_02/image_01.jpg`, Copyright Google LLC, Apache License 2.0)을 그대로 옮긴 것이에요. 진짜 사람이 아니에요. 방 화면(`/room`)의 예시 인물 보기에 쓰여요.
+
 `docs/look-alike.webp` 그림의 얼굴과 `tests/faces.json`의 숫자는 GNM 저장소에 든 합성 예시 얼굴(Copyright Google LLC, Apache License 2.0)을 줄이고 숫자로 바꾼 것이에요. `clay-chick.html` 안에는 들어 있지 않아요. 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
 
 ## GNM 얼굴 틀과 맞추는 계산 (https://github.com/google/gnm, https://github.com/google/xrblocks)
