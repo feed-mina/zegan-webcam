@@ -70,6 +70,10 @@ THE SOFTWARE.
 
 라이선스 글: https://www.apache.org/licenses/LICENSE-2.0
 
+## GNM 머리 모델을 읽는 코드 (https://github.com/google/xrblocks)
+
+`my-face.html` 안의 `GNMModel.js`는 google/xrblocks의 GNM 예제(Copyright Google LLC, Apache License 2.0)를 고치지 않고 옮긴 것이에요. 머리 모델 파일(GNM Head 3.0, Apache License 2.0)은 들어 있지 않고, 열 때 https://github.com/xrblocks/assets-gnm 에서 받아요. `docs/my-face.webp`의 얼굴은 google/gnm 저장소에 든 합성 예시 영상(Copyright Google LLC, Apache License 2.0)에서 뽑은 것이에요.
+
 ## @pixiv/three-vrm 3.7.0 (https://github.com/pixiv/three-vrm)
 
 `anime.html` 안에 들어 있어요.

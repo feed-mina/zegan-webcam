@@ -13,7 +13,7 @@ const MODELS = {
   parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, gnm = null, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
   let useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0;
@@ -93,7 +93,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     raf = requestAnimationFrame(tick);
     const stamp = performance.now();
     // 캐릭터가 1초에 12번 움직이므로 1초에 20번쯤만 읽어도 충분하다
-    if (video.readyState < 2 || video.currentTime === lastTime || stamp - lastStamp < 45) return;
+    if (video.readyState < 2 || video.currentTime === lastTime || stamp - lastStamp < every) return;
     const dt = clamp((stamp - lastStamp) / 1000, 0.001, 0.25);
     lastTime = video.currentTime; lastStamp = stamp;
     let seen;
@@ -131,7 +131,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (!navigator.mediaDevices?.getUserMedia) { report('unsupported'); throw new Error('no camera api'); }
     report('asking');
     let opened;
-    try { opened = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }); }
+    try { opened = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: 'user' }, audio: false }); }
     catch (error) {
       info.error = `${error?.name}: ${error?.message}`;
       if (mine === session) report({ NotAllowedError: 'denied', SecurityError: 'denied', NotFoundError: 'nocamera', NotReadableError: 'busy' }[error?.name] || 'nocamera');
