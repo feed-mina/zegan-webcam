@@ -65,15 +65,18 @@ let faceText = ''; const showHint = () => { $('hint').textContent = (faceText &&
 const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), graft = createGraft({ face, onText }), whole = createWhole({ face, onText });
 const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); } }), { tracker } = follow;
 function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; showHint(); }
-$('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
+$('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => follow.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);
 
 // ── 내 3D 얼굴을 쓰는 두 가지: 캐릭터에 얼굴만 얹기, 온몸을 3D 나로 바꾸기. 한 번에 하나만 켠다 ──
 /** 웹캠 자리에 예시 얼굴을 꽂는다. 얼굴만 나온 사진이라 몸은 따라 하지 않게 한다 */
-async function useSample() { if (follow.on) tracker.stop(); setCam(true); $('cam').textContent = '예시 끄기'; press('arms', false); follow.setArms(false); await tracker.start(await sampleStream()); }
-connectMe({ $, press, graft, whole, face, follow, sample: useSample, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); } });
+let sampling = false;
+async function useSample() { if (follow.on) tracker.stop(); sampling = true; setCam(true); $('cam').textContent = '예시 끄기'; press('arms', false); follow.setArms(false); await tracker.start(await sampleStream()); }
+/** 예시를 껐을 때: 예시 얼굴을 잊고, 꺼 두었던 몸 따라 하기를 되돌린다 */
+function endSample() { if (!sampling) return; sampling = false; me.endSample(); press('arms', true); follow.setArms(true); }
+const me = connectMe({ $, press, graft, whole, face, follow, sample: { start: useSample }, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); } });
 
 const report = () => ['캐릭터 방 상태', `단계: ${status}, 테마: ${theme}, 가볍게: ${light ? '켬' : '끔'}, 그린 크기: ${renderer.domElement.width}x${renderer.domElement.height}`, `그림: 1초에 ${rate.toFixed(1)}번, 한 번 그리는 준비 ${cost.toFixed(1)}ms, 삼각형 ${renderer.info.render.triangles}`, ...follow.lines(), `브라우저: ${navigator.userAgent}`, `오류: ${tracker.info.error || problem || '없음'}`].join('\n');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };

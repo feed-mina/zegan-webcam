@@ -10,6 +10,8 @@ export function createMyFace({ video, onText = () => {} }) {
     /** 얼굴형을 새로 잰다. 다 재면 then 을 부른다 */
     learn(text, then) { tell = text; done = then; learning = true; learner.reset(); tell(learner.text); },
     listen(text) { tell = text; }, quit() { learning = false; },
+    /** 잰 얼굴을 잊는다. 다음에는 처음부터 다시 잰다 (예시 얼굴을 본 뒤 내 얼굴로 바꿀 때) */
+    forget() { fit = photo = goal = null; learning = false; },
     see(landmarks, stamp, blend = {}) {
       if (!twin) return; const aspect = ratio();
       if (learning) { const got = learner.see(landmarks, stamp, blend, aspect); tell(learner.text); if (!got) return; fit = twin.learn(got.shots, aspect); photo = got; const still = twin.follow(got.landmarks, aspect); head.wear(got.canvas, got.landmarks, still, aspect); calm = Float32Array.from(still.expression); shown.set(calm); model.setExpressionVector(shown); learning = false; tell(''); done(); }
