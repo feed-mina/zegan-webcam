@@ -54,6 +54,8 @@ export function readLook({ landmarks, matrix, rgba, width, height, mask, maskWid
 
   const around = (i) => { const [x, y] = px(i).map(Math.floor), got = []; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const k = ((y + b) * width + x + a) * 4; if (rgba[k + 3] !== undefined) got.push([rgba[k], rgba[k + 1], rgba[k + 2]]); } return got; };
   look.skin = middle([50, 280, 101, 330, 151, 4].flatMap(around));
+  // 눈동자 색: 눈동자 가운데(468, 473)와 둘레(469~472, 474~477) 사이. 한가운데 까만 곳과 비친 빛은 뺀다
+  if (landmarks.length > 477) look.iris = middle([[468, [469, 471]], [473, [474, 476]]].flatMap(([c, rim]) => rim.flatMap((i) => [0.55, 0.65, 0.75].flatMap((k) => [-0.35, 0, 0.35].map((up) => { const [a, b] = [px(c), px(i)], x = Math.floor(a[0] + (b[0] - a[0]) * k), y = Math.floor(a[1] + (b[1] - a[1]) * k + Math.hypot(b[0] - a[0], b[1] - a[1]) * up), j = (y * width + x) * 4; return rgba[j] === undefined ? null : [rgba[j], rgba[j + 1], rgba[j + 2]]; })))).filter((c) => c && Math.max(...c) < 200)) || undefined;
   look.lip = middle([0, 17, 37, 267, 84, 314].flatMap(around));
   look.hair = middle(gather(HAIR, -0.9, 0.9, -0.6, 1.2)); look.cloth = middle(gather(CLOTHES, -1, 1, -2.4, -0.9));
   // 머리카락 색은 벽 색이 섞이는 가장자리를 빼고, 빛이 비쳐 하얗게 뜬 곳도 빼고 한 번 더 잰다

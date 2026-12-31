@@ -14,21 +14,33 @@ import asyncio
 from functools import partial
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import time
 
 import cv2
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, Response
 import numpy as np
 
 HOME = Path(__file__).resolve().parent.parent
 PAGES = {'/': HOME / 'soft-chick.html', '/clay': HOME / 'clay-chick.html', '/anime': HOME / 'anime.html'}
 MODEL = HOME / 'anime/model/person.vrm'      # node anime/make.mjs 가 만든다
+ME = HOME / 'anime/model/me.vrm'             # 화면의 "내 모습 읽기"가 만든다
+
+
+def make_me(numbers):
+    """내 모습 숫자(사진 아님)로 캐릭터를 만든다. 잘되면 '' 를, 아니면 까닭을 돌려준다."""
+    node = shutil.which('node')
+    if not node:
+        return 'Node.js 가 없어서 캐릭터를 만들 수 없어요'
+    done = subprocess.run([node, str(HOME / 'anime/make.mjs'), '--mine'], input=numbers, capture_output=True, cwd=HOME)
+    return '' if done.returncode == 0 else done.stderr.decode('utf-8', 'replace').strip()[-300:] or '만들지 못했어요'
 
 
 def make_app(engine, port=8000):
-    app, busy = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), asyncio.Lock()
+    app, busy, making = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), asyncio.Lock(), asyncio.Lock()
     homes = {f'http://localhost:{port}', f'http://127.0.0.1:{port}'}
 
     def page(file):
@@ -41,6 +53,26 @@ def make_app(engine, port=8000):
     @app.get('/model/person.vrm')
     def model():
         return FileResponse(MODEL, media_type='model/gltf-binary', headers={'Cache-Control': 'no-store'}) if MODEL.exists() else Response(status_code=404)
+
+    @app.get('/model/me.vrm')
+    def me():
+        return FileResponse(ME, media_type='model/gltf-binary', headers={'Cache-Control': 'no-store'}) if ME.exists() else Response(status_code=404)
+
+    @app.api_route('/model/me', methods=['POST', 'DELETE'])
+    async def mine(request: Request):
+        if request.headers.get('origin') not in homes:      # 다른 웹사이트가 몰래 부르지 못하게 한다
+            return Response('이 화면에서만 만들 수 있어요', 403)
+        if request.method == 'DELETE':
+            ME.unlink(missing_ok=True)
+            return Response('ok')
+        numbers = await request.body()
+        if len(numbers) > 5000:
+            return Response('너무 길어요', 413)
+        if making.locked():
+            return Response('이미 만드는 중이에요', 409)
+        async with making:
+            wrong = await asyncio.to_thread(make_me, numbers)
+        return Response(wrong or 'ok', 500 if wrong else 200, media_type='text/plain; charset=utf-8')
 
     @app.websocket('/ws')
     async def talk(ws: WebSocket):

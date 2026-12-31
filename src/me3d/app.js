@@ -4,12 +4,11 @@
  */
 import * as THREE from 'three';
 import { GNMHeadModel } from '../soft/gnm/GNMModel.js'; import { createTracker } from '../tracker.js'; import { HINTS } from '../hints.js';
-import { createHead } from './head.js'; import { createTwin, facing } from './twin.js';
+import { createHead } from './head.js'; import { createTwin } from './twin.js'; import { createLearner, MODEL } from './learn.js';
 
-const MODEL = 'https://raw.githubusercontent.com/xrblocks/assets-gnm/35ab2adcfd38ebc8741b89c8fa96b19e39076cf8/gnm_head_web.bin';
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on)), video = $('webcam'), ratio = () => video.videoWidth / video.videoHeight || 4 / 3;
-const SHOTS = 14, cl = (v, a, b) => Math.max(a, Math.min(b, v));
-let model = null, head = null, twin = null, status = 'off', camOn = false, learning = false, shots = [], best = null, since = 0, goal = null, fit = null, cost = 0, drawn = 0, trouble = '', wait = '';
+const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+let model = null, head = null, twin = null, status = 'off', camOn = false, learning = false, goal = null, fit = null, cost = 0, drawn = 0, trouble = '';
 
 // ---------- 그리기 ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -45,23 +44,17 @@ const tracker = createTracker({ video, size: { width: { ideal: 1280 }, height: {
 } });
 tracker.info.arms = false;
 
-const strain = (b) => (b.jawOpen || 0) * 2 + Math.max(b.mouthSmileLeft || 0, b.mouthSmileRight || 0) + Math.max(b.eyeBlinkLeft || 0, b.eyeBlinkRight || 0) + (b.mouthPucker || 0) * 0.5 + (b.browInnerUp || 0) * 0.5;
+const learner = createLearner(video);
 function learn(landmarks, stamp, blend) {
-  since ||= stamp; const f = facing(landmarks, ratio()), late = stamp - since > 9000, tired = strain(blend);
-  wait = f.wide < 0.13 ? '조금 더 가까이 와 주세요' : f.side > 0.09 && !late ? '카메라를 정면으로 봐 주세요' : f.tilt > 0.14 && !late ? '고개를 똑바로 세워 주세요' : tired > 0.75 && !late ? '입을 다물고 편안한 표정을 지어 주세요' : '';
-  if (!wait) {
-    const copy = landmarks.map(({ x, y, z }) => ({ x, y, z })), score = tired + f.side * 4 + f.tilt; shots.push(copy);
-    if (!best || score < best.score) { const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; c.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0); best = { score, landmarks: copy, canvas: c }; }
-  }
-  hint(); if (shots.length < SHOTS) return;
-  fit = twin.learn(shots, ratio()); head.wear(best.canvas, best.landmarks, twin.follow(best.landmarks, ratio()), ratio());
-  learning = false; shots = []; best = null; now.expression.fill(0); model.setExpressionVector(now.expression); light(); $('again').hidden = $('save').hidden = $('looks').hidden = false; hint();
+  const got = learner.see(landmarks, stamp, blend, ratio()); hint(); if (!got) return;
+  fit = twin.learn(got.shots, ratio()); head.wear(got.canvas, got.landmarks, twin.follow(got.landmarks, ratio()), ratio());
+  learning = false; now.expression.fill(0); model.setExpressionVector(now.expression); light(); $('again').hidden = $('save').hidden = $('looks').hidden = false; hint();
 }
-function again() { learning = true; shots = []; best = null; since = 0; goal = null; wait = ''; hint(); }
+function again() { learning = true; learner.reset(); goal = null; hint(); }
 
 // ---------- 안내와 단추 ----------
 function hint() {
-  $('hint').textContent = trouble || (!camOn ? (fit ? '손가락이나 마우스로 끌면 얼굴을 돌려 볼 수 있어요' : model ? '웹캠을 켜면 이 얼굴이 내 얼굴로 바뀌어요' : '') : status !== 'tracking' && status !== 'calibrating' ? HINTS[status] || '' : learning ? wait || `그대로 정면을 봐 주세요 ${Math.min(100, Math.round(shots.length / SHOTS * 100))}%` : '내 3D 얼굴이 따라 하고 있어요. 끌면 옆모습도 보여요');
+  $('hint').textContent = trouble || (!camOn ? (fit ? '손가락이나 마우스로 끌면 얼굴을 돌려 볼 수 있어요' : model ? '웹캠을 켜면 이 얼굴이 내 얼굴로 바뀌어요' : '') : status !== 'tracking' && status !== 'calibrating' ? HINTS[status] || '' : learning ? learner.text : '내 3D 얼굴이 따라 하고 있어요. 끌면 옆모습도 보여요');
 }
 async function cam(on) {
   camOn = on; press('cam', on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; video.hidden = !on; trouble = '';

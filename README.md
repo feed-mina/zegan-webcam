@@ -55,11 +55,25 @@ npm run build                      # 화면에 넣기
 - 정면 카메라 한 대로 재서 코 높이나 턱의 앞뒤 깊이는 짐작에 가까워요.
 - 구글이 만든 가짜 얼굴 네 명의 영상을 웹캠처럼 넣어 확인했어요. 진짜 웹캠과 노트북에서의 속도는 아직 몰라요.
 
+### 몸에 얹기
+
+![왼쪽은 캐릭터 몸에 얹은 3D 얼굴, 오른쪽은 3D 방 안에서 손을 든 모습](docs/my-body.webp)
+
+캐릭터 화면(`/anime`)과 방 화면(`/room`)에서 **내 3D 얼굴 얹기**를 누르면, 빚은 얼굴이 캐릭터의 몸에 올라가요. 몸통, 팔, 손가락, 다리까지 함께 움직여요.
+
+```bash
+npm install
+npm run room     # 크롬에서 http://localhost:5173/room
+```
+
+- 머리카락, 옷, 체형은 캐릭터의 것이에요. 머리색과 팔다리 살색은 내 사진에 맞춰요. **나 닮은 캐릭터**로 머리 모양을 먼저 만들어 두면 그 머리에 얹혀요(`/anime`).
+- 몸은 가짜 몸 점을 넣어 확인했어요. 진짜 웹캠으로 온몸을 비춘 시험은 아직이에요.
+
 ## 애니메이션 캐릭터 (시험판)
 
 ![웹캠 표정과 팔을 따라 하는 캐릭터](docs/anime.webp)
 
-사람 모양 캐릭터가 표정, 고개, 팔, 손가락을 따라 하는 화면이에요. 모델 파일은 내 컴퓨터에서 한 번 만들어야 해요. 방법과 이용 조건은 [anime/README.md](anime/README.md)에 있어요.
+사람 모양 캐릭터가 표정, 고개, 몸통, 팔, 손가락, 다리를 따라 하는 화면이에요. 모델 파일은 내 컴퓨터에서 한 번 만들어야 해요. 방법과 이용 조건은 [anime/README.md](anime/README.md)에 있어요.
 
 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 
@@ -78,7 +92,8 @@ npm run room
 
 처음에는 캐릭터 파일을 만드느라 약 64MB를 받아요. "크롬에서 여세요"가 나오면 http://localhost:5173/room 을 열고 **웹캠 켜기**를 눌러요.
 
-- 표정, 고개, 팔, 손가락을 따라 해요. 다리와 걷기는 아직이에요.
+- 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
+- **내 3D 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
 - 캐릭터 파일은 이용 조건 때문에 저장소에 없어요. 이 화면을 그대로 인터넷에 올리면 안 돼요 ([까닭](anime/README.md#이용-조건)).
 - 예시 사진을 웹캠처럼 넣어 확인했어요. 진짜 웹캠과 노트북에서의 속도는 아직 몰라요.
@@ -136,8 +151,8 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
-npm run build    # clay-chick.html, soft-chick.html, anime.html 다시 만들기
-npm test         # 시험 80개 돌리기 (4분쯤)
+npm run build    # clay-chick.html, soft-chick.html, my-face.html, anime.html 다시 만들기
+npm test         # 시험 107개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
