@@ -22,7 +22,7 @@ CPU 일꾼(스레드)을 여럿 쓰게 했어요. 화면과 팔 읽기에 쓸 �
 
 ```bash
 # 1. 이 버전 받기
-git clone -b feat/gnm-blender https://github.com/feed-mina/zegan-webcam.git zegan-gnm
+git clone https://github.com/feed-mina/zegan-webcam.git zegan-gnm
 cd zegan-gnm
 
 # 2. 필요한 것 설치 (처음 한 번, 빈자리 5GB쯤 필요)
