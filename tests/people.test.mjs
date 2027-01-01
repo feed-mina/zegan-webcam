@@ -131,14 +131,22 @@ test('가려졌다 나온 뒤 옷까지 보고 누구인지 정했으면, 그다
   b.find([L, R], 0); for (let t = 50; t < 2000; t += 50) for (const p of b.people) b.move(p, p.x < 300 ? L : R, t); const first = at(1); b.find([L], 2100); b.find([L, R], 2400); eyes = [[B[0], null, null], [A[0], null, null]]; for (const t of [2700, 3000, 3300, 3600]) b.find([L, R], t); assert.equal(at(1), first); assert.equal(b.info.traded, 0);
   eyes = [B, A]; b.find([L, R], 3900); assert.notEqual(at(1), first, '옷까지 뒤바뀌어 보이면 한 번에 바로잡는다');
 });
-test('카메라에 아주 가까워 옷도 안 보이고 둘 사이가 늘 좁아도, 빠르게 자리를 바꾼 것과 다가갔다 돌아온 것을 가린다', async () => {
-  const near = (l, r) => [one('민', r, { y: 270, size: 170 }), one('준', l, { y: 270, size: 168 })];
+test('옷이 같거나 안 보여도, 서로 가린 적 없이 다가갔다 돌아온 것은 지나친 것으로 보지 않는다', async () => {
+  const back = (from, to) => (t) => (t < 4.55 ? step(t, 4, 4.5, from, to) : step(t, 4.55, 5.05, to, from)), near = back(460, 340), wide = back(430, 290);
   for (const tick of [60, 85, 170]) {
-    assert.deepEqual((await play((t) => near(step(t, 4, 4.8, 180, 460), step(t, 4, 4.8, 460, 180)), { seconds: 9, tick })).last, { 1: '민', 2: '준' }, `지나침 ${tick}ms`);
-    assert.deepEqual((await play((t) => near(180, t < 6 ? step(t, 4, 4.6, 460, 300) : step(t, 6, 6.6, 300, 460)), { seconds: 9, tick })).last, { 1: '민', 2: '준' }, `돌아옴 ${tick}ms`);
+    assert.deepEqual((await play((t) => [one('민', near(t), { y: 270, size: 170 }), one('준', 180, { y: 270, size: 168 })], { seconds: 9, tick })).last, { 1: '민', 2: '준' }, `카메라 가까이 ${tick}ms`);
+    const { last, crowd } = await play((t) => [one('민', wide(t)), one('준', 190)], { seconds: 9, tick }); assert.deepEqual(last, { 1: '민', 2: '준' }, `같은 옷 ${tick}ms`); assert.ok(crowd.badges.info.mixed > 0); assert.equal(crowd.badges.info.traded, 0);
   }
 });
-test('앞사람이 몸을 흔들어 뒤에 선 사람과 겹친 듯 보여도, 얼굴 크기를 보고 번호를 그대로 둔다', async () => {
+test('카메라에 가까이 나란히 앉아 거리가 조금씩 흔들려 보여도, 지나친 것으로 착각하지 않는다', async () => {
+  const plan = (t) => [one('민', 436 + 18 * Math.sin(t * 3.1), { y: 270, size: 168 - 10 * Math.sin(t * 3.1) }), one('준', 198 - 18 * Math.sin(t * 3.1), { y: 270, size: 168 - 10 * Math.sin(t * 3.1) })];
+  for (const tick of [60, 85, 170, 320]) { const { last, crowd } = await play(plan, { seconds: 14, tick }); assert.deepEqual(last, { 1: '민', 2: '준' }, `${tick}ms`); assert.ok(crowd.badges.info.mixed > 0, '겹침으로 볼 만큼 좁아진 적이 있다'); assert.equal(crowd.badges.info.traded, 0); }
+});
+test('앞사람이 뒤에 선 사람을 잠깐 가렸다가 비키면, 옷이 같아도 얼굴 크기로 누구인지 안다', async () => {
+  const plan = (t) => [one('민', t < 4.5 ? step(t, 4, 4.4, 250, 435) : step(t, 4.6, 5, 435, 250), { y: 250, size: 130 }), one('준', 450, { y: 180, size: 76 })];
+  for (const tick of [60, 85, 120]) { const { last, log, crowd } = await play(plan, { seconds: 9, tick }); assert.deepEqual(last, { 1: '민', 2: '준' }, `${tick}ms`); assert.ok(crowd.badges.info.mixed > 0); assert.equal(crowd.badges.info.traded, 0, JSON.stringify(log.at(-1))); }
+});
+test('앞사람이 몸을 흔들어 뒤에 선 사람과 겹친 듯 보여도 번호를 그대로 둔다', async () => {
   const plan = (t) => { const k = t > 4 ? Math.max(0, Math.sin((t - 4) * 4)) : 0; return [one('민', 300 + 45 * k, { y: 285, size: 150 + 50 * k }), ...(t > 2 ? [one('준', 457, { y: 172, size: 80, shirt: RED.shirt })] : [])]; };
   for (const tick of [60, 90, 170, 320]) { const { last, crowd } = await play(plan, { seconds: 12, tick }); assert.deepEqual(last, { 1: '민', 2: '준' }, `${tick}ms`); assert.ok(crowd.badges.info.mixed > 0); assert.equal(crowd.badges.info.traded, 0); }
 });
