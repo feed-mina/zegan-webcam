@@ -105,3 +105,11 @@ test('고르는 칸: 골라 둔 캐릭터의 옷은 캐릭터가 있는 곳에�
   const kept = JSON.stringify({ me_outfit: 'anime' }), none = page(kept); none.me.show(); assert.equal(none.whole.wish.outfit, 'anime', '고른 것은 잊지 않는다'); assert.equal(none.els.me_outfit.value, 'photo'); assert.ok(none.els.me_lent.hidden && none.els.me_lent.disabled); assert.equal(JSON.parse(none.store.get(KEPT)).me_outfit, 'anime');
   const lent = page(kept, true); lent.me.show(); assert.equal(lent.els.me_outfit.value, 'anime'); assert.ok(!lent.els.me_lent.hidden && !lent.els.me_lent.disabled);
 });
+test('고르는 칸: 지금 옷에 듣지 않는 칸은 꺼 둔다', () => {
+  const { els, me } = page(undefined, true), off = () => ['me_color', 'me_bottom', 'me_print'].map((id) => !!els[id].disabled), pick = (id, v) => { els[id].value = v; els[id].onchange(); };
+  assert.deepEqual(off(), [false, false, false], '사진 속 옷은 색과 무늬를 모두 고른다'); pick('me_color', 'red'); assert.deepEqual(off(), [false, false, true], '색을 고르면 사진의 무늬는 쓰지 않는다'); pick('me_color', 'auto');
+  pick('me_outfit', 'skirt'); assert.deepEqual(off(), [false, false, true], '정해 둔 옷에는 사진의 무늬가 없다'); pick('me_outfit', 'anime'); assert.deepEqual(off(), [true, true, true], '캐릭터의 옷은 제 색 그대로다');
+  me.show(); assert.deepEqual(off(), [true, true, true]); pick('me_outfit', 'photo'); assert.deepEqual(off(), [false, false, false]);
+  // 캐릭터가 없는 곳에서는 골라 둔 캐릭터의 옷이 사진 속 옷으로 보이므로 색 칸이 켜진다
+  const none = page(JSON.stringify({ me_outfit: 'anime' })); none.me.show(); assert.deepEqual(['me_color', 'me_bottom', 'me_print'].map((id) => !!none.els[id].disabled), [false, false, false]);
+});
