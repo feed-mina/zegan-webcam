@@ -42,3 +42,12 @@ export const SEATS = {
     self: 0.55, face: 0.505, photo: '#c9b3a6', gold: '#ffcf5a', hemi: ['#d9c4c0', '#4a2c1c', 0.6], key: ['#ccd2ff', 0.65], fire: ['#ff7a24', 3]
   }
 };
+
+/** 폰으로 찍은 진짜 방 (scan.js). 색은 사진에서 오므로 화면 색과, 캐릭터가 받는 빛만 정한다 */
+export const SCANS = {
+  myroom: {
+    name: '내 방', mood: '폰으로 찍은 진짜 내 방',
+    page: { bg: '#d9dde3', ink: '#1f2933', panel: '#f8fafc', accent: '#2b5f8f', on: '#ffffff' },
+    self: 0.9, hemi: ['#ffffff', '#b8a898', 1.9], key: ['#fff4e4', 1.6]
+  }
+};

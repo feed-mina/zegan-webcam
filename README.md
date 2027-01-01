@@ -112,6 +112,8 @@ npm run room
 
 처음에는 캐릭터 파일을 만드느라 약 64MB를 받아요. "크롬에서 여세요"가 나오면 http://localhost:5173/room 을 열고 **웹캠 켜기**를 눌러요.
 
+**내 방**은 폰으로 찍은 진짜 방이에요. 찍은 파일을 [scan/README.md](scan/README.md)대로 다듬어 두면 테마 줄에 버튼이 생겨요.
+
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - **캐릭터에 내 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
@@ -175,7 +177,7 @@ npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, anime.html 다시 만들기
-npm test         # 시험 124개 돌리기 (4분쯤)
+npm test         # 시험 128개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -203,6 +205,8 @@ npm test         # 시험 124개 돌리기 (4분쯤)
 | `src/room/themes.js` | 방 크기, 부분 이름표, 테마 색 표예요 |
 | `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
 | `src/room/seat.js`, `assets/` | 마법사 서재처럼 앉아서 보는 장면과 그 재료예요 |
+| `src/room/scan.js` | 폰으로 찍어 다듬은 내 방을 그려요 |
+| `scan/tidy.py` | 폰 스캔을 다듬어요 (Open3D) |
 | `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
 
 ## 지금 상태
