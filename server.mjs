@@ -6,7 +6,7 @@
  * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
-import { make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
+import { iconed, make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
 const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
@@ -26,7 +26,7 @@ function run([script, ...args], python = process.env.PYTHON || 'python3', limit 
 export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, blend = join, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now } = {}) {
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
-  const door = (name) => fs.readFileSync(path.join(here, 'src/door', name), 'utf8');
+  const door = (name) => iconed(fs.readFileSync(path.join(here, 'src/door', name), 'utf8'));
   const safe = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
   const send = (res, code, type, body, more = {}) => { res.writeHead(code, { 'Content-Type': type, ...safe, ...more }); res.end(body); };
   const text = (res, code, body, more) => send(res, code, 'text/plain; charset=utf-8', body, more), html = (res, code, body, more) => send(res, code, 'text/html; charset=utf-8', body, more);

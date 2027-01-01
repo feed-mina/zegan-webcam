@@ -1,5 +1,5 @@
 // VPS 서버: 비밀번호 없이는 아무것도 볼 수 없는지, 여러 번 틀리면 잠그는지, 받은 방을 다듬은 뒤 처음 파일을 지우는지, 실패해도 지난 방이 남는지 본다
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createServer } from '../server.mjs'; import { check, readCloud, sign } from '../src/door/cloud.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { make } from '../build.mjs'; import { createServer } from '../server.mjs'; import { check, readCloud, sign } from '../src/door/cloud.mjs';
 const password = ['test', 'only', 'door', 'word'].join('-'), box = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-')); let seen = null, fail = false, clock = 1e12, gate = Promise.resolve();
 const polish = async (file, out, o) => { seen = { file, o, body: fs.readFileSync(file, 'utf8') }; await gate; if (fail) throw new Error('점이 모자라요'); fs.mkdirSync(out); for (const n of ['room.ply', 'room.json', 'room.png']) fs.writeFileSync(path.join(out, n), n + seen.body); return '방 크기: 3m'; };
 const blend = async (now, past, out, sources) => { if (fail) throw new Error('겹치지 않아요'); fs.mkdirSync(out); for (const n of ['room.ply', 'room.png']) fs.writeFileSync(path.join(out, n), fs.readFileSync(now, 'utf8') + '+' + fs.readFileSync(past, 'utf8')); fs.writeFileSync(path.join(out, 'room.json'), JSON.stringify({ size: null, points: 9, sources })); return '합쳤어요'; };
@@ -52,6 +52,10 @@ test('가구 목록은 쓰는 방을 따라다닌다: 새로 찍으면 비고, �
   const { rooms } = await (await call('/scan/rooms', h)).json(); await call('/scan/rooms/' + rooms[1].id, { ...h, method: 'POST' }); assert.deepEqual(await list(), ['bed1']); assert.equal((await call('/scan/things', { ...h, method: 'DELETE' })).status, 405); await call('/scan/room', { ...h, method: 'DELETE' }); assert.deepEqual(await list(), []);
 });
 const enter = async (b) => ({ Cookie: (await fetch(b + '/login', { method: 'POST', redirect: 'manual', headers: { Origin: b }, body: new URLSearchParams({ password }) })).headers.get('set-cookie').split(';')[0], Origin: b });
+test('비밀번호를 넣기 전과 뒤의 첫 화면, 만든 화면에 모두 같은 탭 아이콘이 하나 들어 있다', async () => {
+  const icon = (t) => t.match(/<link rel="icon"[^>]*base64,([^"]+)">/g) || [], room = await make('src/room'), h = await enter(base), pages = [await (await call('/')).text(), await (await call('/', { headers: h })).text(), room];
+  for (const p of pages) { assert.equal(icon(p).length, 1); assert.equal(icon(p)[0], icon(room)[0]); } assert.match(Buffer.from(/base64,([^"]+)/.exec(icon(room)[0])[1], 'base64').toString('utf8'), /^<svg /);
+});
 test('공간을 만들고, 이름을 바꾸고, 공간마다 방을 따로 보관하고, 지우면 그 안의 방만 사라진다', async () => {
   const headers = await enter(base), go = (at, method, body) => call(at, { method, headers, body: body && JSON.stringify(body) }), all = async () => (await call('/scan/rooms', { headers })).json(), shoot = async (body, place) => { assert.equal((await call('/scan/upload?kind=ply&place=' + place, { method: 'POST', headers, body })).status, 202); assert.equal((await done({ headers })).state, 'done'); await new Promise((ok) => setTimeout(ok, 15)); };
   assert.deepEqual((await all()).places, [{ id: 'home', name: '내 방' }]); assert.equal((await call('/scan/places', { method: 'POST', body: '{"name":"x"}' })).status, 401); assert.equal((await go('/scan/places/home', 'DELETE')).status, 400);
