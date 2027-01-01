@@ -113,7 +113,7 @@ function draw(dt, t) {
     toCam.copy(camera.position).sub(stand.position); stand.rotation.y = Math.atan2(toCam.x, toCam.z);      // 거울처럼 늘 보는 사람을 향한다
     const { value, gaze } = follow.act(dt); if (person) person.vrm.scene.visible = !whole.shown; if (whole.shown) whole.step(value, dt); else if (person) { pose(person.vrm, value, { gaze, camera, extras: person.extras }); person.vrm.update(dt); }
   }
-  renderer.render(scene, camera);
+  if (seated()) seat.paint(renderer, camera, near, !move); renderer.render(scene, camera);
 }
 function tick(t) {
   requestAnimationFrame(tick); if (t - last < 1000 / FPS - 3) return; const dt = Math.min(0.2, (t - last) / 1000); last = t;
