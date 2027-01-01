@@ -49,7 +49,8 @@ test('함께 옮길 때 겹이 다르면 섞지 않는다', () => {
 test('화면의 옷과 색 고르기는 모두 진짜로 있는 것이고, 얼굴 얹기 단추는 없다', () => {
   for (const f of ['room', 'anime']) { const html = fs.readFileSync(path.join(import.meta.dirname, `../src/${f}/index.html`), 'utf8'), pick = (id) => [...html.match(new RegExp(`id="${id}">(.*?)</select>`))[1].matchAll(/value="(\w+)"/g)].map((m) => m[1]); assert.doesNotMatch(html, /id="real"/); assert.match(html, /id="me_doll"/);
     for (const k of pick('me_outfit')) assert.ok(k === 'anime' || OUTFITS[k], k); for (const id of ['me_color', 'me_bottom']) for (const k of pick(id)) assert.ok(k === 'auto' || COLORS[k], k);
-    assert.deepEqual(pick('me_outfit').filter((k) => k !== 'anime').sort(), Object.keys(OUTFITS).sort(), '옷은 빠짐없이 고를 수 있다'); for (const id of Object.keys(CHOICES)) assert.match(html, new RegExp(`id="${id}"`), id); }
+    assert.deepEqual(pick('me_outfit').filter((k) => k !== 'anime').sort(), Object.keys(OUTFITS).sort(), '옷은 빠짐없이 고를 수 있다'); for (const id of Object.keys(CHOICES)) assert.match(html, new RegExp(`id="${id}"`), id);
+    assert.deepEqual(pick('me_hat'), ['both', 'hat', 'scarf', 'none']); assert.match(html, /<label id="me_hatrow" hidden>/, '소품 칸은 마법사 옷을 고를 때만 보인다'); assert.match(html, /<span id="me_bottomname">아래옷 색<\/span>/); }
 });
 
 test('인형처럼 다듬는 세기는 살갗과 머리카락이 함께 쓴다', () => {
@@ -84,7 +85,7 @@ test('옷 색은 이름과 값이 짝이 맞고, 옷마다 정해 둔 색이 있
 function page(stored, lends = false) {
   const els = {}, el = (id, more = {}) => { els[id] = { id, hidden: false, textContent: '', classList: { toggle() {}, contains: () => false }, setAttribute() {}, ...more }; };
   const select = (id, values) => el(id, { type: 'select-one', options: values.map((value) => ({ value })), value: values[0], append(o) { this.options.push(o); } }), range = (id, min, max, value = '0') => el(id, { type: 'range', min: String(min), max: String(max), value });
-  for (const id of ['mePanel', 'body3d', 'me_again']) el(id); el('me_lent', { hidden: true, disabled: true }); select('me_hair', ['auto', 'short', 'bob', 'long', 'tied']); select('me_fringe', ['auto', 'yes', 'no']); select('me_outfit', ['photo', 'anime', ...Object.keys(OUTFITS).filter((k) => k !== 'photo')]); select('me_color', ['auto']); select('me_bottom', ['auto']); select('me_print', ['auto', 'no']);
+  for (const id of ['mePanel', 'body3d', 'me_again']) el(id); el('me_lent', { hidden: true, disabled: true }); select('me_hair', ['auto', 'short', 'bob', 'long', 'tied']); select('me_fringe', ['auto', 'yes', 'no']); select('me_outfit', ['photo', 'anime', ...Object.keys(OUTFITS).filter((k) => k !== 'photo')]); select('me_color', ['auto']); select('me_bottom', ['auto']); select('me_hat', ['both', 'hat', 'scarf', 'none']); select('me_print', ['auto', 'no']); el('me_hatrow', { hidden: true }); el('me_bottomname', { textContent: '아래옷 색' });
   range('me_doll', 0, 100, '70'); range('me_height', -1.8, 1.8); range('me_build', -1, 2.6); range('me_shoulder', -0.9, 2);
   const store = new Map(stored === undefined ? [] : [[KEPT, stored]]), calls = [], whole = { on: false, lends, wish: { outfit: 'photo' }, change(next) { calls.push(next); Object.assign(this.wish, next); }, polish(k) { calls.push({ polish: k }); } };
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) }, configurable: true, writable: true }); globalThis.document = { createElement: () => ({}) };
@@ -104,4 +105,18 @@ test('고르는 칸: 다음에 열면 남긴 대로 만들고, 없는 값과 범
 test('고르는 칸: 골라 둔 캐릭터의 옷은 캐릭터가 있는 곳에서만 보이고, 없는 곳에서는 사진 속 옷으로 보인다', () => {
   const kept = JSON.stringify({ me_outfit: 'anime' }), none = page(kept); none.me.show(); assert.equal(none.whole.wish.outfit, 'anime', '고른 것은 잊지 않는다'); assert.equal(none.els.me_outfit.value, 'photo'); assert.ok(none.els.me_lent.hidden && none.els.me_lent.disabled); assert.equal(JSON.parse(none.store.get(KEPT)).me_outfit, 'anime');
   const lent = page(kept, true); lent.me.show(); assert.equal(lent.els.me_outfit.value, 'anime'); assert.ok(!lent.els.me_lent.hidden && !lent.els.me_lent.disabled);
+});
+test('고르는 칸: 지금 옷에 듣지 않는 칸은 꺼 둔다', () => {
+  const { els, me } = page(undefined, true), off = () => ['me_color', 'me_bottom', 'me_print'].map((id) => !!els[id].disabled), pick = (id, v) => { els[id].value = v; els[id].onchange(); };
+  assert.deepEqual(off(), [false, false, false], '사진 속 옷은 색과 무늬를 모두 고른다'); pick('me_color', 'red'); assert.deepEqual(off(), [false, false, true], '색을 고르면 사진의 무늬는 쓰지 않는다'); pick('me_color', 'auto');
+  pick('me_outfit', 'skirt'); assert.deepEqual(off(), [false, false, true], '정해 둔 옷에는 사진의 무늬가 없다'); pick('me_outfit', 'anime'); assert.deepEqual(off(), [true, true, true], '캐릭터의 옷은 제 색 그대로다');
+  me.show(); assert.deepEqual(off(), [true, true, true]); pick('me_outfit', 'photo'); assert.deepEqual(off(), [false, false, false]);
+  // 캐릭터가 없는 곳에서는 골라 둔 캐릭터의 옷이 사진 속 옷으로 보이므로 색 칸이 켜진다
+  const none = page(JSON.stringify({ me_outfit: 'anime' })); none.me.show(); assert.deepEqual(['me_color', 'me_bottom', 'me_print'].map((id) => !!none.els[id].disabled), [false, false, false]);
+});
+test('고르는 칸: 마법사 옷을 고르면 소품 칸이 나오고 아래옷 색의 이름이 포인트 색으로 바뀐다', () => {
+  const { els, calls, store } = page(), pick = (id, v) => { els[id].value = v; els[id].onchange(); }, seen = () => [!els.me_hatrow.hidden, els.me_bottomname.textContent];
+  assert.deepEqual(seen(), [false, '아래옷 색']); pick('me_outfit', 'wizard'); assert.deepEqual(seen(), [true, '포인트 색']); assert.ok(!els.me_color.disabled && !els.me_bottom.disabled && els.me_print.disabled, '색은 고르고, 사진의 무늬는 쓰지 않는다');
+  pick('me_hat', 'scarf'); assert.deepEqual(calls, [{ outfit: 'wizard' }, { hat: 'scarf' }]); assert.deepEqual(JSON.parse(store.get(KEPT)), { me_outfit: 'wizard', me_hat: 'scarf' }); pick('me_outfit', 'knit'); assert.deepEqual(seen(), [false, '아래옷 색']);
+  const again = page(JSON.stringify({ me_outfit: 'wizard', me_hat: 'none', me_bottom: 'green' })); assert.deepEqual(again.calls, [{ outfit: 'wizard', bottom: 'green', hat: 'none' }]); assert.ok(!again.els.me_hatrow.hidden); assert.equal(again.els.me_bottomname.textContent, '포인트 색'); assert.equal(page(JSON.stringify({ me_hat: 'crown' })).calls.length, 0, '없는 소품은 버린다');
 });

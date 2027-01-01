@@ -16,16 +16,19 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null }
   for (const id of ['me_color', 'me_bottom']) { const s = $(id); if (s) for (const k of Object.keys(COLOR_NAMES)) { const o = document.createElement('option'); o.value = k; o.textContent = COLOR_NAMES[k]; s.append(o); } }
   // 고른 것은 이 브라우저에 남긴다. 다음에 열면 같은 머리, 옷, 체형, 인형 느낌으로 만든다. 없는 값이나 범위를 벗어난 값은 버린다
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEPT)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, keep = (id, value) => { try { localStorage.setItem(KEPT, JSON.stringify({ ...read(), [id]: value })); } catch {} }, kept = read(), first = {};
+  // 지금 옷에 듣지 않는 칸은 꺼 둔다: 캐릭터의 옷은 제 색 그대로이고, 사진의 무늬는 사진 속 옷을 제 색으로 입을 때만 쓴다.
+  // 마법사 의상일 때만 모자와 목도리 칸이 보이고, 아래옷 색 칸은 안감과 목도리의 색을 고르는 칸이 된다
+  const able = () => { const worn = $('me_outfit')?.value, color = $('me_color'), print = $('me_print'), extra = $('me_hatrow'), name = $('me_bottomname'); for (const id of ['me_color', 'me_bottom']) if ($(id)) $(id).disabled = worn === 'anime'; if (print && worn) print.disabled = worn !== 'photo' || (!!color && color.value !== 'auto'); if (extra) extra.hidden = worn !== 'wizard'; if (name) name.textContent = worn === 'wizard' ? '포인트 색' : '아래옷 색'; };
   for (const [id, key] of Object.entries(CHOICES)) {
     const e = $(id); if (!e) continue; const range = e.type === 'range', doll = id === 'me_doll', v = kept[id], fine = range ? typeof v === 'string' && v !== '' && Number(v) >= Number(e.min) && Number(v) <= Number(e.max) : [...e.options].some((o) => o.value === v);
     // 인형처럼 다듬는 세기는 막대를 끄는 동안에도 바로 보이게, 옷과 머리를 다시 만들지 않는 길로 보낸다
-    const tell = () => { keep(id, String(e.value)); if (doll) whole.polish(Number(e.value) / 100); else whole.change({ [key]: range ? Number(e.value) : e.value }); };
+    const tell = () => { keep(id, String(e.value)); if (doll) whole.polish(Number(e.value) / 100); else whole.change({ [key]: range ? Number(e.value) : e.value }); able(); };
     if (fine) { e.value = v; if (doll) whole.polish(Number(v) / 100); else first[key] = range ? Number(v) : v; } if (doll) e.oninput = tell; else e.onchange = tell;
   }
-  if (Object.keys(first).length) whole.change(first);
+  if (Object.keys(first).length) whole.change(first); able();
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
   // 캐릭터가 있을 때만 그 옷을 고를 수 있다. 캐릭터가 없는 곳에서는 골라 둔 "캐릭터의 옷"을 사진 속 옷으로 보여 준다
-  const offer = () => { const o = $('me_lent'), s = $('me_outfit'); if (o) o.hidden = o.disabled = !whole.lends; if (s && whole.wish) s.value = whole.wish.outfit === 'anime' && !whole.lends ? 'photo' : whole.wish.outfit; };
+  const offer = () => { const o = $('me_lent'), s = $('me_outfit'); if (o) o.hidden = o.disabled = !whole.lends; if (s && whole.wish) s.value = whole.wish.outfit === 'anime' && !whole.lends ? 'photo' : whole.wish.outfit; able(); };
   // 좁은 화면(핸드폰)에서는 고르는 칸이 인물을 가리므로 접어 둔다. 단추로 펴고 접는다
   const fold = $('me_fold'), folded = (yes) => { $('mePanel').classList.toggle('folded', yes); fold.textContent = yes ? '3D 나 고르기' : '고르는 칸 접기'; fold.setAttribute('aria-expanded', String(!yes)); };
   if (fold) { fold.onclick = () => folded(!$('mePanel').classList.contains('folded')); if (globalThis.matchMedia?.('(max-width: 640px)').matches) folded(true); }
