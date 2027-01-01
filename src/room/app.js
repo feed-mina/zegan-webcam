@@ -8,7 +8,7 @@ const ALL = { ...THEMES, ...SEATS, ...SCANS }, FPS = 24, still = matchMedia('(pr
 let status = 'off', person = null, solo = false, problem = '', near = false, move = null, picked = null, pickedUntil = 0, down = null, last = 0, cost = 0, count = 0, since = 0, rate = 0, theme = 'cozy', light = false, tall = () => 1;
 
 /* ---------- 방과 카메라 ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60), home = createRoom(), seat = createSeat(), scan = createScan(), clean = createClean(scan), seated = () => theme in SEATS, scanned = () => theme in SCANS;
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }), FOV = 34, camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), home = createRoom(), seat = createSeat(), scan = createScan(), clean = createClean(scan), seated = () => theme in SEATS, scanned = () => theme in SCANS;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
 /** 방송 화면일 때만 있다 */
 const live = globalThis.location?.pathname === '/live' ? createLive({ $, press, renderer, still }) : null;
@@ -34,9 +34,9 @@ function place() {
 /** 화면을 얼마나 촘촘하게 그릴지. 가볍게를 켜면 배율은 1까지, 점은 모두 80만 개까지만 쓴다 */
 function sharpen() { if (live) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1 : 1.5, Math.sqrt((light ? 0.8e6 : 1.3e6) / (w * h)))); renderer.setSize(w, h, false); }
 function resize() {
-  const w = innerWidth, h = innerHeight, wide = live ? live.fit() : w / h; sharpen(); seat.fit(wide); Object.assign(controls, seated() ? HEAD : ORBIT, live && !seated() && { minDistance: 0.6, maxDistance: 8 });
-  camera.aspect = wide; if (live) camera.updateProjectionMatrix(); else camera.setViewOffset(w, h, 0, h * 0.08, w, h);      // 아래쪽 버튼 자리를 비운다
-  const to = place(); camera.position.copy(to.position); controls.target.copy(to.target); move = null;
+  const w = innerWidth, h = innerHeight, wide = live ? live.fit() : w / h; sharpen(); seat.fit(wide); Object.assign(controls, seated() ? HEAD : ORBIT, live && live.reach(seated() ? TURN : null));
+  camera.aspect = wide; const to = place(); camera.fov = to.fov || FOV; if (live) camera.updateProjectionMatrix(); else camera.setViewOffset(w, h, 0, h * 0.08, w, h);      // 아래쪽 버튼 자리를 비운다
+  camera.position.copy(to.position); controls.target.copy(to.target); move = null;
 }
 addEventListener('resize', () => (live ? live.fit() : resize())); resize();
 const nameNear = () => { $('near').textContent = !near ? '가까이 보기' : seated() ? '조금 물러나기' : '방 전체 보기'; };
@@ -49,7 +49,7 @@ $('light').onclick = () => setLight(!light);
 const place3d = () => (seated() ? seat : scanned() ? scan : home);
 function setTheme(id, now) {
   const was = place3d(); theme = id; const is = place3d();
-  if (is === home) home.setTheme(id, now || still || was !== home); else is.load(scanned() ? camera.fov : undefined).then(() => scanned() && tidyRoom()).catch((error) => { console.warn(error); problem = '배경을 띄우지 못함: ' + String(error?.message || error); });
+  if (is === home) home.setTheme(id, now || still || was !== home); else is.load(scanned() ? FOV : undefined).then(() => scanned() && tidyRoom()).catch((error) => { console.warn(error); problem = '배경을 띄우지 못함: ' + String(error?.message || error); });
   if (now || was !== is) { stand.position.set(...(seated() ? [0, 0, 0] : scanned() ? [scan.info.spot.x, 0.01, scan.info.spot.z] : SPOT)); (is === home ? home.room : is.scene).add(stand); renderer.shadowMap.needsUpdate = true; resize(); nameNear(); showHint(); }
   live?.dress(seated() ? 'seat' : scanned() ? 'scan' : 'home', is.scene, ALL[id].page); whole.self = ALL[id].self ?? 1;
   for (const k in ALL[id].page) document.documentElement.style.setProperty('--' + k, ALL[id].page[k]);
@@ -110,17 +110,17 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText(repo
 const toCam = new THREE.Vector3();
 function draw(dt, t) {
   const { scene } = place3d(); if (!still) { if (seated()) seat.float(t); else if (!scanned()) { home.step(dt); home.float(t); } }
-  if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); if (camera.position.distanceTo(move.position) < 0.01) move = null; }
+  if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); const wide = move.fov || FOV, zoom = Math.abs(wide - camera.fov); if (zoom) { camera.fov = zoom < 0.05 ? wide : camera.fov + (wide - camera.fov) * k; camera.updateProjectionMatrix(); } if (camera.position.distanceTo(move.position) < 0.01 && camera.fov === wide) move = null; }
   controls.update(); if (scanned()) { scan.hideNear(camera); clean.hideNear(camera); } else if (!seated()) { home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); } if (performance.now() >= pickedUntil) $('tag').style.opacity = 0;
   if (person || solo) {
     toCam.copy(camera.position).sub(stand.position); stand.rotation.y = Math.atan2(toCam.x, toCam.z);      // 거울처럼 늘 보는 사람을 향한다
     const { value, gaze } = follow.act(dt); if (person) person.vrm.scene.visible = !whole.shown; if (whole.shown) whole.step(value, dt); else if (person) { pose(person.vrm, value, { gaze, camera, extras: person.extras }); person.vrm.update(dt); }
   }
-  if (live) live.show(scene, camera, controls.target, t); else renderer.render(scene, camera);
+  const shoot = () => { if (seated()) seat.paint(renderer, camera, live ? live.shot !== 'room' : near, !move); renderer.render(scene, camera); }; if (live) live.show(shoot, camera, controls.target, t); else shoot();
 }
 function tick(t) { requestAnimationFrame(tick); if (t - last >= 1000 / FPS - 3) beat(t); }
 function beat(t) {
-  const dt = Math.min(0.2, (t - last) / 1000); last = t;
+  const dt = Math.max(0, Math.min(0.2, (t - last) / 1000)); last = t;
   const a = performance.now(); draw(dt, t / 1000); cost = cost * 0.9 + (performance.now() - a) * 0.1; count++; if (t - since > 1000) { rate = count * 1000 / (t - since); count = 0; since = t; }
 }
 

@@ -3,7 +3,7 @@
  * 그림판만 방송에 나간다. 이 칸의 글자와 단추, 웹캠에 비친 내 얼굴은 나가지 않는다.
  */
 import { Color } from 'three';
-import { createClock } from './clock.js'; import { createCover } from './cover.js'; import { createSender, QUALITY } from './send.js'; import { placeFor, SHOTS, swaying } from './shots.js'; import { createSound, LATE } from './sound.js';
+import { createClock } from './clock.js'; import { createCover } from './cover.js'; import { createSender, QUALITY } from './send.js'; import { PAN, placeFor, SHOTS, swaying } from './shots.js'; import { createSound, LATE } from './sound.js';
 
 /** 연습 녹화 길이(초), 내 방을 켤 때 두 번째로 누를 때까지 기다리는 시간(ms), 이보다 적게 그리면 끊겨 보인다 */
 const TRIAL = 10, SURE = 8000, CHOPPY = 15, KEPT = 'zegan-live';
@@ -94,13 +94,15 @@ export function createLive({ $, press, renderer, still = false }) {
     connect(o) { retake = o.retake; person = o.person; },
     fit, place: (k, more) => placeFor(k, shot, more),
     /** 테마가 바뀌었을 때: 방 밖으로 보이는 빈자리를 테마 색으로 채운다. 비워 두면 방송에서는 까맣게 나온다 */
-    dress(k, scene, look) { kind = k; page = look; scene.background = new Color(look.bg); },
+    dress(k, scene, look) { kind = k; page = look; if (k !== 'seat') scene.background = new Color(look.bg); },
+    /** 사람이 끌어서 돌리거나 다가갈 수 있는 만큼. turn: 서재에서 고개를 돌릴 수 있는 폭. 천천히 움직이는 몫을 남겨 둔다 */
+    reach: (turn) => (turn ? { minAzimuthAngle: PAN.bust - turn.right, maxAzimuthAngle: turn.left - PAN.bust } : { minDistance: 0.6, maxDistance: 8 }),
     /** 진짜 내 방은 한 번 더 눌러야 켠다. 집 안 모습이 방송에 나가기 때문이다 */
     sure(tellWhy) { const t = performance.now(); if (t - asked < SURE) { asked = 0; return true; } asked = t; tellWhy('내 방을 켜면 진짜 방 모습이 방송에 나가요. 괜찮으면 "내 방"을 한 번 더 눌러 주세요'); return false; },
     /** f(시각)을 방송 빠르기로 부른다 */
     run(f) { beat = f; start(); }, get beat() { return beat; },
     /** 한 장을 그려 방송에 넘긴다 */
-    show(scene, camera, target, t) { if (hidden) cover.draw(renderer, t, page); else if (drift) swaying(camera, target, t, kind, shot, () => renderer.render(scene, camera)); else renderer.render(scene, camera); sender.frame(); ordered(); },
+    show(draw, camera, target, t) { if (hidden) cover.draw(renderer, t, page); else if (drift) swaying(camera, target, t, kind, shot, draw); else draw(); sender.frame(); ordered(); },
     lines: () => [`방송: ${sender.info.mode || '아직'} ${sender.info.state}, ${QUALITY[quality].name}, 1초에 ${fps}번 그리려고 함, 보낸 것 1초에 ${rate.toFixed(1)}장 ${sender.info.kbps}kbit, 끊김 ${sender.info.breaks}번${sender.info.text ? ', ' + sender.info.text : ''}`],
   };
 }
