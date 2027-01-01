@@ -16,7 +16,7 @@ export function outside(name, at, size) { const o = OUT[name]; return !!o && (o[
 /** 점 하나가 화면에서 점 간격의 1.5배로 보이게 하는 크기. three.js 는 화각을 90도로 치고 그리므로 그만큼 되돌린다 */
 export const dot = (voxel, fov) => voxel * 1.5 / Math.tan(fov * Math.PI / 360);
 
-export function createScan(get = (name) => fetch('/scan/' + name)) {
+export function createScan(get = (name) => fetch('scan/' + name)) {
   const scene = new THREE.Scene(), t = SCANS.myroom, hemi = new THREE.HemisphereLight(...t.hemi), key = new THREE.DirectionalLight(...t.key); key.position.set(1.5, 3, 2.5); scene.add(hemi, key);
   const walls = []; let info = null, loading = null;
   return {
