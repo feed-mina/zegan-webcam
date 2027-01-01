@@ -10,6 +10,7 @@ body{margin:0;background:#eef2ee;color:#1d2b26;font:17px/1.6 "Apple SD Gothic Ne
 main{max-width:520px;margin:0 auto;padding:24px 20px 40px}h1{margin:0 0 4px;font-size:28px;line-height:1.2}p{margin:8px 0}ol{margin:16px 0;padding-left:24px}li{margin:8px 0}
 button,.button{display:block;width:100%;min-height:54px;margin:12px 0;padding:12px 16px;border:1px solid #1d2b26;border-radius:14px;background:#fff;color:#1d2b26;font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
 .main{background:#17634a;border-color:#17634a;color:#fff}button:disabled{opacity:.45}button:focus-visible,.button:focus-within,a:focus-visible{outline:3px solid #e39a1d;outline-offset:2px}
+.past{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #b9c6be}.past img{width:96px;height:72px;object-fit:contain;border-radius:8px;background:#fff}.past div{flex:1}.past b{display:block}.past button{width:auto;min-height:48px;margin:6px 8px 0 0;padding:8px 16px}.past .del{border-color:#9a2b17;color:#9a2b17}h2{margin:28px 0 0;font-size:20px}
 label.tall{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}input[type=number]{width:110px;min-height:48px;padding:0 12px;border:1px solid #1d2b26;border-radius:10px;font:inherit;background:#fff}
 #pick{position:absolute;opacity:0;width:1px;height:1px}#say{min-height:1.6em;overflow-wrap:anywhere}.bad,#no{color:#9a2b17;font-weight:700}#image{width:100%;border-radius:12px;background:#fff}.small{font-size:15px}
 #live{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));color:#fff}
@@ -21,7 +22,7 @@ label.tall{display:flex;align-items:center;justify-content:space-between;gap:12p
   <h1>내 방 찍기</h1>
   <p id="no" hidden></p>
   <section id="ready">
-    <ol><li>방을 밝게 하고, <b>바닥과 벽</b>부터 1~3m 떨어져서 비춰요.</li><li>한자리에서 돌기만 하지 말고 <b>옆으로 걸으며</b> 천천히 한 바퀴 돌아요. 1~2분이면 돼요.</li><li>빈 곳이 초록 점으로 덮이면 <b>다 찍었어요</b>를 눌러요.</li></ol>
+    <ol><li>방을 밝게 하고, <b>바닥과 벽</b>부터 1~3m 떨어져서 비춰요.</li><li>한자리에서 돌기만 하지 말고 <b>옆으로 걸으며</b> 천천히 한 바퀴 돌아요. 1~2분이면 돼요.</li><li>같은 곳을 <b>서로 다른 자리에서</b> 여러 번 비추면 더 정확해져요. 한자리에 오래 서 있는 것은 도움이 안 돼요.</li><li>빈 곳이 초록 점으로 덮이면 <b>다 찍었어요</b>를 눌러요.</li></ol>
     <button id="start" class="main" type="button">찍기 시작</button>
     <label class="button"><input id="pick" type="file" accept=".ply,.spz,.obj,.glb"> 이미 찍은 파일 올리기 (PLY, SPZ)</label>
   </section>
@@ -36,6 +37,7 @@ label.tall{display:flex;align-items:center;justify-content:space-between;gap:12p
     <a class="button main" href="/room">내 방으로 들어가기</a><button type="button" onclick="location.reload()">다시 찍기</button>
   </section>
   <p id="say" role="status"></p>
+  <section id="shelf" hidden><h2>지금까지 찍은 방</h2><p class="small" id="hold"></p><div id="rooms"></div></section>
   <p class="small">사진과 영상은 보내지 않아요. 모은 점(자리와 색)만 내 서버로 가고, 다듬고 나면 처음 보낸 파일은 지워요.</p>
   <button id="copy" type="button">상태 복사</button>
 </main>

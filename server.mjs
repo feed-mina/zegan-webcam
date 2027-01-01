@@ -20,7 +20,7 @@ export function tidy(file, out, { up, ceiling } = {}, python = process.env.PYTHO
   });
 }
 
-export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, most = 200e6, page = make, now = Date.now } = {}) {
+export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, most = 200e6, hold = 10, page = make, now = Date.now } = {}) {
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
   const door = (name) => fs.readFileSync(path.join(here, 'src/door', name), 'utf8');
@@ -43,7 +43,17 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     text(res, 303, '', { Location: '/', 'Set-Cookie': `pass=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAY / 1000}` });
   }
 
-  /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 지난 방과 바꾸고, 받은 파일은 잘되든 아니든 지운다 */
+  // 지난 방: 지금 방은 rooms 에, 지난 방은 rooms/old/<만든 때>/ 에 둔다. 만든 때는 room.json 의 시각이라 옮겨도 그대로다
+  const PARTS = ['room.ply', 'room.png', 'room.json'], old = path.join(rooms, 'old'), born = (dir) => { try { return Math.floor(fs.statSync(path.join(dir, 'room.json')).mtimeMs); } catch { return 0; } };
+  const past = () => { try { return fs.readdirSync(old).filter((n) => /^\d+$/.test(n) && born(path.join(old, n))).sort((a, b) => b - a); } catch { return []; } };
+  const shift = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const n of PARTS) if (fs.existsSync(path.join(from, n))) fs.renameSync(path.join(from, n), path.join(to, n)); };
+  /** 지금 방을 지난 방으로 옮긴다 */
+  const shelve = () => { let id = born(rooms); if (!id) return; while (fs.existsSync(path.join(old, String(id)))) id++; shift(rooms, path.join(old, String(id))); };
+  const trim = () => { for (const id of past().slice(hold)) fs.rmSync(path.join(old, id), { recursive: true, force: true }); };
+  const card = (dir, id, current) => { let size = null, points = 0; try { ({ size, points } = JSON.parse(fs.readFileSync(path.join(dir, 'room.json'), 'utf8'))); } catch { /* 크기를 모르면 날짜만 보여준다 */ } return { id: String(id), at: born(dir), size, points, current }; };
+  const list = () => [...(born(rooms) ? [card(rooms, 'now', true)] : []), ...past().map((id) => card(path.join(old, id), id, false))];
+
+  /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 새 방을 쓰고 쓰던 방은 지난 방으로 옮긴다. 받은 파일은 잘되든 아니든 지운다 */
   async function upload(req, res, q) {
     const kind = q.get('kind'), up = q.get('up'), tall = Number(q.get('ceiling')); if (!KINDS.includes(kind)) return text(res, 400, 'PLY, SPZ, OBJ, GLB 파일만 읽을 수 있어요.');
     if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 보내 주세요.'); if (Number(req.headers['content-length']) > most) return text(res, 413, `파일이 너무 커요. ${most / 1e6}MB 까지 보낼 수 있어요.`);
@@ -53,7 +63,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     text(res, 202, 'ok');
     try {
       const said = await polish(file, out, { up: up === 'y' ? 'y' : undefined, ceiling: tall >= 1.8 && tall <= 5 ? tall : undefined }); fs.mkdirSync(rooms, { recursive: true });
-      for (const n of ['room.ply', 'room.json', 'room.png']) { fs.copyFileSync(path.join(out, n), path.join(rooms, n + '.new')); } for (const n of ['room.ply', 'room.json', 'room.png']) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); work = { state: 'done', text: said || '다듬었어요' };
+      for (const n of PARTS) fs.copyFileSync(path.join(out, n), path.join(rooms, n + '.new')); shelve(); for (const n of PARTS) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); trim(); work = { state: 'done', text: said || '다듬었어요' };
     } catch (error) { work = { state: 'failed', text: error.message }; } finally { clear(); }
   }
 
@@ -65,10 +75,15 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, door('login.html')) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
       if (at === '/logout' && req.method === 'POST') { inside.delete(ticket(req)); return text(res, 303, '', { Location: '/', 'Set-Cookie': 'pass=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
       if (at === '/scan/upload' && req.method === 'POST') return await upload(req, res, url.searchParams);
-      if (at === '/scan/room' && req.method === 'DELETE') { if (work.state === 'working') return text(res, 409, '다듬는 중에는 지울 수 없어요'); for (const n of ['room.ply', 'room.json', 'room.png']) fs.rmSync(path.join(rooms, n), { force: true }); work = { state: 'idle', text: '' }; return text(res, 200, 'ok'); }
+      if (at === '/scan/room' && req.method === 'DELETE') { if (work.state === 'working') return text(res, 409, '다듬는 중에는 지울 수 없어요'); for (const n of PARTS) fs.rmSync(path.join(rooms, n), { force: true }); fs.rmSync(old, { recursive: true, force: true }); work = { state: 'idle', text: '' }; return text(res, 200, 'ok'); }
+      const one = /^\/scan\/rooms\/(\d{1,16})(\.png)?$/.exec(at); if (at === '/scan/rooms' && get) return send(res, 200, TYPES.json, JSON.stringify({ hold, rooms: list() }));
+      if (one && !get && !one[2]) {
+        if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요'); const dir = path.join(old, one[1]); if (!born(dir)) return text(res, 404, '그 방이 없어요');
+        if (req.method === 'POST') { shelve(); shift(dir, rooms); fs.rmSync(dir, { recursive: true, force: true }); trim(); return text(res, 200, 'ok'); } if (req.method === 'DELETE') { fs.rmSync(dir, { recursive: true, force: true }); return text(res, 200, 'ok'); }
+      }
       if (at === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res, [req.headers.origin]);
       if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return html(res, 200, door('home.html')); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
-      const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at];
+      const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at] || (one?.[2] && [old, one[1], 'room.png']);
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
       if (!PAGES[at]) return text(res, 404, '없는 주소예요'); if (!pages.has(at)) pages.set(at, page(PAGES[at]).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(at); throw e; })); const [plain, small] = await pages.get(at), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });
     } catch (error) { console.error(error); if (!res.headersSent) text(res, 500, '서버에서 문제가 생겼어요'); else res.destroy(); }

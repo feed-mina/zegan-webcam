@@ -9,5 +9,5 @@
 <a href="/anime"><b>애니메이션 캐릭터</b>캐릭터가 나를 따라 해요</a>
 <a href="/3d"><b>3D 병아리</b>병아리가 표정과 손가락을 따라 해요</a>
 <a href="/clay"><b>찰흙 병아리</b>찰흙 병아리가 표정과 팔을 따라 해요</a>
-</nav><form method="post" action="/logout"><button>나가기</button></form><button class="del" id="del" type="button">서버에 있는 내 방 지우기</button><p id="say" role="status"></p></main>
-<script>del.onclick=async()=>{if(!confirm('서버에 있는 내 방을 지울까요? 되돌릴 수 없어요.'))return;const r=await fetch('/scan/room',{method:'DELETE'});say.textContent=r.ok?'지웠어요.':await r.text()}</script></body></html>
+</nav><form method="post" action="/logout"><button>나가기</button></form><button class="del" id="del" type="button">서버에 있는 내 방 모두 지우기</button><p id="say" role="status"></p></main>
+<script>del.onclick=async()=>{if(!confirm('서버에 있는 내 방을 지난 방까지 모두 지울까요? 되돌릴 수 없어요.'))return;const r=await fetch('/scan/room',{method:'DELETE'});say.textContent=r.ok?'지웠어요.':await r.text()}</script></body></html>
