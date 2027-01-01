@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { REQUIRED_LANDMARKS } from '../soft/gnm/FaceCorrespondence.js';
-import { even } from './even.js';
+import { even } from './even.js'; import { dollSheets } from './doll.js'; import { DOLL } from '../whole/self.js';
 
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
@@ -19,11 +19,14 @@ export function createHead(model) {
   for (const [k, v] of Object.entries({ position, normal, color, spot, cover, lift, ball, pull })) geometry.setAttribute(k, v);
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(model.triangles), 1));
   const picture = { value: new THREE.DataTexture(new Uint8Array([200, 160, 140, 255]), 1, 1) }, amount = { value: 0 }, glow = { value: 0 }, iris = { value: new THREE.Vector3(0.06, 0.03, 0.02) }; picture.value.needsUpdate = true;
+  // 인형 느낌에 쓰는 두 장: 살빛만 남긴 흐린 사본과, 어두운 무늬를 남길 곳·볼·입술 표시. 사진을 입힐 때 만든다.
+  // 얼굴 점이 모자라 못 만들면 표시의 네 번째 값이 0인 빈 장을 둔다. 그러면 살갗은 사진 그대로 두고 눈과 윤기만 바뀐다
+  const one = (r, g, b, a) => { const x = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); x.needsUpdate = true; return x; }, softPic = { value: one(200, 160, 140, 255) }, marks = { value: one(0, 0, 0, 0) }, fair = { value: new THREE.Vector3(0.58, 0.35, 0.26) };
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   skin.onBeforeCompile = (s) => {
-    s.uniforms.picture = picture; s.uniforms.amount = amount; s.uniforms.iris = iris; s.uniforms.glow = glow;
+    s.uniforms.picture = picture; s.uniforms.amount = amount; s.uniforms.iris = iris; s.uniforms.glow = glow; s.uniforms.doll = DOLL; s.uniforms.softPic = softPic; s.uniforms.marks = marks; s.uniforms.fair = fair;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 spot; attribute vec2 cover; attribute float lift; attribute vec3 ball; attribute vec3 pull; varying vec3 vBall; uniform float amount; varying vec4 vSpot; varying vec2 vCover;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot; vCover = cover; vBall = ball; transformed += normal * lift * amount + pull;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; uniform float glow; varying vec3 vBall; varying vec4 vSpot; varying vec2 vCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(picture, vSpot.xy).rgb, texture2D(picture, vSpot.zw).rgb, clamp(vCover.y, 0.0, 1.0)), clamp(vCover.x, 0.0, 1.0) * amount);\ndiffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.0 + 0.08 * amount)) * mix(vec3(1.0), vec3(1.05, 1.0, 0.97), amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = b.z > 0.0 ? length(b.xy) : 1.0; vec3 white = diffuseColor.rgb * (1.0 - 0.6 * smoothstep(-0.05, 0.4, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.6 + 0.7 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.43, 0.52, d)); vec3 eye = mix(ring, white, smoothstep(0.48, 0.54, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); diffuseColor.rgb = eye * (1.0 - 0.45 * smoothstep(0.05, 0.42, b.y)); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D picture; uniform float amount; uniform vec3 iris; uniform float glow; uniform float doll; uniform sampler2D softPic; uniform sampler2D marks; uniform vec3 fair; float dollLips = 0.0; varying vec3 vBall; varying vec4 vSpot; varying vec2 vCover;').replace('#include <color_fragment>', '#include <color_fragment>\nvec3 plain = diffuseColor.rgb; float other = clamp(vCover.y, 0.0, 1.0), shown = clamp(vCover.x, 0.0, 1.0) * amount;\nvec3 sharp = mix(texture2D(picture, vSpot.xy).rgb, texture2D(picture, vSpot.zw).rgb, other);\ndiffuseColor.rgb = mix(plain, sharp, shown);\nif (doll > 0.0) { vec3 soft = mix(texture2D(softPic, vSpot.xy).rgb, texture2D(softPic, vSpot.zw).rgb, other); vec4 note = mix(texture2D(marks, vSpot.xy), texture2D(marks, vSpot.zw), other); vec3 mark = note.rgb * shown; vec3 gap = soft - fair; vec3 tidy = mix(plain, fair + gap * mix(0.45, 0.2, step(dot(gap, vec3(0.3, 0.59, 0.11)), 0.0)) + (sharp - soft) * 0.06, shown); tidy = mix(tidy, min(sharp, tidy), mark.r); tidy = mix(tidy, sharp, mark.b * 0.85); tidy *= mix(vec3(1.0), vec3(1.08, 0.86, 0.88), mark.g); tidy = mix(tidy, mix(vec3(dot(tidy, vec3(0.3, 0.59, 0.11))), tidy, 1.22) * vec3(1.03, 0.95, 0.96), mark.b * 0.8); dollLips = mark.b * doll; diffuseColor.rgb = mix(diffuseColor.rgb, max(vec3(0.0), tidy), doll * note.a); }\ndiffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.0 + 0.08 * amount)) * mix(vec3(1.0), vec3(1.05, 1.0, 0.97), amount);\nif (dot(vBall, vBall) > 0.5) { vec3 b = normalize(vBall); float d = (b.z > 0.0 ? length(b.xy) : 1.0) / (1.0 + 0.2 * doll); vec3 white = diffuseColor.rgb * (1.0 - 0.6 * smoothstep(-0.05, 0.4, b.y)) * (1.0 - 0.35 * smoothstep(0.35, 0.8, abs(b.x))); vec3 ring = iris * (0.6 + 0.7 * smoothstep(0.17, 0.4, d)) * (1.0 - 0.6 * smoothstep(0.43, 0.52, d)); vec3 eye = mix(ring, white, smoothstep(0.48, 0.54, d)); eye = mix(vec3(0.004), eye, smoothstep(0.17, 0.2, d)); eye += vec3(0.7) * (1.0 - smoothstep(0.03, 0.065, length(b.xy - vec2(0.12, 0.16)))); eye += vec3(0.55) * doll * (1.0 - smoothstep(0.015, 0.04, length(b.xy - vec2(-0.13, -0.10)))); eye = mix(eye, eye * 1.25 + iris * 0.25 * smoothstep(0.17, 0.5, d) * (1.0 - smoothstep(0.5, 0.56, d)), doll); diffuseColor.rgb = eye * (1.0 - 0.45 * smoothstep(0.05, 0.42, b.y)); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= mix(1.0, 0.86, doll) * mix(1.0, 0.5, dollLips);').replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(1.0, 0.9, 0.85) * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5) * glow * 0.8 * doll;\n#include <opaque_fragment>');
   };
   const mesh = new THREE.Mesh(geometry, skin); mesh.frustumCulled = false;
 
@@ -54,7 +57,7 @@ export function createHead(model) {
       else c = /irises|pupils/.test(p) ? FIXED.scleras : FIXED[p] || tone.skin;
       color.setXYZ(v, lin(c[0]), lin(c[1]), lin(c[2]));
     }
-    iris.value.set(...(look === 'clay' ? [120, 112, 104] : tone.iris).map(lin)); color.needsUpdate = true; amount.value = look === 'photo' ? 1 : 0;
+    iris.value.set(...(look === 'clay' ? [120, 112, 104] : tone.iris).map(lin)); fair.value.set(...tone.skin.map(lin)); color.needsUpdate = true; amount.value = look === 'photo' ? 1 : 0;
   }
   function update() { if (model.updateMesh(position.array, normal.array)) position.needsUpdate = normal.needsUpdate = true; }
 
@@ -77,11 +80,18 @@ export function createHead(model) {
     for (let v = 0; v < n; v++) { const o = other[v], x = t0[v * 3] * Math.sign(right) * -Math.sign(dark), k = part[v] === 'skin' && o !== v ? ss(0.004, 0.022, x) * Math.abs(dark) : 0; spot.setXYZW(v, shot[v * 2], shot[v * 2 + 1], shot[o * 2], shot[o * 2 + 1]); cover.setXY(v, reach[v] * (1 - k) + reach[o] * k, k); }
     cover.needsUpdate = true; spot.needsUpdate = true;
     const texture = new THREE.CanvasTexture(clean); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; picture.value.dispose(); picture.value = texture;
+    const sheets = dollSheets(sheet.data, clean.width, clean.height, landmarks, tone.skin);
+    for (const [slot, key, space, none] of [[softPic, 'soft', THREE.SRGBColorSpace, [200, 160, 140, 255]], [marks, 'marks', THREE.NoColorSpace, [0, 0, 0, 0]]]) {
+      let x = one(...none); if (sheets) { const c = document.createElement('canvas'); c.width = sheets.width; c.height = sheets.height; c.getContext('2d').putImageData(new ImageData(sheets[key], sheets.width, sheets.height), 0, 0); x = new THREE.CanvasTexture(c); x.colorSpace = space; }
+      slot.value.dispose(); slot.value = x;
+    }
     paint();
   }
   paint(); update();
   return {
     mesh, update, wear, paint, model, part, region, pull, lift, scalp, ears, skin, get tone() { return tone; },
+    /** 인형 느낌에 쓰는 두 장 (살빛만 남긴 사본, 표시). 확인용 */
+    get sheets() { return { soft: softPic.value.image, marks: marks.value.image }; },
     /** 사진에는 이미 빛이 담겨 있다. 어두운 무대에서는 그만큼 스스로 밝게 한다 */
     set glow(value) { glow.value = value; },
     set look(value) { look = value; paint(); }, get look() { return look; },

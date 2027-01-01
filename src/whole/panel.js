@@ -11,6 +11,8 @@ export function connectMe({ $, press, graft, whole, face, follow, fail, sample =
   $('body3d').onclick = () => pick(whole, graft, 'body3d'); if ($('real')) $('real').onclick = () => pick(graft, whole, 'real');      // 얼굴만 얹는 단추는 캐릭터 화면에만 있다
   for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe'], ['me_print', 'print']].filter(([id]) => $(id))) $(id).onchange = () => whole.change({ [key]: $(id).value });
   for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
+  // 느낌은 고른 대로 이 브라우저에 남긴다
+  const look = $('me_look'); if (look) { try { const kept = localStorage.getItem('zegan-look'); if (kept === 'doll' || kept === 'photo') look.value = kept; } catch {} whole.look = look.value; look.onchange = () => { whole.look = look.value; try { localStorage.setItem('zegan-look', look.value); } catch {} }; }
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
   // 좁은 화면(핸드폰)에서는 고르는 칸이 인물을 가리므로 접어 둔다. 단추로 펴고 접는다
   const fold = $('me_fold'), folded = (yes) => { $('mePanel').classList.toggle('folded', yes); fold.textContent = yes ? '3D 나 고르기' : '고르는 칸 접기'; fold.setAttribute('aria-expanded', String(!yes)); };

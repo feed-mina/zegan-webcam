@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js'; import { printOf } from './print.js'; import { createGauge, fitTo, NAMES as PART_NAMES, PARTS } from './fit.js';
-import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { SELF } from './self.js';
+import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
 export function guessHair(canvas, l, tone) {
@@ -58,6 +58,8 @@ export function createWhole({ face, onText = () => {} }) {
     unfit() { fitted = null; if (on && face.fit) make(); onText(''); }, get fitted() { return fitted; }, /** 사진의 윗옷 무늬를 입혔는지 */ get printed() { return printed; },
     /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */
     set self(k) { SELF.value = k; if (made) face.head.glow = GLOW * k; }, get self() { return SELF.value; },
+    /** 느낌: 'photo' 는 사진 그대로, 'doll' 은 살갗을 펴고 눈과 윤기를 키운 인형 느낌. 다시 만들지 않고 바로 바뀐다 */
+    set look(kind) { DOLL.value = kind === 'doll' ? 1 : 0; }, get look() { return DOLL.value ? 'doll' : 'photo'; },
     /** 연기 값으로 한 장면 움직인다 */
     step(value, dt) { if (!this.shown) return; pose(rig.vrm, value, { gaze: true }); face.model.resetPose(); const moved = face.step(dt); rig.apply(face.eyes); if (moved) figure.express(); },
   };
