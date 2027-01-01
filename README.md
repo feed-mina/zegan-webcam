@@ -83,6 +83,20 @@ npm run room     # 크롬에서 http://localhost:5173/room
 - **캐릭터에 내 얼굴 얹기**는 그대로 있어요. 이제 캐릭터의 몸과 머리카락도 얼굴과 같은 빛으로 그려요.
 - 아직: 머리카락과 옷은 바람이나 움직임에 흔들리지 않아요. 옷은 티셔츠와 바지 한 벌이에요. 많이 굽힌 팔꿈치와 무릎은 살이 눌려 보일 수 있어요(모델이 시험판이에요). 진짜 웹캠에서의 속도는 아직 몰라요.
 
+## 3D 얼굴과 입체 화면 (시험판)
+
+한 웹캠으로 두 가지 3D를 나란히 봐요. 왼쪽은 위의 **내 3D 얼굴**이 나를 따라 하고, 오른쪽은 웹캠 영상에서 가까운 것은 앞으로, 먼 것은 뒤로 밀어 입체로 보여줘요.
+
+1. [depth.html](depth.html)을 내려받아 크롬이나 엣지로 열고 **웹캠 켜기**를 눌러요. 처음에 3D 얼굴 모델 35MB와, 거리를 짐작하는 모델을 받아요 (그래픽 가속이 되면 50MB나 99MB, 안 되면 27MB).
+2. 오른쪽 화면을 끌면 돌아가고, 휠을 굴리면 커져요. **깊이**로 벌어지는 정도를 바꿔요.
+3. **점으로**는 점 구름, **거리를 색으로**는 가까울수록 밝은 색, **촘촘하게**는 더 자세하지만 느린 화면이에요.
+4. **온몸으로**를 누르면 왼쪽이 얼굴에서 온몸으로 바뀌어요 (**온몸 3D 나**와 같은 GNM Body, 처음에 15MB와 몸, 손 읽는 프로그램을 받아요). 앉아 있으면 허리 위만, 물러서서 다리가 보이면 온몸을 담아요. 서버나 캐릭터 파일 없이 이 파일 하나로 돼요.
+
+- 거리는 미터가 아니라 서로의 앞뒤 순서예요. 사진 한 장으로 짐작한 값이라 틀릴 수 있어요.
+- 카메라에 보이는 앞면만 있어요. 뒷면까지 있는 방을 만들려면 카메라를 들고 돌며 찍는 다른 방법이 필요해요.
+- 두 화면은 따로 돌아요. 한쪽을 못 받아도 다른 쪽은 움직여요.
+- 아직: 화면과 단추는 크롬에서 가짜 웹캠과 가짜 거리 모델로 확인했어요. 온몸은 모양만 흉내 낸 대역 몸으로 연결과 좌우를 확인했어요. 진짜 거리 모델과 온몸 모델의 모습, 둘을 함께 켠 속도, 진짜 웹캠은 아직 몰라요. 느리거나 이상하면 **상태 복사**를 눌러 나온 글을 보면 돼요.
+
 ## 애니메이션 캐릭터 (시험판)
 
 ![웹캠 표정과 팔을 따라 하는 캐릭터](docs/anime.webp)
@@ -111,6 +125,8 @@ npm run room
 **마법사 서재**는 방을 바깥에서 돌려 보는 대신, 한자리에 앉아 앞을 보는 테마예요. 360도 사진을 두르고 촛불, 책, 빗자루와 금가루 30개를 캐릭터 뒤에 띄워요. 끌면 고개만 조금 돌아가요.
 
 처음에는 캐릭터 파일을 만드느라 약 64MB를 받아요. "크롬에서 여세요"가 나오면 http://localhost:5173/room 을 열고 **웹캠 켜기**를 눌러요.
+
+**내 방**은 폰으로 찍은 진짜 방이에요. 찍은 파일을 [scan/README.md](scan/README.md)대로 다듬어 두면 테마 줄에 버튼이 생겨요.
 
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - **캐릭터에 내 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
@@ -174,8 +190,8 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
-npm run build    # clay-chick.html, soft-chick.html, my-face.html, anime.html 다시 만들기
-npm test         # 시험 124개 돌리기 (4분쯤)
+npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html 다시 만들기
+npm test         # 시험 134개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -200,9 +216,14 @@ npm test         # 시험 124개 돌리기 (4분쯤)
 | `src/soft/gnm/` | GNM 얼굴 틀과 맞추는 계산이에요 |
 | `src/soft/app.js`, `index.html` | 3D 병아리 화면이에요 |
 | `src/anime/follow.js` | 웹캠에서 읽은 값을 캐릭터의 연기 값으로 바꿔요. 캐릭터 화면과 방 화면이 함께 써요 |
+| `src/depth/eye.js` | 사진에서 가깝고 먼 정도를 짐작해요. 화면이 끊기지 않게 따로 돌려요 |
+| `src/depth/spread.js`, `relief.js` | 거리 숫자의 떨림을 줄이고, 그만큼 점을 앞뒤로 밀어 그려요 |
+| `src/depth/app.js`, `index.html` | 3D 얼굴과 입체 화면을 나란히 보는 화면이에요 |
 | `src/room/themes.js` | 방 크기, 부분 이름표, 테마 색 표예요 |
 | `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
 | `src/room/seat.js`, `assets/` | 마법사 서재처럼 앉아서 보는 장면과 그 재료예요 |
+| `src/room/scan.js` | 폰으로 찍어 다듬은 내 방을 그려요 |
+| `scan/tidy.py` | 폰 스캔을 다듬어요 (Open3D) |
 | `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
 
 ## 지금 상태
@@ -215,4 +236,4 @@ npm test         # 시험 124개 돌리기 (4분쯤)
 
 ## 쓴 도구
 
-[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 3D 병아리의 얼굴 틀과 맞추는 계산은 [google/gnm](https://github.com/google/gnm)과 [google/xrblocks](https://github.com/google/xrblocks)(Apache-2.0)에서 왔어요. 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 google/gnm의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
+[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 입체 화면은 [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1과 [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2)(둘 다 Apache-2.0)을 인터넷에서 받아 써요. 3D 병아리의 얼굴 틀과 맞추는 계산은 [google/gnm](https://github.com/google/gnm)과 [google/xrblocks](https://github.com/google/xrblocks)(Apache-2.0)에서 왔어요. 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 google/gnm의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.

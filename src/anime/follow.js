@@ -11,13 +11,13 @@ const eye = (open) => ({ open, squint: 0 }), REST = { gap: 0, width: 0, shift: 0
 /** 웹캠이 꺼져 있을 때: 숨 쉬듯 조금씩 움직이고 가끔 깜빡인다 */
 const idle = (t) => { const k = eye(t % 3.7 < 0.14 ? 0 : 1); return { ...REST, L: k, R: k, head: [0.02 * Math.sin(t * 0.9), 0.07 * Math.sin(t * 0.6), 0.035 * Math.sin(t * 0.8)] }; };
 
-/** onFace(얼굴 점, 시각, 읽은 것 전부): 얼굴을 읽을 때마다 불린다. 내 모습 읽기와 내 3D 얼굴이 쓴다 */
-export function createFollower({ video, gnm = null, gnmMode = '', onStatus = () => {}, wantsFace = () => false, onFace = () => {}, onBody: seeBody = null }) {
+/** camera: 웹캠 크기(size)와 읽는 간격(every)을 바꿀 때 넣는다. onFace(얼굴 점, 시각, 읽은 것 전부): 얼굴을 읽을 때마다 불린다. 내 모습 읽기와 내 3D 얼굴이 쓴다 */
+export function createFollower({ video, gnm = null, gnmMode = '', onStatus = () => {}, wantsFace = () => false, onFace = () => {}, onBody: seeBody = null, camera = {} }) {
   let on = false, seen = null, acted = null, limbs = null, clock = 0, calm = null, faced = false, lastPose = null, wait = 0, big = true;
   const byGnm = () => !!gnm && tracker.info.gnm && gnm.info.state === '켜짐', ratio = () => video.videoWidth / video.videoHeight || 4 / 3;
   const face = createFace(), gnmFace = createGnmFace(), body = createBody(), torso = createTorso();
   const tracker = createTracker({
-    video, fingers: true, gnm, wantsFace, onStatus, bodyAlone: true, onAct(act, found) { seen = act; faced = found ?? !!act; if (!act) { acted = limbs = null; torso.lose(); } },
+    ...camera, video, fingers: true, gnm, wantsFace, onStatus, bodyAlone: true, onAct(act, found) { seen = act; faced = found ?? !!act; if (!act) { acted = limbs = null; torso.lose(); } },
     onPoints(points, stamp) { acted = gnmFace.read(points, stamp) || acted; }, onFace(points, stamp, s) { onFace(points, stamp, s); if (!byGnm()) acted = face.read(s, ratio(), stamp) || acted; },
     onBody(pose, hands, dt) { seeBody?.(pose); limbs = pose && sure(mirrorBody(pose, hands, ratio()), pose.landmarks); if (pose === lastPose) wait += dt; else { torso.see(pose, ratio(), Math.min(0.3, wait + dt)); wait = 0; lastPose = pose; } },
   });

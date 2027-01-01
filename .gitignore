@@ -8,6 +8,9 @@ anime/model/
 nano/build/
 nano/out/
 
+# 내 방 스캔. 집 안 모습이라 저장소에 올리지 않는다
+scan/out/
+
 # 보드 프로그램을 만들 때 생기는 것
 firmware/**/build/
 firmware/**/managed_components/
