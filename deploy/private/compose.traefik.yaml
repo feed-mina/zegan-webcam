@@ -9,8 +9,8 @@ services:
     environment:
       SITE_PASSWORD: ${SITE_PASSWORD:?.env 에 SITE_PASSWORD 를 적어 주세요}
     volumes: [model:/app/anime/model, cache:/app/anime/cache, room:/app/scan/out]
-    mem_limit: 8g
-    cpus: 3
+    mem_limit: 3g
+    cpus: 2
     security_opt: ["no-new-privileges:true"]
     labels:
       - traefik.enable=true
