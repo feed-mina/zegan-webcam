@@ -1,8 +1,9 @@
 // node build.mjs         → 더블클릭으로 열리는 파일 네 개(clay-chick.html, soft-chick.html, my-face.html, depth.html)와, 서버로 여는 anime.html 을 만든다
 // node build.mjs --serve → http://localhost:5173 은 찰흙 병아리, http://localhost:5173/3d 는 3D 병아리, /anime 은 애니메이션 캐릭터, /room 은 캐릭터가 사는 방, /me 는 내 3D 얼굴, /depth 는 3D 얼굴과 입체 화면 (고치면 새로고침으로 바로 보인다)
 // node build.mjs --room  → 캐릭터 파일이 없으면 먼저 만들고, 서버를 켠 뒤 방 주소를 알려 준다
+// node build.mjs --live  → --room 과 같고, 방을 유튜브로 보내는 방송 화면(/live) 주소를 알려 준다
 import { build } from 'esbuild';
-import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRelay, howTo } from './live/relay.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'my-face.html': 'src/me3d', 'depth.html': 'src/depth', 'room.html': 'src/room' };
 export async function make(folder = 'src') {
@@ -22,7 +23,7 @@ export function mine(req, res, from = HERE) {
     job.on('close', (code) => { making = false; if (code) say(500, wrong.trim().slice(-300) || '만들지 못했어요'); else say(200, 'ok'); }); job.stdin.on('error', () => {}); job.stdin.end(body);
   });
 }
-const toRoom = process.argv.includes('--room');
+const toLive = process.argv.includes('--live'), toRoom = toLive || process.argv.includes('--room');
 /** 캐릭터 파일이 없으면 만든다 */
 export async function person() {
   if (fs.existsSync(path.join(here, 'anime/model/person.vrm'))) return;
@@ -31,15 +32,17 @@ export async function person() {
 }
 if (toRoom) await person();
 if (toRoom || process.argv.includes('--serve')) {
+  const relay = createRelay({ from: HERE, folder: path.join(here, 'live/out') }); process.on('exit', relay.kill); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit());
   http.createServer(async (req, res) => {
-    const folder = { '/': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth' }[req.url.split('?')[0]];
+    if (await relay.handle(req, res)) return;
+    const folder = { '/': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth' }[req.url.split('?')[0]];
     if (req.url === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res);
     if (req.url === '/model/person.vrm' || req.url === '/model/me.vrm') { const file = path.join(here, 'anime', req.url); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
     if (['/scan/room.json', '/scan/room.ply'].includes(req.url)) { const file = path.join(here, 'scan/out', path.basename(req.url)); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.endsWith('json') ? 'application/json; charset=utf-8' : 'application/octet-stream', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
     if (!folder) { res.writeHead(404); return res.end(); }
     try { const page = await make(folder); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(page); }
     catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(String(e.message)); }
-  }).listen(5173, 'localhost', () => console.log(`크롬에서 여세요: http://localhost:5173${toRoom ? '/room' : ''}`));
+  }).on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? '5173번을 다른 창이 이미 쓰고 있어요. 전에 켜 둔 창(npm run room 같은 것)을 끄고 다시 해 주세요.' : e.message); process.exit(1); }).listen(5173, 'localhost', () => { console.log(`크롬에서 여세요: http://localhost:5173${toLive ? '/live' : toRoom ? '/room' : ''}`); if (toLive && !relay.ready()) console.log(`영상 보내는 도구(ffmpeg)가 아직 없어요. 다른 터미널에서 이 줄을 한 번 실행해 주세요:\n  ${howTo()}`); });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [name, folder] of Object.entries(PAGES)) { const page = await make(folder); fs.writeFileSync(path.join(here, name), page); console.log(`${name} ${(page.length / 1024 / 1024).toFixed(2)} MB`); }
 }
