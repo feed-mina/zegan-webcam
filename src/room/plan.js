@@ -26,9 +26,11 @@ export function rectOf(a, b, size) {
   const r = { x0: c(Math.min(a.x, b.x), hw), x1: c(Math.max(a.x, b.x), hw), z0: c(Math.min(a.z, b.z), hd), z1: c(Math.max(a.z, b.z), hd) };
   return r.x1 - r.x0 < LEAST || r.z1 - r.z0 < LEAST ? null : r;
 }
+/** 위에서 본 자리. 액자나 창문처럼 얇은 것은 누를 수 있게 15cm 로 넓힌다 */
+export function roomy(t, least = 0.15) { const f = footprint(t), px = Math.max(0, least - (f.x1 - f.x0)) / 2, pz = Math.max(0, least - (f.z1 - f.z0)) / 2; return { x0: f.x0 - px, x1: f.x1 + px, z0: f.z0 - pz, z1: f.z1 + pz }; }
 /** 그 자리에 있는 가구. 겹쳐 있으면 작은 것을 먼저 고른다 */
 export function hit(things, at) {
-  const inside = things.filter((t) => { const f = footprint(t); return at.x >= f.x0 && at.x <= f.x1 && at.z >= f.z0 && at.z <= f.z1; });
+  const inside = things.filter((t) => { const f = roomy(t); return at.x >= f.x0 && at.x <= f.x1 && at.z >= f.z0 && at.z <= f.z1; });
   return inside.sort((a, b) => a.w * a.d - b.w * b.d)[0] || null;
 }
 
@@ -42,8 +44,8 @@ export function connectPlan({ $, clean, scan, onOpen = () => {} }) {
 
   function say() {
     const t = one(), note = $('plan_note'), kept = { server: '서버에 저장했어요.', browser: '이 브라우저에만 저장했어요.', none: '저장하지 못했어요.' }[clean.where] || '';
-    for (const id of ['plan_turn', 'plan_del']) $(id).disabled = !t; tall.disabled = !t; if (t) { kind.value = t.kind; tall.value = t.h.toFixed(2); }
-    note.textContent = (clean.shaky ? '이 방은 바닥이나 높이를 제대로 찾지 못했어요. 다시 찍은 뒤에 놓는 편이 좋아요. ' : '') + (t ? `${KINDS[t.kind].name}: 가로 ${t.w.toFixed(2)}m, 세로 ${t.d.toFixed(2)}m, 높이 ${t.h.toFixed(2)}m. ` : clean.things.length ? `가구 ${clean.things.length}개. ` : '가구가 있는 자리를 끌어서 네모로 그린 다음, 종류를 골라 주세요. ') + (clean.things.length ? kept : '');
+    for (const id of ['plan_turn', 'plan_del']) $(id).disabled = !t; $('plan_ok').hidden = t?.by !== 'guess'; tall.disabled = !t; if (t) { kind.value = t.kind; tall.value = t.h.toFixed(2); }
+    note.textContent = (clean.shaky ? '이 방은 바닥이나 높이를 제대로 찾지 못했어요. 다시 찍은 뒤에 놓는 편이 좋아요. ' : '') + (t?.by === 'guess' ? '핸드폰이 짐작한 가구예요. 맞으면 "맞아요"를, 아니면 종류를 바꾸거나 지워 주세요. ' : '') + (t ? `${KINDS[t.kind].name}: 가로 ${t.w.toFixed(2)}m, 세로 ${t.d.toFixed(2)}m, 높이 ${t.h.toFixed(2)}m. ` : clean.things.length ? `가구 ${clean.things.length}개. ` : '가구가 있는 자리를 끌어서 네모로 그린 다음, 종류를 골라 주세요. ') + (clean.things.length ? kept : '');
   }
   function draw() {
     if (!view) return; const w = map.width, h = map.height; ink.clearRect(0, 0, w, h); ink.fillStyle = '#eef1f4'; ink.fillRect(0, 0, w, h);
@@ -52,11 +54,11 @@ export function connectPlan({ $, clean, scan, onOpen = () => {} }) {
     const [sx, sz] = px(spot.x, spot.z); ink.strokeStyle = '#d33'; ink.beginPath(); ink.arc(sx, sz, 0.2 * scale, 0, Math.PI * 2); ink.stroke();
     ink.font = `${Math.max(11, Math.round(w / 34))}px sans-serif`; ink.textAlign = 'center'; ink.textBaseline = 'middle';
     for (const t of clean.things) {
-      const f = footprint(t), [x, z] = px(f.x0, f.z0), fw = (f.x1 - f.x0) * scale, fd = (f.z1 - f.z0) * scale, mine = t.id === chosen;
+      const f = roomy(t), [x, z] = px(f.x0, f.z0), fw = (f.x1 - f.x0) * scale, fd = (f.z1 - f.z0) * scale, mine = t.id === chosen; ink.setLineDash(t.by === 'guess' ? [5, 4] : []);      // 핸드폰이 짐작한 것은 점선
       ink.fillStyle = mine ? 'rgba(43,95,143,.45)' : 'rgba(255,255,255,.55)'; ink.fillRect(x, z, fw, fd); ink.lineWidth = mine ? 3 : 1.5; ink.strokeStyle = mine ? '#123a5c' : '#1f2933'; ink.strokeRect(x, z, fw, fd);
       const q = Math.round(t.turn / (Math.PI / 2)) % 4, dir = [[0, 1], [1, 0], [0, -1], [-1, 0]][q], cx = x + fw / 2, cz = z + fd / 2, ex = cx + dir[0] * fw / 2, ez = cz + dir[1] * fd / 2, n = Math.max(5, Math.min(fw, fd) * 0.18);
       ink.fillStyle = '#c8553d'; ink.beginPath(); ink.moveTo(ex, ez); ink.lineTo(ex - dir[0] * n - dir[1] * n, ez - dir[1] * n - dir[0] * n); ink.lineTo(ex - dir[0] * n + dir[1] * n, ez - dir[1] * n + dir[0] * n); ink.fill();      // 세모가 가구의 앞쪽
-      ink.fillStyle = '#10202e'; ink.fillText(KINDS[t.kind].name, cx, cz);
+      ink.setLineDash([]); ink.fillStyle = '#10202e'; ink.fillText(KINDS[t.kind].name + (t.by === 'guess' ? '?' : ''), cx, cz);
     }
     if (drag?.to) { const r = rectOf(drag.from, drag.to, size); if (r) { const [x, z] = px(r.x0, r.z0); ink.setLineDash([6, 4]); ink.strokeStyle = '#c8553d'; ink.lineWidth = 2; ink.strokeRect(x, z, (r.x1 - r.x0) * scale, (r.z1 - r.z0) * scale); ink.setLineDash([]); } }
   }
@@ -90,6 +92,7 @@ export function connectPlan({ $, clean, scan, onOpen = () => {} }) {
   $('plan_turn').onclick = () => { if (one()) { clean.turn(chosen); say(); draw(); } };
   $('plan_del').onclick = () => { if (one()) { clean.remove(chosen); chosen = null; say(); draw(); } };
   $('plan_add').onclick = () => { const k = KINDS[kind.value]; chosen = clean.add({ x0: -k.w / 2, x1: k.w / 2, z0: -k.d / 2, z1: k.d / 2 }, kind.value, { gauge: false }).id; say(); draw(); map.focus(); };
+  $('plan_ok').onclick = () => { if (one()) { clean.confirm(chosen); say(); draw(); } };
   $('plan_done').onclick = close;
   globalThis.addEventListener?.('resize', () => { if (view && !$('planPanel').hidden) fit(); });
   return { open, close, get open_() { return !$('planPanel').hidden; }, draw, get chosen() { return chosen; } };

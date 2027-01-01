@@ -59,15 +59,17 @@ export function createClean(scan, { get = () => fetch('scan/things'), put = (bod
     plan(yes) { planning = !!yes; show(); },
     /** 위에서 본 네모 자리에 가구를 하나 놓는다. 높이와 색은 그 자리의 점에서 잰다. 점이 없거나 재지 말라고 하면(gauge: false) 그 가구의 보통 높이 */
     add(rect, kind, { gauge = true } = {}) {
-      const k = KINDS[kind] ? kind : 'box', m = k === 'rug' || !gauge ? null : measure(data().filter((p) => p.name !== 'ceiling'), rect), id = 't' + Date.now().toString(36) + things.length;
+      const k = KINDS[kind] ? kind : 'other', lifted = KINDS[k].y !== undefined, m = k === 'rug' || lifted || !gauge ? null : measure(data().filter((p) => p.name !== 'ceiling'), rect), id = 't' + Date.now().toString(36) + things.length;
       const q = facing(rect, scan.info.size, k), side = q % 2 === 1, across = rect.x1 - rect.x0, deep = rect.z1 - rect.z0;      // 옆을 보는 가구는 가로와 세로가 바뀐다
-      const one = tidyThing({ id, kind: k, x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2, w: side ? deep : across, d: side ? across : deep, turn: q * Math.PI / 2, h: k === 'rug' ? KINDS.rug.h : m?.h ?? KINDS[k].h, color: m?.color ?? meanColor(data().find((p) => p.name === 'inside'), '#b9a58c') });
+      const one = tidyThing({ id, kind: k, x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2, w: side ? deep : across, d: side ? across : deep, turn: q * Math.PI / 2, h: k === 'rug' ? KINDS.rug.h : m?.h ?? (lifted ? Math.min(KINDS[k].h, 2.2) : KINDS[k].h), color: m?.color ?? meanColor(data().find((p) => p.name === 'inside'), '#b9a58c') });
       change([...things, one]); return one;
     },
-    /** 가구 하나를 고친다 (종류, 높이, 자리). 없는 이름표면 아무 일도 없다 */
-    edit(id, patch) { const i = things.findIndex((t) => t.id === id); if (i < 0) return null; const one = tidyThing({ ...things[i], ...patch, id }); change(things.map((t, k) => (k === i ? one : t))); return one; },
+    /** 가구 하나를 고친다 (종류, 높이, 자리). 핸드폰이 짐작한 것도 사람이 고치면 사람이 놓은 것이 된다. 없는 이름표면 아무 일도 없다 */
+    edit(id, patch) { const i = things.findIndex((t) => t.id === id); if (i < 0) return null; const one = tidyThing({ ...things[i], ...patch, id, by: 'hand' }); change(things.map((t, k) => (k === i ? one : t))); return one; },
     /** 종류를 바꾸면 그 가구에 맞는 쪽으로 다시 세운다 (침대는 긴 쪽으로) */
-    kind(id, kind) { const t = things.find((x) => x.id === id); if (!t || !KINDS[kind]) return null; const f = footprint(t), q = facing(f, scan.info.size, kind), side = q % 2 === 1; return this.edit(id, { kind, turn: q * Math.PI / 2, w: side ? f.z1 - f.z0 : f.x1 - f.x0, d: side ? f.x1 - f.x0 : f.z1 - f.z0 }); },
+    kind(id, kind) { const t = things.find((x) => x.id === id); if (!t || !KINDS[kind]) return null; const f = footprint(t), q = facing(f, scan.info.size, kind), side = q % 2 === 1, was = KINDS[t.kind].y, is = KINDS[kind].y; return this.edit(id, { kind, turn: q * Math.PI / 2, w: side ? f.z1 - f.z0 : f.x1 - f.x0, d: side ? f.x1 - f.x0 : f.z1 - f.z0, ...(was !== is ? { y: is || 0, h: is === undefined ? t.h : Math.min(t.h, KINDS[kind].h) } : {}) }); },
+    /** 핸드폰이 짐작한 가구가 맞다고 알려 준다 */
+    confirm(id) { return this.edit(id, {}); },
     turn(id) { const t = things.find((x) => x.id === id); return t ? this.edit(id, { turn: t.turn + Math.PI / 2, w: t.d, d: t.w }) : null; },
     remove(id) { if (things.some((t) => t.id === id)) change(things.filter((t) => t.id !== id)); },
     /** 카메라를 가리는 벽을 숨긴다 */

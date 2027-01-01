@@ -62,7 +62,7 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <p>위에서 본 내 방이에요. 가구가 있는 자리를 끌어서 네모로 그린 다음, 아래에서 종류를 골라요. 빨간 동그라미는 캐릭터 자리, 세모는 가구의 앞쪽이에요.</p>
     <canvas id="plan_map" tabindex="0" aria-label="위에서 본 내 방. 끌어서 가구 자리를 그려요. 자판으로는 Enter 로 다음 가구를 고르고, 화살표로 옮기고, Delete 로 지워요."></canvas>
     <div class="row"><label>종류 <select id="plan_kind"></select></label><label>높이(m) <input id="plan_h" type="number" min="0.02" max="3" step="0.05" disabled></label></div>
-    <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_del" type="button" disabled>지우기</button><button id="plan_done" type="button">다 했어요</button></div>
+    <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_ok" type="button" hidden>맞아요</button><button id="plan_del" type="button" disabled>지우기</button><button id="plan_done" type="button">다 했어요</button></div>
     <p id="plan_note" role="status"></p>
   </section>
 <div id="tag" role="status"></div>

@@ -7,11 +7,15 @@ import * as THREE from 'three'; import { RoundedBoxGeometry } from 'three/exampl
 
 /** 고를 수 있는 가구와, 네모 없이 하나 놓을 때의 크기 */
 export const KINDS = {
-  bed: { name: '침대', w: 1.1, d: 2.0, h: 0.5 }, desk: { name: '책상', w: 1.2, d: 0.6, h: 0.73 }, chair: { name: '의자', w: 0.45, d: 0.45, h: 0.85 },
-  table: { name: '탁자', w: 0.8, d: 0.8, h: 0.45 }, sofa: { name: '소파', w: 1.6, d: 0.8, h: 0.8 }, shelf: { name: '책장', w: 0.8, d: 0.3, h: 1.8 },
-  wardrobe: { name: '옷장', w: 1.0, d: 0.6, h: 2.0 }, cabinet: { name: '서랍장', w: 0.6, d: 0.4, h: 0.7 }, tv: { name: 'TV, 모니터', w: 1.0, d: 0.2, h: 0.65 },
-  plant: { name: '화분', w: 0.4, d: 0.4, h: 0.9 }, rug: { name: '러그', w: 1.6, d: 1.1, h: 0.02 }, box: { name: '그 밖의 것', w: 0.5, d: 0.5, h: 0.5 },
+  bed: { name: '침대', w: 1.1, d: 2.0, h: 0.5 }, desk: { name: '책상', w: 1.2, d: 0.6, h: 0.73 }, table: { name: '탁자', w: 0.8, d: 0.8, h: 0.45 }, chair: { name: '의자', w: 0.45, d: 0.45, h: 0.85 },
+  sofa: { name: '소파', w: 1.6, d: 0.8, h: 0.8 }, wardrobe: { name: '옷장', w: 1.0, d: 0.6, h: 2.0 }, drawer: { name: '서랍장', w: 0.8, d: 0.45, h: 0.8 }, nightstand: { name: '협탁', w: 0.45, d: 0.4, h: 0.5 },
+  shelf: { name: '책장', w: 0.8, d: 0.3, h: 1.8 }, tv: { name: 'TV, 모니터', w: 1.0, d: 0.2, h: 0.65 }, laptop: { name: '노트북', w: 0.34, d: 0.24, h: 0.22, y: 0.73 }, books: { name: '책', w: 0.25, d: 0.18, h: 0.12, y: 0.73 },
+  plant: { name: '화분', w: 0.4, d: 0.4, h: 0.9 }, lamp: { name: '스탠드', w: 0.3, d: 0.3, h: 1.4 }, rug: { name: '러그', w: 1.6, d: 1.1, h: 0.02 }, window: { name: '창문', w: 1.2, d: 0.08, h: 1.1, y: 0.9 },
+  door: { name: '문', w: 0.9, d: 0.06, h: 2.0 }, fridge: { name: '냉장고', w: 0.6, d: 0.65, h: 1.7 }, clock: { name: '시계', w: 0.3, d: 0.05, h: 0.3, y: 1.6 }, mirror: { name: '거울', w: 0.5, d: 0.04, h: 1.4, y: 0.2 },
+  picture: { name: '액자', w: 0.5, d: 0.03, h: 0.4, y: 1.3 }, other: { name: '그 밖의 것', w: 0.5, d: 0.5, h: 0.5 },
 };
+/** 예전 이름으로 저장된 종류 */
+const OLD = { cabinet: 'drawer', box: 'other' };
 const PLAIN = '#b9a58c', QUARTER = Math.PI / 2, MOST = 60;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), num = (v, or) => (Number.isFinite(v) ? v : or);
 
@@ -28,13 +32,13 @@ export const bright = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1
 /** 찍은 점의 색 세 값을 '#rrggbb' 로 */
 export const hexOfPoint = (r, g, b) => hexOf(bright(r), bright(g), bright(b));
 
-/** 가구 하나를 쓸 수 있는 꼴로 다듬는다. 모르는 종류는 상자로, 이상한 값은 보통 값으로 바꾼다 */
+/** 가구 하나를 쓸 수 있는 꼴로 다듬는다. 모르는 종류는 '그 밖의 것'으로, 이상한 값은 보통 값으로 바꾼다 */
 export function tidyThing(t, i = 0) {
-  const kind = Object.hasOwn(KINDS, t?.kind) ? t.kind : 'box', k = KINDS[kind], turn = Math.round(num(t?.turn, 0) / QUARTER) % 4;
+  const named = OLD[t?.kind] || t?.kind, kind = Object.hasOwn(KINDS, named) ? named : 'other', k = KINDS[kind], turn = Math.round(num(t?.turn, 0) / QUARTER) % 4;
   return {
     id: typeof t?.id === 'string' && /^[\w-]{1,24}$/.test(t.id) ? t.id : 't' + (i + 1), kind,
-    x: clamp(num(t?.x, 0), -20, 20), z: clamp(num(t?.z, 0), -20, 20), y: clamp(num(t?.y, 0), 0, 3),
-    w: clamp(num(t?.w, k.w), 0.1, 6), d: clamp(num(t?.d, k.d), 0.1, 6), h: clamp(num(t?.h, k.h), 0.02, 3),
+    x: clamp(num(t?.x, 0), -20, 20), z: clamp(num(t?.z, 0), -20, 20), y: clamp(num(t?.y, k.y || 0), 0, 3),
+    w: clamp(num(t?.w, k.w), 0.05, 6), d: clamp(num(t?.d, k.d), 0.02, 6), h: clamp(num(t?.h, k.h), 0.02, 3),
     turn: ((turn + 4) % 4) * QUARTER, color: /^#[0-9a-f]{6}$/i.test(t?.color) ? t.color.toLowerCase() : PLAIN, by: t?.by === 'guess' ? 'guess' : 'hand',
   };
 }
@@ -113,7 +117,7 @@ const SHAPES = {
     const light = shade(color, 0.12); slab(g, w, h, d, color, 0, 0, 0, 0.015);
     for (const s of [-1, 1]) { slab(g, w / 2 - 0.015, h - 0.06, 0.02, light, s * w / 4, 0.03, d / 2, 0.006); slab(g, 0.02, 0.14, 0.03, shade(color, -0.5), s * 0.04, h * 0.48, d / 2 + 0.015, 0.006); }
   },
-  cabinet(g, { w, d, h, color }) {
+  drawer(g, { w, d, h, color }) {
     const rows = Math.max(1, Math.round(h / 0.22)), each = (h - 0.04) / rows, light = shade(color, 0.12); slab(g, w, h, d, color, 0, 0, 0, 0.015);
     for (let i = 0; i < rows; i++) { slab(g, w - 0.05, each - 0.02, 0.02, light, 0, 0.03 + i * each, d / 2, 0.006); slab(g, Math.min(0.12, w * 0.3), 0.02, 0.025, shade(color, -0.5), 0, 0.03 + i * each + each * 0.55, d / 2 + 0.014, 0.006); }
   },
@@ -123,8 +127,21 @@ const SHAPES = {
     for (const [x, y, z, s] of [[0, 0.62, 0, 1], [0.28, 0.5, 0.1, 0.7], [-0.25, 0.55, -0.12, 0.75], [0.05, 0.82, -0.05, 0.6]]) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(Math.min(w, d) * 0.42 * s, 14, 10), paint('#4f8f5a')); leaf.position.set(x * w, y * h, z * d); leaf.scale.y = 1.15; g.add(leaf); }
   },
   rug(g, { w, d, color }) { slab(g, w, 0.012, d, color, 0, 0, 0, 0.005); slab(g, w * 0.86, 0.004, d * 0.82, shade(color, 0.2), 0, 0.012, 0, 0.002); },
-  box(g, { w, d, h, color }) { slab(g, w, h, d, color, 0, 0, 0, 0.03); },
+  laptop(g, { w, d, h }) { slab(g, w, 0.015, d, '#9aa3ad', 0, 0, 0, 0.004); slab(g, w, h - 0.015, 0.012, '#6f7882', 0, 0.015, -d / 2 + 0.006, 0.004); slab(g, w * 0.92, (h - 0.015) * 0.86, 0.003, '#3d6f9e', 0, 0.015 + (h - 0.015) * 0.07, -d / 2 + 0.014, 0.001); },
+  books(g, { w, d, h, color }) { const n = Math.max(1, Math.min(5, Math.round(h / 0.035))), each = h / n, paints_ = [color, '#c8553d', '#2b5f8f', '#e0b04a', '#5a8f6a']; for (let i = 0; i < n; i++) slab(g, w * (1 - (i % 3) * 0.06), each * 0.94, d * (1 - ((i + 1) % 3) * 0.05), paints_[i % paints_.length], 0, i * each, 0, 0.004); },
+  lamp(g, { w, d, h, color }) {
+    const r = Math.min(w, d) / 2, add = (geo, c, y) => { const m = new THREE.Mesh(geo, paint(c)); m.position.y = y; g.add(m); };
+    add(new THREE.CylinderGeometry(r * 0.6, r * 0.7, 0.03, 20), '#4a4f57', 0.015); add(new THREE.CylinderGeometry(0.012, 0.012, h * 0.8, 10), '#4a4f57', h * 0.4); add(new THREE.CylinderGeometry(r * 0.6, r, h * 0.22, 20, 1, true), shade(color, 0.5), h * 0.89);
+  },
+  fridge(g, { w, d, h, color }) { const light = shade(color, 0.15), cut = h * 0.62; slab(g, w, h, d, color, 0, 0, 0, 0.02); slab(g, w - 0.03, cut - 0.03, 0.02, light, 0, 0.02, d / 2, 0.008); slab(g, w - 0.03, h - cut - 0.03, 0.02, light, 0, cut + 0.01, d / 2, 0.008); for (const y of [cut - 0.3, cut + 0.06]) slab(g, 0.025, 0.22, 0.03, shade(color, -0.45), -w / 2 + 0.07, y, d / 2 + 0.018, 0.008); },
+  clock(g, { w, d, h }) { const r = Math.min(w, h) / 2, face = (rad, deep, c, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, deep, 28), paint(c)); m.rotation.x = Math.PI / 2; m.position.set(0, h / 2, z); g.add(m); }; face(r, d, '#3a3f47', 0); face(r * 0.86, d * 0.2, '#f6f3ec', d / 2); slab(g, 0.012, r * 0.55, 0.006, '#3a3f47', 0, h / 2, d / 2 + d * 0.12, 0.002); slab(g, r * 0.4, 0.012, 0.006, '#3a3f47', r * 0.2, h / 2 - 0.006, d / 2 + d * 0.12, 0.002); },
+  mirror(g, { w, d, h, color }) { slab(g, w, h, d, shade(color, -0.25), 0, 0, 0, 0.01); slab(g, w * 0.88, h - w * 0.12, d * 0.3, '#cfe0ea', 0, w * 0.06, d / 2, 0.003); },
+  picture(g, { w, d, h, color }) { slab(g, w, h, d, '#5a4636', 0, 0, 0, 0.006); slab(g, w * 0.84, h * 0.8, d * 0.3, color, 0, h * 0.1, d / 2, 0.002); },
+  window(g, { w, d, h }) { slab(g, w, h, d, '#f4f1ea', 0, 0, 0, 0.01); slab(g, w * 0.9, h * 0.88, d * 0.5, '#bfe0f5', 0, h * 0.06, 0, 0.003); slab(g, 0.03, h * 0.9, d * 1.05, '#f4f1ea', 0, h * 0.05, 0, 0.004); slab(g, w * 0.92, 0.03, d * 1.05, '#f4f1ea', 0, h * 0.5, 0, 0.004); },
+  door(g, { w, d, h, color }) { slab(g, w, h, d, color, 0, 0, 0, 0.008); slab(g, w * 0.7, h * 0.36, d * 0.2, shade(color, 0.1), 0, h * 0.55, d / 2, 0.004); slab(g, w * 0.7, h * 0.36, d * 0.2, shade(color, 0.1), 0, h * 0.1, d / 2, 0.004); slab(g, 0.03, 0.1, 0.05, '#c9b27a', w / 2 - 0.09, h * 0.48, d / 2 + 0.02, 0.01); },
+  other(g, { w, d, h, color }) { slab(g, w, h, d, color, 0, 0, 0, 0.03); },
 };
+SHAPES.nightstand = SHAPES.drawer;
 
 /** 가구 하나의 모형. 자리와 방향까지 맞춰서 준다 */
 export function build(thing) {
