@@ -2,7 +2,7 @@
  * 머리카락을 가닥으로 심는다. 가닥마다 두피의 한 점에서 나와, 머리뼈를 타고 넘어가 아래로 떨어진다.
  * 가닥은 가는 띠 하나(삼각형 스무 개 남짓)이고, 길이와 앞머리와 가르마를 고를 수 있다.
  */
-import * as THREE from 'three'; import { SELF } from './self.js';
+import * as THREE from 'three'; import { DOLL, SELF } from './self.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 export const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 export const KINDS = { short: 0.0, bob: 1.475, long: 1.27, tied: 1.30 };
@@ -78,10 +78,10 @@ export function growHair({ body, scalp, ears, to, position, arm, style, count = 
 export function hairMaterial(color) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide }); m.color.setRGB(...color.map((v) => lin(cl(v * 0.95 + 2, 0, 255))));
   m.onBeforeCompile = (s) => {
-    s.uniforms.selfLight = SELF;
+    s.uniforms.selfLight = SELF; s.uniforms.doll = DOLL;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 along; attribute vec4 shade; varying vec3 vAlong; varying vec4 vShade;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvec3 way = along;\n#ifdef USE_SKINNING\nway = vec4(skinMatrix * vec4(way, 0.0)).xyz;\n#endif\nvAlong = normalMatrix * way; vShade = shade;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float selfLight; varying vec3 vAlong; varying vec4 vShade;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat fine = 0.5 + 0.5 * sin(vShade.z * 9.0 + vShade.w * 40.0), finer = 0.5 + 0.5 * sin(vShade.z * 17.0 + vShade.w * 90.0); if (fine * 0.6 + finer * 0.4 < smoothstep(0.86, 1.02, vShade.y) * 0.9) discard; if (fine < 0.3 * (1.0 - smoothstep(0.0, 0.10, vShade.y))) discard;\ndiffuseColor.rgb *= 0.72 + 0.36 * fine + 0.14 * finer;\ndiffuseColor.rgb *= vShade.x * mix(0.62, 1.08, smoothstep(0.0, 0.5, vShade.y));')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif').replace('#include <opaque_fragment>', 'vec3 T = normalize(vAlong + vec3(0.0, 1e-4, 0.0)), H = normalize(normalize(vec3(-0.25, 0.75, 0.75)) + normalize(vViewPosition)); float sheen = sqrt(max(0.0, 1.0 - dot(T, H) * dot(T, H))); outgoingLight += (diffuseColor.rgb * 1.6 + 0.02) * pow(sheen, 60.0) * 0.45 * mix(0.35, 1.0, selfLight) * vShade.x * smoothstep(0.0, 0.4, normal.y + 0.5); outgoingLight += diffuseColor.rgb * 0.10 * selfLight; outgoingLight = clamp(outgoingLight, vec3(0.0), diffuseColor.rgb * 4.0 + 0.05);\n#include <opaque_fragment>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float selfLight; uniform float doll; varying vec3 vAlong; varying vec4 vShade;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat fine = 0.5 + 0.5 * sin(vShade.z * 9.0 + vShade.w * 40.0), finer = 0.5 + 0.5 * sin(vShade.z * 17.0 + vShade.w * 90.0); if (fine * 0.6 + finer * 0.4 < smoothstep(0.86, 1.02, vShade.y) * 0.9) discard; if (fine < 0.3 * (1.0 - smoothstep(0.0, 0.10, vShade.y))) discard;\ndiffuseColor.rgb *= 0.72 + 0.36 * fine + 0.14 * finer;\ndiffuseColor.rgb *= vShade.x * mix(0.62, 1.08, smoothstep(0.0, 0.5, vShade.y));')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif').replace('#include <opaque_fragment>', 'vec3 T = normalize(vAlong + vec3(0.0, 1e-4, 0.0)), H = normalize(normalize(vec3(-0.25, 0.75, 0.75)) + normalize(vViewPosition)); float sheen = sqrt(max(0.0, 1.0 - dot(T, H) * dot(T, H))); outgoingLight += (diffuseColor.rgb * 1.6 + 0.02) * pow(sheen, mix(60.0, 26.0, doll)) * mix(0.45, 0.95, doll) * mix(0.35, 1.0, selfLight) * vShade.x * smoothstep(0.0, 0.4, normal.y + 0.5); outgoingLight += diffuseColor.rgb * 0.10 * selfLight; outgoingLight = clamp(outgoingLight, vec3(0.0), diffuseColor.rgb * 4.0 + 0.05);\n#include <opaque_fragment>');
   };
   return m;
 }
