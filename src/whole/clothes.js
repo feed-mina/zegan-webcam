@@ -44,16 +44,17 @@ export function fields(body, part, { sleeve = SLEEVES.short, leg = 0, tuck = fal
 }
 
 /** 옷 한 벌. gap(v): 살에서 띄울 거리, loose: 천처럼 펴는 횟수, skin: 지금 화면에 그리는 살의 자리.
+    pin(x, y, z): 가장자리의 점을 얼마나 제자리에 잡아 둘지 (0~1). 펴는 동안 가장자리의 모서리는 둥글게 말리는데, 곧게 남아야 하는 곳에 쓴다.
     목과 어깨의 살은 내 얼굴형을 따라 조금 옮겨지므로, 옷도 그 자리에서 떠야 살이 옷을 뚫고 나오지 않는다 */
-export function sew(body, field, { gap, loose = 20, hem = 0.005, skin: P = body.identityVertices }) {
+export function sew(body, field, { gap, loose = 20, hem = 0.005, skin: P = body.identityVertices, pin = null }) {
   const { points, triangles } = cut(body.visibleTriangles, field), n = points.length, N = body.bindNormals, skin = new Float32Array(n * 3), out = new Float32Array(n * 3), up = new Float32Array(n * 3), space = new Float32Array(n);
   points.forEach(([a, b, k], i) => { let l = 0; for (let c = 0; c < 3; c++) { skin[i * 3 + c] = P[a * 3 + c] * (1 - k) + P[b * 3 + c] * k; up[i * 3 + c] = N[a * 3 + c] * (1 - k) + N[b * 3 + c] * k; l += up[i * 3 + c] ** 2; } l = Math.sqrt(l) || 1; for (let c = 0; c < 3; c++) up[i * 3 + c] /= l; space[i] = gap(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2], a); });
   const near = Array.from({ length: n }, () => new Set()), rim = new Map(); for (let i = 0; i < triangles.length; i += 3) for (let e = 0; e < 3; e++) { const a = triangles[i + e], b = triangles[i + (e + 1) % 3]; near[a].add(b); near[b].add(a); const back = b + '_' + a; if (rim.has(back)) rim.delete(back); else rim.set(a + '_' + b, [a, b]); }
   const edge = new Uint8Array(n); for (const [a, b] of rim.values()) edge[a] = edge[b] = 1; const ring = Array.from({ length: n }, () => []); for (const [a, b] of rim.values()) { ring[a].push(b); ring[b].push(a); }
-  for (let i = 0; i < n * 3; i++) out[i] = skin[i] + up[i] * space[Math.floor(i / 3)]; const next = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) out[i] = skin[i] + up[i] * space[Math.floor(i / 3)]; const next = new Float32Array(n * 3), held = new Float32Array(n); if (pin) for (let i = 0; i < n; i++) if (edge[i]) held[i] = pin(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2]);
   for (let turn = 0; turn < loose; turn++) {
     // 이웃의 가운데로 당겨 편 다음, 살보다 안쪽으로 들어간 곳만 다시 밀어낸다
-    for (let i = 0; i < n; i++) { const list = edge[i] ? ring[i] : [...near[i]], m = [0, 0, 0]; for (const j of list) for (let c = 0; c < 3; c++) m[c] += out[j * 3 + c] / list.length; for (let c = 0; c < 3; c++) next[i * 3 + c] = list.length ? out[i * 3 + c] * 0.4 + m[c] * 0.6 : out[i * 3 + c]; }
+    for (let i = 0; i < n; i++) { const list = edge[i] ? ring[i] : [...near[i]], m = [0, 0, 0]; for (const j of list) for (let c = 0; c < 3; c++) m[c] += out[j * 3 + c] / list.length; const pull = 0.6 * (1 - held[i]); for (let c = 0; c < 3; c++) next[i * 3 + c] = list.length ? out[i * 3 + c] * (1 - pull) + m[c] * pull : out[i * 3 + c]; }
     for (let i = 0; i < n; i++) { let d = 0; for (let c = 0; c < 3; c++) d += (next[i * 3 + c] - skin[i * 3 + c]) * up[i * 3 + c]; const push = Math.max(0, space[i] - d); for (let c = 0; c < 3; c++) out[i * 3 + c] = next[i * 3 + c] + up[i * 3 + c] * push; }
   }
   // 밑단을 안으로 접어 두께를 준다
@@ -68,25 +69,31 @@ const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 /**
  * 천: 거칠고, 짜임과 잔주름이 조금 보인다.
  * lining: 안쪽 면의 색, sheen: 비스듬히 보이는 곳이 밝아지는 보풀 윤기(어두운 천의 주름이 보인다),
- * edge: { color, test } 는 test(GLSL, 옷을 지은 자리 vRest 로 쓴 조건)가 참인 곳을 color 로 칠한다(앞섶의 띠), tinted: 점마다 넣은 색을 쓴다(줄무늬)
+ * edge: 앞섶의 띠(아래 설명), tinted: 점마다 넣은 색을 쓴다(줄무늬)
  */
 export function cloth(color, { knit = 0.05, crease = 0.35, print = null, lining = null, sheen = 0, edge = null, tinted = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, side: THREE.DoubleSide, vertexColors: tinted }); m.color.setRGB(...(print || tinted ? [1, 1, 1] : color.map(lin)));
   // 사진에서 뜬 무늬: 앞과 등은 앞에서 본 그대로, 옆구리는 옆에서 본 대로 입힌다. 조각은 거울처럼 이어 붙어 끝없이 되풀이된다
   const sheet = print && new THREE.DataTexture(print.data, print.width, print.height, THREE.RGBAFormat); if (sheet) { sheet.colorSpace = THREE.SRGBColorSpace; sheet.wrapS = sheet.wrapT = THREE.MirroredRepeatWrapping; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.needsUpdate = true; m.userData.sheet = sheet; }
+  // 옷감마다 다른 값(짜임, 주름, 윤기, 안감, 앞섶 띠)은 모두 uniform 으로 넘긴다. 셰이더의 글이 같아서 모든 옷감이 셰이더 하나를 함께 쓰고,
+  // 새 옷을 고를 때 셰이더를 다시 만드느라 화면이 멈추지 않는다. (three 는 onBeforeCompile 의 글이 같으면 같은 셰이더로 여긴다. 값을 글에 박아 넣으면 서로 섞인다)
+  // edge: { color, front, above, from, span, wide } 는 앞(z > front), 위(y > above)에서 |x| 가 wide 보다 작은 곳을 color 로 칠한다. 좌표는 옷을 지은 자리(vRest)다.
+  // wide 는 높이 from 에서 아래로 span 만큼을 15칸으로 나눈 16곳의 값이고, 그 사이는 곧게 잇는다
   m.onBeforeCompile = (s) => {
-    s.uniforms.selfLight = SELF; if (lining) s.uniforms.lining = { value: new THREE.Color().setRGB(...lining.map(lin)) }; if (edge) s.uniforms.edgeColor = { value: new THREE.Color().setRGB(...edge.color.map(lin)) }; if (sheet) { s.uniforms.sheet = { value: sheet }; s.uniforms.sheetSize = { value: new THREE.Vector2(...print.metres) }; }
+    s.uniforms.selfLight = SELF; s.uniforms.weave = { value: new THREE.Vector4(knit, crease, sheen, lining ? 1 : 0) }; s.uniforms.lining = { value: new THREE.Color().setRGB(...(lining || [0, 0, 0]).map(lin)) };
+    s.uniforms.edgeColor = { value: new THREE.Color().setRGB(...(edge ? edge.color : [0, 0, 0]).map(lin)) }; s.uniforms.edgeWide = { value: Float32Array.from({ length: 16 }, (_, i) => (edge ? edge.wide[i] : 0)) }; s.uniforms.edgeFrom = { value: new THREE.Vector4(...(edge ? [edge.front, edge.above, edge.from, 1 / edge.span] : [0, 0, 0, 0])) };
+    if (sheet) { s.uniforms.sheet = { value: sheet }; s.uniforms.sheetSize = { value: new THREE.Vector2(...print.metres) }; }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec3 vRestUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestUp = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest; varying vec3 vRestUp;${sheet ? ' uniform sampler2D sheet; uniform vec2 sheetSize;' : ''}${lining ? ' uniform vec3 lining;' : ''}${edge ? ' uniform vec3 edgeColor;' : ''}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; uniform vec4 weave; uniform vec3 lining; uniform vec3 edgeColor; uniform float edgeWide[16]; uniform vec4 edgeFrom; varying vec3 vRest; varying vec3 vRestUp;${sheet ? ' uniform sampler2D sheet; uniform vec2 sheetSize;' : ''}
+      float edgeLimit(float y) { float f = clamp((edgeFrom.z - y) * edgeFrom.w, 0.0, 1.0) * 15.0, v = edgeWide[0]; for (int i = 0; i < 15; i++) v += (edgeWide[i + 1] - edgeWide[i]) * clamp(f - float(i), 0.0, 1.0); return v; }
       float dot3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
       float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dot3(i), dot3(i + vec3(1,0,0)), f.x), mix(dot3(i + vec3(0,1,0)), dot3(i + vec3(1,1,0)), f.x), f.y), mix(mix(dot3(i + vec3(0,0,1)), dot3(i + vec3(1,0,1)), f.x), mix(dot3(i + vec3(0,1,1)), dot3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       float folds(vec3 p) { return cloud(p * vec3(16.0, 7.0, 16.0)) * 0.7 + cloud(p * vec3(38.0, 17.0, 38.0)) * 0.3; }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = folds(vRest) * 0.012 * ${crease.toFixed(2)}; float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${lining ? 'if (!gl_FrontFacing) diffuseColor.rgb = lining;' : ''}${edge ? ` ${lining ? 'else ' : ''}if (${edge.test}) diffuseColor.rgb = edgeColor;` : ''} ${sheet ? 'float side = smoothstep(0.6, 0.9, abs(normalize(vRestUp).x)); diffuseColor.rgb *= mix(texture2D(sheet, vec2(vRest.x, -vRest.y) / sheetSize + 0.5).rgb, texture2D(sheet, vec2(vRest.z, -vRest.y) / sheetSize + 0.5).rgb, side);' : ''} diffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${sheen ? `float fuzz = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0); diffuseColor.rgb += (diffuseColor.rgb * 1.5 + 0.012) * fuzz * ${sheen.toFixed(2)}${lining ? ' * (gl_FrontFacing ? 1.0 : 0.3)' : ''};` : ''} totalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = folds(vRest) * 0.012 * weave.y; float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nbool inside = weave.w > 0.5 && !gl_FrontFacing; if (inside) diffuseColor.rgb = lining; else if (edgeFrom.w > 0.0 && vRest.z > edgeFrom.x && vRest.y > edgeFrom.y && abs(vRest.x) < edgeLimit(vRest.y)) diffuseColor.rgb = edgeColor; ${sheet ? 'float side = smoothstep(0.6, 0.9, abs(normalize(vRestUp).x)); diffuseColor.rgb *= mix(texture2D(sheet, vec2(vRest.x, -vRest.y) / sheetSize + 0.5).rgb, texture2D(sheet, vec2(vRest.z, -vRest.y) / sheetSize + 0.5).rgb, side);' : ''} diffuseColor.rgb *= 1.0 - weave.x * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat fuzz = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0); diffuseColor.rgb += (diffuseColor.rgb * 1.5 + 0.012) * fuzz * weave.z * (inside ? 0.3 : 1.0); totalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;`);      // 윤기: 비스듬히 보이는 가장자리가 밝아진다. 안감 쪽은 줄인다
   };
-  // three 는 onBeforeCompile 의 글이 같으면 같은 셰이더로 여긴다. 옷감마다 넣는 글이 다르므로 이름표를 따로 붙인다
-  const key = ['cloth', knit, crease, !!sheet, !!lining, sheen, edge ? edge.test : ''].join('|'); m.customProgramCacheKey = () => key;
+  m.customProgramCacheKey = () => (sheet ? 'cloth-print' : 'cloth');
   return m;
 }
 /** 사진에서 턱 아래, 가슴께의 옷 색을 잰다. 살색과 비슷하면(옷이 안 보이면) null */

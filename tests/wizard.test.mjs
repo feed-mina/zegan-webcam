@@ -1,15 +1,14 @@
 // 마법사 의상: 재는 도구, 옷감, 그리고 통으로 만든 가짜 몸에 한 벌을 지어 보기
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { cloth, COLORS, fields, limbs, OUTFITS } from '../src/whole/clothes.js'; import { curve, evenLine, evenRing, follow, hat, pairOf, robe, sheet, WIZARD } from '../src/whole/wizard.js';
+import { cloth, COLORS, fields, limbs, OUTFITS, sew } from '../src/whole/clothes.js'; import { evenLine, evenRing, follow, hat, pairOf, robe, sheet, WIZARD } from '../src/whole/wizard.js';
 const J = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'gnm-joints.json'))), joint = (n) => J.joints.slice(J.names.indexOf(n) * 3, J.names.indexOf(n) * 3 + 3), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const near = (a, b, e, why) => assert.ok(Math.abs(a - b) < e, `${why || ''} ${a} ~ ${b}`), rig = [...J.rigJoints], slot = (name) => rig.indexOf(J.names.indexOf(name));
 
-test('둘레와 줄의 빈 칸은 가까운 값으로 채우고, 곡선은 세 값으로 맞춘다', () => {
+test('둘레와 줄의 빈 칸은 가까운 값으로 채우고 고르게 편다', () => {
   assert.deepEqual([...evenRing([2, 2, 2, 2, 2, 2], 0)], [2, 2, 2, 2, 2, 2], '고른 값은 그대로다');
   const ring = evenRing([0, 0, 0, 3, 0, 0, 0, 0], 0, 0); assert.deepEqual([...ring], [3, 3, 3, 3, 3, 3, 3, 3], '하나만 재어도 둘레를 다 채운다'); assert.deepEqual([...evenRing([0, 0, 0], 0)], [0, 0, 0], '잰 것이 없으면 빈 그대로다');
   const round = evenRing([1, 0, 0, 0, 0, 5], 0, 0); near(round[0], 1, 1e-6); near(round[5], 5, 1e-6); assert.ok(round[1] > 0.9 && round[1] < 5.1 && round[4] > 0.9 && round[4] < 5.1, '둘레는 끝과 처음이 이어진다');
   const line = evenLine([-9, -9, 4, -9, 8, -9], -9, 0); assert.deepEqual([...line], [4, 4, 4, 4, 8, 8], '줄은 양 끝이 이어지지 않는다'); const soft = evenLine([0, 0, 6, 0, 0], 99, 1); assert.ok(soft[2] < 6 && soft[1] > 0 && soft[0] < soft[1], '이웃과 고르게 편다');
-  const xs = [0, 0.1, 0.2, 0.3, 0.4], fit = curve(xs, xs.map((x) => 0.05 + 0.3 * x - 0.8 * x * x)); near(fit[0], 0.05, 1e-6); near(fit[1], 0.3, 1e-5); near(fit[2], -0.8, 1e-4); assert.deepEqual(curve([1, 1, 1], [2, 4, 6]), [4, 0, 0], '맞출 수 없으면 평균으로 둔다');
 });
 
 test('목도리의 다른 줄은 고른 색이 밝으면 짙게, 어두우면 밝게 짝짓는다', () => {
@@ -30,13 +29,30 @@ test('통이 따라갈 뼈: 허리 위는 등뼈, 아래는 두 다리, 무릎 �
   assert.ok(sum(along(0, 1.15), /spine/) > 0.99, '가슴은 등뼈만'); assert.ok(sum(along(0.1, 0.6), /^left_leg$/) > 0.8 && sum(along(-0.1, 0.6), /^right_leg$/) > 0.8, '허벅지는 제 쪽 다리'); assert.ok(sum(along(0.12, 0.2), /^left_knee$/) > 0.8, '정강이는 무릎 아래 뼈'); near(sum(along(0, 0.6), /^left_/), sum(along(0, 0.6), /^right_/), 1e-6, '가운데는 두 다리가 반씩');
 });
 
-test('옷감은 넣는 것이 다르면 셰이더도 따로 쓰고, 안감과 띠와 윤기는 달라고 한 옷감에만 들어간다', () => {
+test('옷감은 모두 셰이더 하나를 함께 쓰고, 옷감마다 다른 값(짜임, 주름, 윤기, 안감, 앞섶의 띠)은 값으로만 넘긴다', () => {
   const shade = (m) => { const s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <normal_fragment_maps>\n#include <color_fragment>\n#include <emissivemap_fragment>' }; m.onBeforeCompile(s); return s; };
-  const plain = cloth([50, 52, 80]), lined = cloth([50, 52, 80], { lining: [102, 62, 136] }), shiny = cloth([50, 52, 80], { sheen: 0.9 }), banded = cloth([50, 52, 80], { lining: [102, 62, 136], edge: { color: [202, 164, 92], test: 'vRest.y > 1.0' } }), other = cloth([50, 52, 80], { lining: [102, 62, 136], edge: { color: [202, 164, 92], test: 'vRest.y > 1.1' } });
-  const keys = [plain, lined, shiny, banded, other, cloth([50, 52, 80], { crease: 0.1 }), cloth([50, 52, 80], { knit: 0.2 })].map((m) => m.customProgramCacheKey()); assert.equal(new Set(keys).size, keys.length, '넣는 것이 다르면 이름표도 다르다'); assert.equal(cloth([9, 9, 9], { lining: [1, 2, 3] }).customProgramCacheKey(), lined.customProgramCacheKey(), '색만 다르면 같은 셰이더를 쓴다');
-  assert.doesNotMatch(shade(plain).fragmentShader, /gl_FrontFacing|edgeColor|fuzz/); const inside = shade(lined); assert.match(inside.fragmentShader, /if \(!gl_FrontFacing\) diffuseColor\.rgb = lining;/); near(inside.uniforms.lining.value.r, lin(102), 1e-6); near(inside.uniforms.lining.value.b, lin(136), 1e-6);
-  const band = shade(banded); assert.match(band.fragmentShader, /else if \(vRest\.y > 1\.0\) diffuseColor\.rgb = edgeColor;/); near(band.uniforms.edgeColor.value.r, lin(202), 1e-6); assert.match(shade(shiny).fragmentShader, /fuzz \* 0\.90;/); assert.match(shade(cloth([1, 1, 1], { sheen: 0.5, lining: [2, 2, 2] })).fragmentShader, /fuzz \* 0\.50 \* \(gl_FrontFacing \? 1\.0 : 0\.3\);/, '안감 쪽은 윤기를 줄인다');
-  const dyed = cloth([255, 255, 255], { tinted: true }); assert.ok(dyed.vertexColors && !plain.vertexColors); assert.deepEqual(dyed.color.toArray(), [1, 1, 1]);
+  const wide = Array.from({ length: 16 }, (_, i) => 0.06 + i * 0.004), plain = cloth([50, 52, 80]), lined = cloth([50, 52, 80], { lining: [102, 62, 136] }), shiny = cloth([50, 52, 80], { sheen: 0.9 }), banded = cloth([50, 52, 80], { lining: [102, 62, 136], edge: { color: [202, 164, 92], front: 0.05, above: 0.9, from: 1.4, span: 0.5, wide } }), dyed = cloth([255, 255, 255], { tinted: true });
+  // 옷감마다 셰이더를 따로 만들면 옷을 처음 고를 때 그만큼 화면이 멈춘다. 그래서 이름표도, 셰이더의 글도 하나여야 한다
+  const all = [plain, lined, shiny, banded, dyed, cloth([50, 52, 80], { crease: 0.1 }), cloth([50, 52, 80], { knit: 0.2 })]; assert.deepEqual([...new Set(all.map((m) => m.customProgramCacheKey()))], ['cloth'], '넣는 값이 달라도 이름표는 하나다'); assert.equal(new Set(all.map((m) => shade(m).fragmentShader)).size, 1, '셰이더의 글이 같다'); assert.equal(new Set(all.map((m) => shade(m).vertexShader)).size, 1);
+  const printed = cloth([1, 1, 1], { print: { data: new Uint8Array(16), width: 2, height: 2, metres: [0.3, 0.3] } }); assert.equal(printed.customProgramCacheKey(), 'cloth-print', '사진에서 뜬 무늬를 입힌 옷감만 따로 쓴다'); assert.match(shade(printed).fragmentShader, /texture2D\(sheet/); assert.doesNotMatch(shade(plain).fragmentShader, /texture2D\(sheet/);
+  // 값: weave 는 (짜임, 주름, 윤기, 안감이 있는지)
+  const weave = (m) => shade(m).uniforms.weave.value.toArray(); assert.deepEqual(weave(plain).map((v) => +v.toFixed(4)), [0.05, 0.35, 0, 0]); assert.equal(weave(lined)[3], 1); near(weave(shiny)[2], 0.9, 1e-6); near(weave(all[5])[1], 0.1, 1e-6); near(weave(all[6])[0], 0.2, 1e-6);
+  near(shade(lined).uniforms.lining.value.r, lin(102), 1e-6); near(shade(lined).uniforms.lining.value.b, lin(136), 1e-6);
+  const band = shade(banded).uniforms, none = shade(plain).uniforms; near(band.edgeColor.value.r, lin(202), 1e-6); assert.deepEqual(band.edgeFrom.value.toArray().map((v) => +v.toFixed(4)), [0.05, 0.9, 1.4, 2], '앞, 위, 표가 시작하는 높이, 표의 길이(나눈 값)'); assert.equal(band.edgeWide.value.length, 16); wide.forEach((v, i) => near(band.edgeWide.value[i], v, 1e-6));
+  assert.equal(none.edgeFrom.value.w, 0, '띠가 없는 옷감은 띠를 그리지 않는다'); assert.ok(none.edgeWide.value.every((v) => v === 0)); assert.equal(none.edgeWide.value.length, 16);
+  const text = shade(plain).fragmentShader; assert.match(text, /uniform float edgeWide\[16\];/); assert.match(text, /bool inside = weave\.w > 0\.5 && !gl_FrontFacing; if \(inside\) diffuseColor\.rgb = lining;/); assert.match(text, /else if \(edgeFrom\.w > 0\.0 && vRest\.z > edgeFrom\.x && vRest\.y > edgeFrom\.y && abs\(vRest\.x\) < edgeLimit\(vRest\.y\)\) diffuseColor\.rgb = edgeColor;/); assert.match(text, /fuzz \* weave\.z \* \(inside \? 0\.3 : 1\.0\)/, '안감 쪽은 윤기를 줄인다');
+  assert.ok(dyed.vertexColors && !plain.vertexColors); assert.deepEqual(dyed.color.toArray(), [1, 1, 1]);
+});
+
+test('천을 펼 때 잡아 둔 가장자리는 제자리에 남는다: 앞섶이 허리에서 둥글게 말리지 않는다', () => {
+  const body = person(), P = body.identityVertices, part = limbs(body), field = Float32Array.from(fields(body, part, { sleeve: 0 }).shirt, (f, v) => (part.arm[v] > 0.3 ? -1 : Math.min(f, P[v * 3 + 2] > 0 ? Math.abs(P[v * 3]) - 0.06 : 1))), make = (o) => sew(body, field, { gap: () => 0.02, hem: 0.004, ...o }).attributes.position.array;
+  const still = make({ loose: 0 }), free = make({ loose: 30 }), held = make({ loose: 30, pin: () => 1 }), half = make({ loose: 30, pin: () => 0.5 }), g = sew(body, field, { gap: () => 0.02, hem: 0.004, loose: 0 }), index = g.index.array, n = still.length / 3; assert.equal(free.length, still.length); assert.equal(held.length, still.length);
+  // 가장자리의 점: 접어 넣은 밑단(맨 끝 줄)과 세모를 함께 쓰는 점들
+  const use = new Map(); for (let i = 0; i < index.length; i += 3) for (let e = 0; e < 3; e++) { const a = index[i + e], b = index[i + (e + 1) % 3], k = Math.min(a, b) + '_' + Math.max(a, b); use.set(k, (use.get(k) || 0) + 1); }
+  const fold = new Set(); for (const [k, c] of use) if (c === 1) k.split('_').forEach((v) => fold.add(+v)); const rim = new Set(); for (let i = 0; i < index.length; i += 3) { const t = [index[i], index[i + 1], index[i + 2]]; if (t.some((v) => fold.has(v))) t.forEach((v) => { if (!fold.has(v)) rim.add(v); }); } assert.ok(rim.size > 60 && rim.size < n / 3, `${rim.size}`);
+  const moved = (a, v) => Math.hypot(a[v * 3] - still[v * 3], a[v * 3 + 1] - still[v * 3 + 1], a[v * 3 + 2] - still[v * 3 + 2]), sum = (a) => [...rim].reduce((t, v) => t + moved(a, v), 0);
+  for (const v of rim) assert.ok(moved(held, v) < 1e-6, `잡아 둔 가장자리가 움직였다: ${moved(held, v)}`); assert.ok([...rim].filter((v) => moved(free, v) > 0.001).length > rim.size * 0.25, '잡지 않으면 가장자리가 펴지며 움직인다'); assert.ok(sum(half) < sum(free) * 0.9 && sum(half) > 0, '반만 잡으면 덜 움직인다');
+  let inner = 0; for (let v = 0; v < n; v++) if (!rim.has(v) && !fold.has(v) && moved(held, v) > 0.0005) inner++; assert.ok(inner > 20, '가장자리를 잡아도 안쪽의 천은 펴진다');
 });
 
 test('넓은 겉소매 속의 팔에는 속옷의 소매를 두지 않는다: 어깨와 손목 쪽만 남긴다', () => {
@@ -84,11 +100,25 @@ test('마법사 옷 한 벌: 어깨에서 발목까지 덮고 앞이 열려 있�
   // 넓은 소매 속의 팔만 그리지 않는다
   const a = joint('left_arm'), e = joint('left_elbow'), U = Math.hypot(...e.map((v, i) => v - a[i])); let hid = 0; for (let v = 0; v < body.vertexCount; v++) { const d = [0, 1, 2].reduce((s, i) => s + (skin[v * 3 + i] - a[i]) * (e[i] - a[i]) / U, 0); if (!made.hidden[v]) { if (part.arm[v] > 0.5 && skin[v * 3] > 0) assert.ok(d < 0.18 || d > U + 0.08, `가려져야 할 팔: ${d}`); continue; } hid++; assert.ok(part.arm[v] > 0.5, '몸통과 다리는 그대로 그린다'); if (skin[v * 3] > 0) assert.ok(d > 0.17 && d < U + 0.09, `${d}`); }
   assert.ok(hid > 40, `${hid}`);
+  // 윗부분(금색 띠를 그리는 옷감)은 허리 아래까지 내려와 긴 자락 속에 들어간다: 허리에 틈이 보이지 않는다
+  const shade = (m) => { const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; m.onBeforeCompile(s); return s.uniforms; }, waist = hips[1] + 0.10, coats = made.parts.filter(([, m]) => shade(m).edgeFrom.value.w > 0); assert.equal(coats.length, 1, '앞섶의 띠는 윗부분 하나에만 그린다');
+  const [coat, wool] = coats[0], cp = coat.attributes.position.array, edge = shade(wool); assert.ok(spread(coat)[0][1] < waist - 0.05, `윗부분의 밑단: ${spread(coat)[0][1]} < ${waist}`); const bin = (x, z) => ((Math.round((Math.atan2(x, z - hips[2]) / Math.PI / 2 + 1) * 24) % 24) + 24) % 24, inR = new Float32Array(24), outR = new Float32Array(24).fill(9); for (let i = 0; i < cp.length; i += 3) if (cp[i + 1] < waist - 0.035 && cp[i + 1] > waist - 0.07) { const k = bin(cp[i], cp[i + 2]); inR[k] = Math.max(inR[k], Math.hypot(cp[i], cp[i + 2] - hips[2])); } for (let i = 0; i < p.length; i += 3) if (p[i + 1] < waist - 0.03 && p[i + 1] > waist - 0.08) { const k = bin(p[i], p[i + 2]); outR[k] = Math.min(outR[k], Math.hypot(p[i], p[i + 2] - hips[2])); }
+  let tucked = 0; for (let k = 0; k < 24; k++) if (inR[k] > 0 && outR[k] < 9) { tucked++; assert.ok(inR[k] < outR[k] + 0.002, `자락 속에 들어간 밑단은 자락보다 안쪽이다 (${k}): ${inR[k]} < ${outR[k]}`); } assert.ok(tucked >= 16, `${tucked}`);
+  // 띠의 표: 허리에서 잰 앞섶의 자리에서 1.5cm 바깥까지. 긴 자락의 띠는 그 자리에서 같은 너비로 이어지고, 자락의 가장자리는 띠 밑에 숨는다
+  const wide = [...edge.edgeWide.value], [, above, from, per] = edge.edgeFrom.value.toArray(); assert.ok(wide.every((v) => v > 0.04 && v < 0.2), `${wide}`); near(above, waist - 0.03, 1e-6); near(from - 1 / per, waist - 0.015, 1e-6, '표는 허리 바로 아래까지');
+  let lap = 9; for (let i = 0; i < cp.length; i += 3) if (cp[i + 2] > neck[2] + 0.02 && Math.abs(cp[i + 1] - waist) < 0.008) lap = Math.min(lap, Math.abs(cp[i])); const at = (y) => { const f = Math.max(0, Math.min(1, (from - y) * per)) * 15, k = Math.min(14, Math.floor(f)); return wide[k] + (wide[k + 1] - wide[k]) * (f - k); }; near(at(waist), lap + 0.015, 0.003, '허리에서 띠의 바깥 끝');
+  const gold = made.parts.filter(([, m]) => Math.abs(m.color.r - lin(WIZARD.trim[0])) < 1e-6), strips = gold.filter(([g]) => g.attributes.position.count === 4 * 41); assert.equal(strips.length, 2, '긴 자락의 앞 띠는 양쪽에 하나씩');
+  for (const [g] of strips) { const q = g.attributes.position.array, xs = []; for (let i = 0; i < q.length; i += 3) if (Math.abs(q[i + 1] - waist) < 1e-6) xs.push(Math.abs(q[i])); assert.equal(xs.length, 4); const a = Math.min(...xs), b = Math.max(...xs); near(a, lap, 0.004, '띠의 안쪽 끝이 윗부분의 앞섶과 만난다'); near(b, at(waist), 0.004, '띠의 바깥 끝도 윗부분의 띠와 만난다'); assert.ok(gap > a + 0.002 && gap < b, `자락의 가장자리(${gap})는 띠(${a}~${b}) 밑에 숨는다`); }
+  // 넓은 소매마다 금색 고리가 둘: 소매 끝과, 어깨에서 조금 내려온 자리
+  const arm = (s) => { const A = joint(s + '_arm'), H = joint(s + '_hand'), L = Math.hypot(...H.map((v, i) => v - A[i])); return (x, y, z) => [x - A[0], y - A[1], z - A[2]].reduce((t, v, i) => t + v * (H[i] - A[i]) / L, 0); };
+  for (const s of ['left', 'right']) { const along = arm(s), rings = gold.filter(([g]) => g.attributes.position.count === 48 * 3 && (g.attributes.position.array[0] > 0) === (s === 'left')).map(([g]) => { const q = g.attributes.position.array; let t = 0; for (let i = 0; i < q.length; i += 3) t += along(q[i], q[i + 1], q[i + 2]) / (q.length / 3); return t; }).sort((a, b) => a - b); assert.equal(rings.length, 2, s); assert.ok(rings[0] > 0.16 && rings[0] < 0.22, `위쪽 고리: ${rings[0]}`); assert.ok(rings[1] > 0.4, `소매 끝의 고리: ${rings[1]}`); }
+  // 조끼는 속옷보다 길다: 조끼 아래로 속옷의 밑단이 흰 선으로 보이지 않는다
+  const vests = made.parts.filter(([, m]) => Math.abs(m.color.r - lin(WIZARD.vest[0])) < 1e-6 && Math.abs(m.color.b - lin(WIZARD.vest[2])) < 1e-6); assert.equal(vests.length, 1); assert.ok(spread(vests[0][0])[0][1] < hips[1] - 0.045 - 0.006, `조끼의 밑단: ${spread(vests[0][0])[0][1]} (속옷의 밑단: ${hips[1] - 0.045})`);
 });
 
 test('마법사 옷의 색: 옷 색은 로브에, 포인트 색은 안감과 목도리의 줄에 들어간다', () => {
   const body = person(), shade = (m) => { const s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <normal_fragment_maps>\n#include <color_fragment>\n#include <emissivemap_fragment>' }; m.onBeforeCompile(s); return s; };
-  const look = (o) => { const { parts } = robe(body, body.identityVertices, o), lined = parts.filter(([, m]) => shade(m).uniforms.lining), knit = parts.filter(([g]) => g.attributes.color); return { parts, lined, knit, inks: new Set(knit.flatMap(([g]) => { const c = g.attributes.color.array, out = []; for (let i = 0; i < c.length; i += 3) out.push([c[i], c[i + 1], c[i + 2]].map((v) => v.toFixed(4)).join()); return out; })) }; };
+  const look = (o) => { const { parts } = robe(body, body.identityVertices, o), lined = parts.filter(([, m]) => shade(m).uniforms.weave.value.w > 0.5), knit = parts.filter(([g]) => g.attributes.color); return { parts, lined, knit, inks: new Set(knit.flatMap(([g]) => { const c = g.attributes.color.array, out = []; for (let i = 0; i < c.length; i += 3) out.push([c[i], c[i + 1], c[i + 2]].map((v) => v.toFixed(4)).join()); return out; })) }; };
   const first = look({}), dyed = look({ robe: COLORS.red, accent: COLORS.green }), ink = (c) => c.map((v) => lin(v).toFixed(4)).join();
   assert.ok(first.lined.length >= 4, '윗부분, 자락, 두 소매에 안감이 있다'); for (const [, m] of first.lined) { near(m.color.r, lin(WIZARD.robe[0]), 1e-6); near(shade(m).uniforms.lining.value.b, lin(WIZARD.accent[2]), 1e-6); } for (const [, m] of dyed.lined) { near(m.color.r, lin(COLORS.red[0]), 1e-6); near(shade(m).uniforms.lining.value.g, lin(COLORS.green[1]), 1e-6); }
   assert.equal(first.knit.length, 3); assert.deepEqual([...first.inks].sort(), [ink(WIZARD.accent), ink(WIZARD.pale)].sort(), '목도리는 두 색의 줄무늬다'); assert.deepEqual([...dyed.inks].sort(), [ink(COLORS.green), ink(pairOf(COLORS.green))].sort()); assert.deepEqual([...look({ accent: COLORS.yellow }).inks].sort(), [ink(COLORS.yellow), ink([58, 56, 70])].sort(), '밝은 색에는 짙은 줄을 짝짓는다');
