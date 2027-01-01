@@ -12,9 +12,9 @@ export async function make(folder = 'src') {
 }
 const HERE = ['http://localhost:5173', 'http://127.0.0.1:5173'], ME = path.join(here, 'anime/model/me.vrm'); let making = false;
 /** 내 모습 숫자를 받아 me.vrm 을 만든다. 사진은 오지 않는다. 이 화면에서 온 부탁만 듣고, 한 번에 하나만 만든다 */
-function mine(req, res) {
+export function mine(req, res, from = HERE) {
   const say = (code, text) => { res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(text); };
-  if (!HERE.includes(req.headers.origin)) return say(403, '이 화면에서만 만들 수 있어요');
+  if (!from.includes(req.headers.origin)) return say(403, '이 화면에서만 만들 수 있어요');
   if (req.method === 'DELETE') { fs.rmSync(ME, { force: true }); return say(200, 'ok'); }
   let body = ''; req.on('data', (d) => { body += d; if (body.length > 5000) req.destroy(); }); req.on('end', () => {
     if (making) return say(409, '이미 만드는 중이에요'); making = true;
@@ -23,10 +23,13 @@ function mine(req, res) {
   });
 }
 const toRoom = process.argv.includes('--room');
-if (toRoom && !fs.existsSync(path.join(here, 'anime/model/person.vrm'))) {
+/** 캐릭터 파일이 없으면 만든다 */
+export async function person() {
+  if (fs.existsSync(path.join(here, 'anime/model/person.vrm'))) return;
   console.log('캐릭터를 처음 한 번 만들어요. 약 64MB를 받아서 조금 걸려요.');
-  const { make: person } = await import('./anime/make.mjs'), file = await person(); fs.mkdirSync(path.join(here, 'anime/model'), { recursive: true }); fs.writeFileSync(path.join(here, 'anime/model/person.vrm'), file);
+  const { make: body } = await import('./anime/make.mjs'), file = await body(); fs.mkdirSync(path.join(here, 'anime/model'), { recursive: true }); fs.writeFileSync(path.join(here, 'anime/model/person.vrm'), file);
 }
+if (toRoom) await person();
 if (toRoom || process.argv.includes('--serve')) {
   http.createServer(async (req, res) => {
     const folder = { '/': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth' }[req.url.split('?')[0]];

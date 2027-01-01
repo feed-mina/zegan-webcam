@@ -28,6 +28,9 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
 [hidden]{display:none!important}a{color:inherit}@media(max-width:640px){#webcam{width:104px;right:10px;top:76px}#themes button{font-size:14px;line-height:1.2;word-break:keep-all}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
   #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; color: inherit; }
+/* 핸드폰: 버튼은 한 줄로 밀어 보고, 꾸미기 상자는 누를 때만 연다. 그래야 방과 사람이 보인다 */
+#dress{display:none}
+@media(max-width:640px){#tools{flex-wrap:nowrap;justify-content:flex-start;width:100%;overflow-x:auto;scrollbar-width:none}#tools button{flex:none;white-space:nowrap}#mePanel:not(.open){display:none}#mePanel:not([hidden])~footer #dress{display:block}footer{left:8px;right:8px}footer p{font-size:11px;line-height:1.35}#webcam{width:88px}}
 </style>
 </head>
 <body>
@@ -58,6 +61,7 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="real" type="button" aria-pressed="false">캐릭터에 내 얼굴 얹기</button>
   <button id="center" type="button" hidden>지금을 정면으로</button>
     <button id="arms" type="button" aria-pressed="true" hidden>몸도 따라 하기</button>
+    <button id="dress" type="button" aria-pressed="false">꾸미기</button>
     <button id="near" type="button">가까이 보기</button>
     <button id="light" type="button" aria-pressed="false">가볍게</button>
     <button id="copy" type="button">상태 복사</button>

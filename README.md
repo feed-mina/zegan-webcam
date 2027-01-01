@@ -128,6 +128,8 @@ npm run room
 
 **내 방**은 폰으로 찍은 진짜 방이에요. 찍은 파일을 [scan/README.md](scan/README.md)대로 다듬어 두면 테마 줄에 버튼이 생겨요.
 
+안드로이드 핸드폰이면 앱 없이 크롬만으로도 찍을 수 있어요. 내 서버(VPS)에 올려 핸드폰으로 들어가는 방법은 [deploy/README.md](deploy/README.md)에 있어요.
+
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - **캐릭터에 내 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
@@ -190,8 +192,9 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
+npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html 다시 만들기
-npm test         # 시험 134개 돌리기 (4분쯤)
+npm test         # 시험 145개 돌리기 (4분쯤)
 ```
 
 | 파일 | 하는 일 |
@@ -223,6 +226,9 @@ npm test         # 시험 134개 돌리기 (4분쯤)
 | `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
 | `src/room/seat.js`, `assets/` | 마법사 서재처럼 앉아서 보는 장면과 그 재료예요 |
 | `src/room/scan.js` | 폰으로 찍어 다듬은 내 방을 그려요 |
+| `src/phone/` | 핸드폰 크롬의 AR로 방을 찍어 점을 모으는 화면이에요 (`gather.js`는 점 모으기, `eye.js`는 카메라와 거리 읽기) |
+| `server.mjs`, `src/door/` | 내 서버에서 비밀번호를 묻고, 받은 방을 다듬어요 |
+| `deploy/` | VPS에 올리는 파일과 안내예요 |
 | `scan/tidy.py` | 폰 스캔을 다듬어요 (Open3D) |
 | `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
 
