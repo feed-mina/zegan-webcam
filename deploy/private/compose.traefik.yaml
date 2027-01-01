@@ -1,0 +1,22 @@
+# 나: 서버에 이미 Traefik 이 80, 443 번과 https 를 맡고 있을 때. 바깥으로 번호를 열지 않고 꼬리표만 단다.
+#   docker compose -f compose.traefik.yaml up -d --build
+name: zegan-private
+services:
+  app:
+    build: { context: ../.., dockerfile: deploy/private/Dockerfile }
+    init: true
+    restart: unless-stopped
+    environment:
+      SITE_PASSWORD: ${SITE_PASSWORD:?.env 에 SITE_PASSWORD 를 적어 주세요}
+    volumes: [model:/app/anime/model, cache:/app/anime/cache, room:/app/scan/out]
+    mem_limit: 8g
+    cpus: 3
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.zegan-private.rule=Host(`${SITE_ADDRESS:?.env 에 SITE_ADDRESS 를 적어 주세요}`)
+      - traefik.http.routers.zegan-private.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.zegan-private.tls=true
+      - traefik.http.routers.zegan-private.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.zegan-private.loadbalancer.server.port=8080
+volumes: { model: {}, cache: {}, room: {} }

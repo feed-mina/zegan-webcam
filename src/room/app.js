@@ -113,7 +113,6 @@ function dress() {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.6, 12), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); post.position.y = 0.8; post.userData.part = 'chara'; stand.add(shade, post);
 }
 
-$('dress').onclick = () => press('dress', $('mePanel').classList.toggle('open'));
 let saved = null; try { saved = localStorage.getItem('room-theme'); if (localStorage.getItem('room-light')) setLight(true); } catch { /* 기본 테마로 시작한다 */ }
 home.float(0); setTheme(ALL[saved] && !(saved in SCANS) ? saved : 'cozy', true); showHint(); requestAnimationFrame(tick);
 // 내 컴퓨터에 다듬어 둔 방이 있을 때만 "내 방"을 보여 준다. 지난번에 골라 두었으면 바로 연다

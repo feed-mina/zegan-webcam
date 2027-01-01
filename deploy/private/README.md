@@ -1,6 +1,8 @@
-# 내 서버(VPS)에 올리고 핸드폰으로 쓰기
+# 내 방 찍기 서버를 VPS에 올리기
 
 핸드폰 크롬으로 내 주소에 들어가 **방을 찍어 3D 방으로 만들고**, 그 방에 3D 나를 세워요. 비밀번호를 아는 사람만 들어올 수 있어요.
+
+방을 찍지 않고 방 화면만 누구나 보게 하려면 [deploy/README.md](../README.md)를 봐요. 둘을 함께 켜도 돼요.
 
 ## 필요한 것
 
@@ -8,15 +10,19 @@
 - 주소: 내 도메인을 VPS에 연결해요. 도메인이 없으면 관리 화면에 나오는 서버 이름(`srv`로 시작하는 주소)을 써요.
 - 핸드폰: [구글 목록](https://developers.google.com/ar/devices)에 **Supports Depth API**라고 적힌 안드로이드 폰과 크롬. 갤럭시 S25 울트라가 들어 있어요.
 
-## 1. 겹치는 것이 없는지 보기
+## 1. 어느 방식인지 고르기
 
-VPS에 이미 다른 사이트가 있으면 80번과 443번 문을 쓰고 있을 수 있어요. VPS에서 이렇게 봐요.
+VPS에서 이렇게 봐요.
 
 ```bash
-sudo ss -tlnp | grep -E ':(80|443) '
+docker ps --format "{{.Names}}  {{.Ports}}"
 ```
 
-아무것도 안 나오면 다음으로 가요. **무언가 나오면 멈춰요.** 그대로 켜면 지금 쓰는 사이트와 부딪혀요.
+- `:80->`나 `:443->`이 없고 `traefik`이라는 이름도 없으면 **가** 방식이에요.
+- 이름에 `traefik`이 들어간 상자가 있으면 **나** 방식이에요.
+- 다른 상자가 `:80->`이나 `:443->`을 쓰고 있으면 멈춰요. 그대로 켜면 지금 쓰는 사이트와 부딪혀요.
+
+주소는 공개용 방 화면([deploy/README.md](../README.md))과 **다른 것**을 써요. 예: `myroom.내도메인`. 도메인 관리 화면에서 A 레코드를 VPS의 IP로 연결해요.
 
 ## 2. 받기
 
@@ -25,7 +31,7 @@ git clone https://github.com/feed-mina/zegan-webcam.git
 ```
 
 ```bash
-cd zegan-webcam/deploy && cp .env.example .env
+cd zegan-webcam/deploy/private && cp .env.example .env
 ```
 
 ## 3. 주소와 비밀번호 적기
@@ -42,7 +48,11 @@ nano .env
 
 `SITE_ADDRESS=` 뒤에 주소(`https://`는 빼요), `SITE_PASSWORD=` 뒤에 비밀번호를 적고 저장해요. 이 파일은 저장소에 올라가지 않아요.
 
+**나** 방식이면 `TRAEFIK_ENTRYPOINT`와 `TRAEFIK_CERTRESOLVER`도 맞춰요. 찾는 법은 [deploy/README.md](../README.md)의 3-다에 있어요.
+
 ## 4. 켜기
+
+**나** 방식이면 여기부터 모든 `docker compose` 뒤에 `-f compose.traefik.yaml`을 붙여요.
 
 ```bash
 docker compose up -d --build

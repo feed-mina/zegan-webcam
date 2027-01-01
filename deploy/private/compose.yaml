@@ -1,12 +1,13 @@
-# 켜기: deploy 폴더에서  docker compose up -d --build
-name: zegan
+# 가: 80, 443 번을 쓰는 프로그램이 없을 때. https 까지 맡는다.
+#   docker compose up -d --build
+name: zegan-private
 services:
   app:
-    build: { context: .., dockerfile: deploy/Dockerfile }
+    build: { context: ../.., dockerfile: deploy/private/Dockerfile }
     init: true
     restart: unless-stopped
     environment:
-      SITE_PASSWORD: ${SITE_PASSWORD:?deploy/.env 에 SITE_PASSWORD 를 적어 주세요}
+      SITE_PASSWORD: ${SITE_PASSWORD:?.env 에 SITE_PASSWORD 를 적어 주세요}
     volumes: [model:/app/anime/model, cache:/app/anime/cache, room:/app/scan/out]
     mem_limit: 8g
     cpus: 3
@@ -16,7 +17,7 @@ services:
     restart: unless-stopped
     depends_on: [app]
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?deploy/.env 에 SITE_ADDRESS 를 적어 주세요}
+      SITE_ADDRESS: ${SITE_ADDRESS:?.env 에 SITE_ADDRESS 를 적어 주세요}
     ports: ["80:80", "443:443"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
 volumes: { model: {}, cache: {}, room: {}, caddy: {} }

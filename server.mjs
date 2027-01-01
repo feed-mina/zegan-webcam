@@ -3,9 +3,9 @@
  *
  *     SITE_PASSWORD='긴 비밀번호' node server.mjs      # http://localhost:8080
  *
- * https 는 앞에 선 Caddy 가 맡는다 (deploy/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
+ * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
-import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
 import { make, mine, person } from './build.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
 const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
@@ -70,7 +70,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return html(res, 200, door('home.html')); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
       const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at];
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
-      if (!PAGES[at]) return text(res, 404, '없는 주소예요'); if (!pages.has(at)) pages.set(at, page(PAGES[at]).catch((e) => { pages.delete(at); throw e; })); html(res, 200, await pages.get(at));
+      if (!PAGES[at]) return text(res, 404, '없는 주소예요'); if (!pages.has(at)) pages.set(at, page(PAGES[at]).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(at); throw e; })); const [plain, small] = await pages.get(at), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });
     } catch (error) { console.error(error); if (!res.headersSent) text(res, 500, '서버에서 문제가 생겼어요'); else res.destroy(); }
   });
 }
