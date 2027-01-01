@@ -1,7 +1,7 @@
 /* "3D 나로 바꾸기" 단추와 고르는 칸. 캐릭터 화면과 방 화면이 함께 쓴다. */
 import { COLOR_NAMES } from './clothes.js';
 /** 고르는 칸과 3D 나의 바람(wish) 이름. 고른 것은 KEPT 라는 이름으로 이 브라우저에 남긴다 */
-export const CHOICES = { me_hair: 'hair', me_fringe: 'fringe', me_outfit: 'outfit', me_color: 'color', me_bottom: 'bottom', me_print: 'print', me_doll: 'doll', me_height: 'height', me_build: 'build', me_shoulder: 'shoulder' }, KEPT = 'zegan-me';
+export const CHOICES = { me_hair: 'hair', me_fringe: 'fringe', me_outfit: 'outfit', me_color: 'color', me_bottom: 'bottom', me_hat: 'hat', me_print: 'print', me_doll: 'doll', me_height: 'height', me_build: 'build', me_shoulder: 'shoulder' }, KEPT = 'zegan-me';
 export function connectMe({ $, press, whole, face, follow, fail, sample = null }) {
   let busy = false; const show = () => { press('body3d', whole.on); $('mePanel').hidden = !whole.on; offer(); };
   async function pick() {
