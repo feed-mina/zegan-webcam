@@ -90,3 +90,19 @@ test('그늘 경계가 입을 지나가도 입술 양쪽이 같은 밝기가 된
   // 그늘이 없는 사진의 입술은 건드리지 않는다
   const plain = paint(1), was = plain[at(0.56, 0.68)]; even(plain, w, h, l); const flat = paint(1); assert.ok(Math.abs(plain[at(0.56, 0.68)] - plain[at(0.44, 0.68)]) < 4); assert.ok(was === flat[at(0.56, 0.68)]);
 });
+
+test('사진의 턱 아래에서 윗옷 무늬를 뜬다: 줄무늬는 남기고, 빛의 기울기와 목의 살은 걷어낸다', async () => {
+  const { printOf } = await import('../src/whole/print.js'), w = 320, h = 240, skin = [205, 160, 135], l = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.3, z: 0 })); l[234] = { x: 0.4, y: 0.3, z: 0 }; l[454] = { x: 0.6, y: 0.3, z: 0 }; l[152] = { x: 0.5, y: 0.45, z: 0 };
+  // 줄무늬 옷: 왼쪽이 어둡게 찍혔고, 가운데 위에는 목(살색)이 보인다
+  const paint = (stripe) => { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, neck = Math.abs(x - 160) < 14 && y < 160, c = neck ? skin : stripe && (y >> 3) % 2 ? [40, 60, 130] : [220, 215, 200], k = neck ? 1 : 0.6 + 0.4 * x / w; c.forEach((v, a) => { d[i + a] = v * k; }); d[i + 3] = 255; } return d; };
+  const p = printOf(paint(true), w, h, l, skin); assert.ok(p && !p.plain); assert.equal(p.data.length, p.width * p.height * 4); assert.ok(p.width >= 100 && p.height >= 80);
+  // 얼굴 너비 64점을 14cm로 본다
+  assert.ok(Math.abs(p.metres[0] - p.width * 0.14 / 64) < 1e-9);
+  const at = (x, y) => (y * p.width + x) * 4, bright = (x, y) => p.data[at(x, y)], rowOf = (want) => { for (let y = 2; y < p.height - 2; y++) if ((((h - p.height + y) >> 3) % 2 === 1) === want && (((h - p.height + y + 2) >> 3) % 2 === 1) === want && (((h - p.height + y - 2) >> 3) % 2 === 1) === want) return y; };
+  const lightRow = rowOf(false), darkRow = rowOf(true); assert.ok(bright(10, lightRow) - bright(10, darkRow) > 80, '줄무늬가 남는다');
+  assert.ok(Math.abs(bright(6, lightRow) - bright(p.width - 6, lightRow)) < 30, `빛의 기울기가 걷힌다: ${bright(6, lightRow)} ${bright(p.width - 6, lightRow)}`);
+  const mid = p.width >> 1; assert.ok(Math.hypot(...[0, 1, 2].map((a) => p.data[at(mid, 2) + a] - skin[a])) > 38, '목의 살색은 옷 색으로 메운다');
+  // 무늬 없는 옷은 한 가지 색으로 두고, 옷이 안 보이면(사진 밖이거나 살만 보이면) 뜨지 않는다
+  assert.equal(printOf(paint(false), w, h, l, skin).plain, true); const low = l.map((q) => ({ ...q })); low[152] = { x: 0.5, y: 0.9, z: 0 }; assert.equal(printOf(paint(true), w, h, low, skin), null);
+  const bare = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) bare.set([...skin, 255], i * 4); assert.equal(printOf(bare, w, h, l, skin), null);
+});
