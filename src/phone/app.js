@@ -1,39 +1,74 @@
-/* 화면: 핸드폰으로 방을 한 바퀴 찍어 점을 모으고, 서버로 보내 3D 방으로 다듬게 한다. 사진이나 영상은 보내지 않고 점만 보낸다. */
-import { able, shoot } from './eye.js';
+/* 화면: 핸드폰으로 방을 한 바퀴 찍어 점을 모으고, 서버로 보내 3D 방으로 다듬게 한다. 서버로는 점만 보낸다. 영상 저장을 켰을 때만 영상을 내 Cloudinary 로 바로 올린다. */
+import { able, shoot } from './eye.js'; import { createFilm } from './film.js'; import { sendFile } from './send.js';
 const $ = (id) => document.getElementById(id), LEAST = 20000;
 const TIPS = { lost: '자리를 찾는 중이에요. 물건이 많은 쪽을 비춰 주세요', wait: '거리를 재는 중이에요. 옆으로 조금 움직여 주세요', fast: '너무 빨라요. 천천히 돌려 주세요', flat: '거리가 잘 안 잡혀요. 1~3m 떨어져서 비춰 주세요', good: '좋아요. 빈 곳이 초록 점으로 덮이게 천천히 움직여 주세요', full: '충분히 모았어요. 다 찍었어요를 눌러 주세요' };
-let shot = null, last = {}, file = null, sending = false;
+let shot = null, last = {}, file = null, sending = false, film = null, clips = null, pushing = false, places = [];
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 const say = (text, bad) => { $('say').textContent = text; $('say').classList.toggle('bad', !!bad); };
 const steps = (name) => { for (const id of ['ready', 'check', 'wait', 'done']) $(id).hidden = id !== name; };
 
 $('start').onclick = async () => {
   $('start').disabled = true; say('');
-  try { $('live').hidden = false; shot = await shoot({ overlay: $('live'), tell, ended }); }
+  try { $('live').hidden = false; film = $('film').checked && !$('filmrow').hidden ? createFilm() : null; clips = null; $('clip').hidden = true; shot = await shoot({ overlay: $('live'), tell, ended, film }); }
   catch (error) { $('live').hidden = true; last.wrong = String(error?.message || error); say(error?.name === 'NotAllowedError' ? '카메라와 AR 허용이 필요해요. 다시 누르고 허용을 골라 주세요.' : 'AR 촬영을 시작하지 못했어요. "상태 복사"를 눌러 알려 주세요.', true); }
   $('start').disabled = false;
 };
 $('stop').onclick = () => shot?.stop();
-function tell(s) { last = { ...last, ...s, usage: shot?.usage, format: shot?.format }; $('tip').textContent = TIPS[s.state]; $('num').textContent = `점 ${s.points.toLocaleString()}개`; }
-function ended({ cloud, colored }) {
-  $('live').hidden = true; const made = cloud.ply(2); last.kept = made.points; last.flip = cloud.flip;
+function tell(s) { last = { ...last, ...s, usage: shot?.usage, format: shot?.format }; $('tip').textContent = TIPS[s.state]; $('num').textContent = `점 ${s.points.toLocaleString()}개${s.film?.frames ? `, 영상 ${Math.max(1, s.film.mb)}MB` : ''}`; }
+async function ended({ cloud, colored }) {
+  $('live').hidden = true; steps('wait'); $('work').textContent = '모은 점을 정리하는 중이에요…'; await new Promise((ok) => setTimeout(ok, 60)); const made = cloud.ply(2); last.kept = made.points; last.flip = cloud.flip;
+  if (film) { const now = new Date(), two = (n) => String(n).padStart(2, '0'), when = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`, place = $('place').value; const files = await film.finish({ flip: cloud.flip, place: places.find((p) => p.id === place)?.name, when }).catch((e) => { last.filmWrong = String(e?.message || e); return []; }); last.filmWrong ||= film.wrong; clips = files.length ? { files, place, when, sent: 0, done: 0 } : null; }
   if (made.points < LEAST) { file = null; steps('ready'); return say(`점이 ${made.points.toLocaleString()}개뿐이라 방을 만들기에 모자라요. 벽, 바닥, 가구를 1~2분 더 천천히 찍어 주세요.`, true); }
-  file = { body: new Blob([made.file]), kind: 'ply' }; steps('check'); $('sum').textContent = `점 ${made.points.toLocaleString()}개를 모았어요 (${(made.file.length / 1e6).toFixed(1)}MB).${colored ? '' : ' 카메라 색을 받지 못해 회색 방이 돼요.'}`; say('');
+  file = { body: new Blob([made.file]), kind: 'ply' }; steps('check'); $('sum').textContent = `점 ${made.points.toLocaleString()}개를 모았어요 (${(made.file.length / 1e6).toFixed(1)}MB).${colored ? '' : ' 카메라 색을 받지 못해 회색 방이 돼요.'}${clips ? ` 영상은 ${mb(size(clips))}MB예요.` : film ? ' 영상은 만들지 못했어요. "상태 복사"를 눌러 알려 주세요.' : ''}`; say('');
 }
 $('again').onclick = () => { file = null; steps('ready'); say(''); };
 $('pick').onchange = () => { const f = $('pick').files[0]; if (!f) return; file = { body: f, kind: f.name.split('.').pop().toLowerCase() }; send(); };
-$('send').onclick = () => send();
+$('send').onclick = () => { send(); if (clips && !clips.ok) push(); };
+
+/* ---------- 영상: 서버가 서명해 준 값으로 Cloudinary 에 바로 올린다 ---------- */
+const size = (c) => c.files.reduce((n, f) => n + f.body.size, 0), mb = (n) => Math.max(1, Math.round(n / 1e6));
+async function push() {
+  const c = clips; if (!c || pushing) return; pushing = true; $('clip').hidden = false; $('clipagain').hidden = $('clipsave').hidden = true; $('clipbar').hidden = false; const all = size(c), show = (n) => { $('clipbar').value = n / all; $('cliptext').textContent = `영상을 올리는 중이에요… ${mb(n)} / ${mb(all)}MB. 끝날 때까지 이 화면을 켜 두세요.`; }; show(c.sent);
+  const ask = async (name) => { const r = await fetch('/scan/film', { method: 'POST', body: JSON.stringify({ place: c.place, when: c.when, name }) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+  try { for (; c.done < c.files.length; c.done++) { const f = c.files[c.done]; await sendFile(f, ask, (n) => show(c.sent + n)); c.sent += f.body.size; } c.ok = true; $('cliptext').textContent = `영상을 내 Cloudinary에 저장했어요 (${mb(all)}MB, ${c.when}).`; $('clipbar').hidden = true; }
+  catch (error) { last.filmWrong = String(error?.message || error); $('cliptext').textContent = `영상을 올리지 못했어요: ${last.filmWrong}. 화면을 닫으면 영상이 사라져요.`; $('clipagain').hidden = $('clipsave').hidden = false; } pushing = false;
+}
+$('clipagain').onclick = push;
+$('clipsave').onclick = async () => { for (const f of clips?.files || []) { const a = document.createElement('a'); a.href = URL.createObjectURL(f.body); a.download = `${clips.when}-${f.file}`; a.click(); await new Promise((ok) => setTimeout(ok, 800)); URL.revokeObjectURL(a.href); } };
+addEventListener('beforeunload', (e) => { if (pushing) e.preventDefault(); });
 
 async function send() {
-  if (!file || sending) return; sending = true; steps('wait'); say(''); $('work').textContent = '보내는 중이에요…'; const tall = parseFloat($('tall').value), q = new URLSearchParams({ kind: file.kind }); if (tall >= 1.8 && tall <= 5) q.set('ceiling', tall); if ($('pick').files[0] !== file.body) q.set('up', 'y');
+  if (!file || sending) return; sending = true; steps('wait'); say(''); $('work').textContent = '보내는 중이에요…'; const tall = parseFloat($('tall').value), q = new URLSearchParams({ kind: file.kind, place: $('place').value }); if (tall >= 1.8 && tall <= 5) q.set('ceiling', tall); if ($('pick').files[0] !== file.body) q.set('up', 'y');
   try {
     const r = await fetch('/scan/upload?' + q, { method: 'POST', body: file.body, headers: { 'Content-Type': 'application/octet-stream' } }); if (!r.ok) throw new Error(await r.text());
     for (const began = Date.now(); ;) {
       await new Promise((ok) => setTimeout(ok, 1500)); const s = await fetch('/scan/status').then((x) => x.json()).catch(() => ({ state: 'working' }));
-      if (s.state === 'done') { try { localStorage.setItem('room-theme', 'myroom'); } catch { /* 방 화면에서 직접 고르면 된다 */ } $('result').textContent = s.text; $('image').src = '/scan/room.png?' + Date.now(); steps('done'); break; }
+      if (s.state === 'done') { try { localStorage.setItem('room-theme', 'myroom'); } catch { /* 방 화면에서 직접 고르면 된다 */ } $('result').textContent = s.text; $('image').src = '/scan/room.png?' + Date.now(); steps('done'); shelf(); break; }
       if (s.state === 'failed') throw new Error(s.text); if (s.state === 'idle') throw new Error('서버가 다시 켜졌어요. 한 번 더 보내 주세요.'); $('work').textContent = `방을 다듬는 중이에요… ${Math.round((Date.now() - began) / 1000)}초`;
     }
   } catch (error) { last.wrong = String(error?.message || error); steps(file.kind === 'ply' && $('pick').files[0] !== file.body ? 'check' : 'ready'); say(last.wrong || '보내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', true); }
   $('pick').value = ''; sending = false;
 }
+/** 지난 방 목록. 마음에 드는 방을 골라 다시 쓸 수 있다 */
+async function shelf(pick) {
+  const got = await fetch('/scan/rooms').then((r) => (r.ok ? r.json() : null)).catch(() => null); if (!got) return; const { hold, rooms } = got; ({ places } = got); $('shelf').hidden = false; $('hold').textContent = `공간마다 쓰는 방 말고 ${hold}개까지 보관해요. 넘으면 가장 오래된 방부터 지워져요.`;
+  const keep = pick || $('place').value || store('phone-place'); $('place').replaceChildren(...places.map((p) => new Option(p.name, p.id))); if (places.some((p) => p.id === keep)) $('place').value = keep;
+  $('filmrow').hidden = !got.film; if (got.film) { $('film').checked = store('phone-film') !== ''; $('promise').textContent = '내 서버로는 모은 점(자리와 색)만 가고, 다듬고 나면 처음 보낸 파일은 지워요. 영상 저장을 켜면 영상, 카메라 자리, 거리 그림이 내 Cloudinary에 비공개로 저장돼요. 방을 지워도 영상은 남으니 Cloudinary 화면에서 따로 지워 주세요.'; }
+  const change = async (at, method, body, done) => { const a = await fetch(at, { method, body: body && JSON.stringify(body) }).catch(() => null); say(a?.ok ? done : (await a?.text()) || '인터넷을 확인하고 다시 눌러 주세요.', !a?.ok); return a?.ok ? a : null; };
+  const button = (label, kind, go) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = kind; b.onclick = go; return b; };
+  $('newplace').onclick = async () => { const name = prompt('새 공간 이름을 적어 주세요 (예: 원룸, 본가, 회사)'); if (!name) return; const a = await change('/scan/places', 'POST', { name }, '공간을 만들었어요.'); if (a) shelf((await a.json()).id); };
+  const head = (p) => {
+    const h = document.createElement('h3'), name = document.createElement('span'), mine = rooms.filter((r) => r.place === p.id).length; name.textContent = p.name; h.append(name, button('이름 바꾸기', '', async () => { const t = prompt('새 이름', p.name); if (t && await change('/scan/places/' + p.id, 'POST', { name: t }, '이름을 바꿨어요.')) shelf(); }));
+    if (places.length > 1) h.append(button('공간 지우기', 'del', async () => { if (confirm(`"${p.name}"과 그 안의 방 ${mine}개를 지울까요? 되돌릴 수 없어요.`) && await change('/scan/places/' + p.id, 'DELETE', null, '지웠어요.')) shelf(); })); const none = document.createElement('p'); none.className = 'small'; none.textContent = '아직 찍은 방이 없어요.'; return mine ? [h] : [h, none];
+  };
+  const row = (r) => {
+    const box = document.createElement('div'), img = new Image(), text = document.createElement('div'), name = document.createElement('b'), when = new Date(r.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); box.className = 'past'; img.src = r.current ? '/scan/room.png?' + r.at : `/scan/rooms/${r.id}.png`; img.alt = when + '에 찍은 방'; name.textContent = when + (r.current ? ' (쓰는 중)' : '');
+    text.append(name, r.size ? `${r.size.w.toFixed(1)} x ${r.size.d.toFixed(1)}m, 높이 ${r.size.h.toFixed(1)}m` : ''); box.append(img, text); if (r.current) return box; text.append(document.createElement('br'));
+    text.append(button('이 방 쓰기', '', async () => { await change('/scan/rooms/' + r.id, 'POST', null, '이 방으로 바꿨어요.'); shelf(); }), button('지우기', 'del', async () => { if (!confirm(`${when}에 찍은 방을 지울까요? 되돌릴 수 없어요.`)) return; await change('/scan/rooms/' + r.id, 'DELETE', null, '지웠어요.'); shelf(); }));
+    return box;
+  };
+  $('rooms').replaceChildren(...places.flatMap((p) => [...head(p), ...rooms.filter((r) => r.place === p.id).map(row)]));
+}
+$('place').onchange = () => store('phone-place', $('place').value); $('film').onchange = () => store('phone-film', $('film').checked ? '1' : ''); shelf();
 $('copy').onclick = async () => { const text = JSON.stringify({ page: 'phone', agent: navigator.userAgent, xr: !!navigator.xr, blocked: $('no').textContent, ...last }); try { await navigator.clipboard.writeText(text); say('복사했어요. 대화에 붙여 넣어 주세요.'); } catch { say(text); } };
 able().then((why) => { $('no').textContent = why; $('no').hidden = !why; $('start').disabled = !!why; });

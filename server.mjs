@@ -6,7 +6,7 @@
  * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
-import { make, mine, person } from './build.mjs';
+import { make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
 const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
@@ -20,7 +20,7 @@ export function tidy(file, out, { up, ceiling } = {}, python = process.env.PYTHO
   });
 }
 
-export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, most = 200e6, page = make, now = Date.now } = {}) {
+export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now } = {}) {
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
   const door = (name) => fs.readFileSync(path.join(here, 'src/door', name), 'utf8');
@@ -43,7 +43,9 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     text(res, 303, '', { Location: '/', 'Set-Cookie': `pass=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAY / 1000}` });
   }
 
-  /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 지난 방과 바꾸고, 받은 파일은 잘되든 아니든 지운다 */
+  const store = createStore(rooms, hold), read = async (req) => { let t = ''; for await (const d of req) { t += d; if (t.length > 2000) throw new Error('너무 길어요'); } return JSON.parse(t || '{}'); }, json = (res, body) => send(res, 200, TYPES.json, JSON.stringify(body));
+
+  /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 새 방을 쓰고 쓰던 방은 지난 방으로 옮긴다. 받은 파일은 잘되든 아니든 지운다 */
   async function upload(req, res, q) {
     const kind = q.get('kind'), up = q.get('up'), tall = Number(q.get('ceiling')); if (!KINDS.includes(kind)) return text(res, 400, 'PLY, SPZ, OBJ, GLB 파일만 읽을 수 있어요.');
     if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 보내 주세요.'); if (Number(req.headers['content-length']) > most) return text(res, 413, `파일이 너무 커요. ${most / 1e6}MB 까지 보낼 수 있어요.`);
@@ -52,8 +54,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     catch { clear(); work = { state: 'failed', text: '파일을 끝까지 받지 못했어요. 다시 보내 주세요.' }; return res.headersSent || res.destroyed ? undefined : text(res, 400, work.text); }
     text(res, 202, 'ok');
     try {
-      const said = await polish(file, out, { up: up === 'y' ? 'y' : undefined, ceiling: tall >= 1.8 && tall <= 5 ? tall : undefined }); fs.mkdirSync(rooms, { recursive: true });
-      for (const n of ['room.ply', 'room.json', 'room.png']) { fs.copyFileSync(path.join(out, n), path.join(rooms, n + '.new')); } for (const n of ['room.ply', 'room.json', 'room.png']) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); work = { state: 'done', text: said || '다듬었어요' };
+      const said = await polish(file, out, { up: up === 'y' ? 'y' : undefined, ceiling: tall >= 1.8 && tall <= 5 ? tall : undefined }); store.put(out, store.has(q.get('place')) ? q.get('place') : undefined); work = { state: 'done', text: said || '다듬었어요' };
     } catch (error) { work = { state: 'failed', text: error.message }; } finally { clear(); }
   }
 
@@ -65,10 +66,23 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, door('login.html')) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
       if (at === '/logout' && req.method === 'POST') { inside.delete(ticket(req)); return text(res, 303, '', { Location: '/', 'Set-Cookie': 'pass=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
       if (at === '/scan/upload' && req.method === 'POST') return await upload(req, res, url.searchParams);
-      if (at === '/scan/room' && req.method === 'DELETE') { if (work.state === 'working') return text(res, 409, '다듬는 중에는 지울 수 없어요'); for (const n of ['room.ply', 'room.json', 'room.png']) fs.rmSync(path.join(rooms, n), { force: true }); work = { state: 'idle', text: '' }; return text(res, 200, 'ok'); }
+      if (at === '/scan/room' && req.method === 'DELETE') { if (work.state === 'working') return text(res, 409, '다듬는 중에는 지울 수 없어요'); store.empty(); work = { state: 'idle', text: '' }; return text(res, 200, 'ok'); }
+      const one = /^\/scan\/rooms\/(\d{1,16})(\.png)?$/.exec(at); if (at === '/scan/rooms' && get) return json(res, { ...store.list(), film: !!cloud });
+      if (one && !get && !one[2]) {
+        if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요'); if (['POST', 'DELETE'].includes(req.method)) return (req.method === 'POST' ? store.use : store.drop)(one[1]) ? text(res, 200, 'ok') : text(res, 404, '그 방이 없어요');
+      }
+      // 공간: POST /scan/places {name} 만들기, POST /scan/places/<id> {name} 이름 바꾸기, DELETE 방까지 지우기
+      const spot = /^\/scan\/places(?:\/(\w{1,20}))?$/.exec(at); if (spot && !get) {
+        if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요');
+        try { if (req.method === 'POST') return json(res, store.name((await read(req)).name, spot[1])); if (req.method === 'DELETE' && spot[1]) { store.close(spot[1]); return text(res, 200, 'ok'); } } catch (error) { return text(res, 400, error instanceof SyntaxError ? '잘못된 부탁이에요' : error.message); }
+      }
+      // 영상: 핸드폰이 Cloudinary 로 바로 올릴 수 있게 파일마다 한 시간짜리 서명을 준다
+      if (at === '/scan/film' && req.method === 'POST') {
+        if (!cloud) return text(res, 404, '영상 저장이 꺼져 있어요'); const q = await read(req).catch(() => ({})), place = store.places().find((p) => p.id === q.place), t = place && permit(cloud, { place, when: String(q.when), name: String(q.name), time: now() }); return t ? json(res, t) : text(res, 400, '잘못된 부탁이에요');
+      }
       if (at === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res, [req.headers.origin]);
       if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return html(res, 200, door('home.html')); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
-      const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at];
+      const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at] || (one?.[2] && [store.picture(one[1])]);
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
       if (!PAGES[at]) return text(res, 404, '없는 주소예요'); if (!pages.has(at)) pages.set(at, page(PAGES[at]).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(at); throw e; })); const [plain, small] = await pages.get(at), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });
     } catch (error) { console.error(error); if (!res.headersSent) text(res, 500, '서버에서 문제가 생겼어요'); else res.destroy(); }
@@ -76,7 +90,8 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 8080, server = createServer({ password: process.env.SITE_PASSWORD }); server.requestTimeout = 20 * 60_000;
+  const port = Number(process.env.PORT) || 8080, line = process.env.CLOUDINARY_URL, cloud = readCloud(line), server = createServer({ password: process.env.SITE_PASSWORD, cloud }); server.requestTimeout = 20 * 60_000;
   server.keepAliveTimeout = 150_000; server.headersTimeout = 160_000;      // Caddy 는 연결을 2분까지 다시 쓴다. 먼저 끊으면 가끔 502 가 난다
+  if (cloud) check(cloud).then((why) => console.log(why ? `Cloudinary 에 영상을 저장할 수 없어요: ${why}` : 'Cloudinary 에 영상을 저장할 수 있어요')); else if (line) console.log('CLOUDINARY_URL 을 읽지 못했어요. cloudinary://열쇠:비밀@이름 꼴이어야 해요');
   server.listen(port, process.env.HOST || 'localhost', () => console.log(`켰어요: http://localhost:${port}`)); person().then(() => console.log('캐릭터 파일이 준비됐어요'), (e) => console.error('캐릭터를 만들지 못했어요:', e.message)); process.on('SIGTERM', () => process.exit(0));
 }

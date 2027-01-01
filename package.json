@@ -12,6 +12,7 @@
   "dependencies": {
     "@pixiv/three-vrm": "3.7.0",
     "claymation": "1.6.0",
+    "mp4-muxer": "5.2.2",
     "three": "0.162.0"
   },
   "devDependencies": {

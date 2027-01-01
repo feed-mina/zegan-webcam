@@ -50,7 +50,7 @@ function setTheme(id, now) {
   if (now || was !== is) { stand.position.set(...(seated() ? [0, 0, 0] : scanned() ? [scan.info.spot.x, 0.01, scan.info.spot.z] : SPOT)); (is === home ? home.room : is.scene).add(stand); renderer.shadowMap.needsUpdate = true; resize(); nameNear(); showHint(); }
   whole.self = ALL[id].self ?? 1;
   for (const k in ALL[id].page) document.documentElement.style.setProperty('--' + k, ALL[id].page[k]);
-  $('mood').textContent = ALL[id].mood; for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.id === 'theme-' + id));
+  $('mood').textContent = ALL[id].mood; $('spaces').hidden = !scanned() || $('space').options.length < 2; for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.id === 'theme-' + id));
   hideTag(); try { localStorage.setItem('room-theme', id); } catch { /* 저장하지 못해도 화면은 그대로 쓴다 */ }
 }
 function addTheme(id) { const b = document.createElement('button'); b.type = 'button'; b.id = 'theme-' + id; b.textContent = ALL[id].name; b.onclick = () => setTheme(id); $('themes').append(b); }
@@ -125,7 +125,13 @@ let saved = null; try { saved = localStorage.getItem('room-theme'); if (localSto
 if (!light && globalThis.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches) setLight(true);
 home.float(0); setTheme(ALL[saved] && !(saved in SCANS) ? saved : 'cozy', true); showHint(); requestAnimationFrame(tick);
 // 내 컴퓨터에 다듬어 둔 방이 있을 때만 "내 방"을 보여 준다. 지난번에 골라 두었으면 바로 연다
-export const scanReady = scan.find().then((ok) => { if (ok) { addTheme('myroom'); if (saved === 'myroom') setTheme('myroom'); } return ok; });
+export const scanReady = scan.find().then(async (ok) => { if (ok) { await spaces(); addTheme('myroom'); if (saved === 'myroom') setTheme('myroom'); } return ok; });
+/** 찍은 공간이 둘이 넘으면 고르는 칸을 보여준다 */
+async function spaces() { const l = await scan.spaces(); $('space').replaceChildren(...l.map((p) => new Option(p.name, p.id, p.current, p.current))); }
+$('space').onchange = async () => {
+  const s = $('space'); s.disabled = true; try { const r = s.value === 'now' ? { ok: true } : await fetch('scan/rooms/' + s.value, { method: 'POST' }); if (!r.ok) throw new Error(await r.text()); if (!await scan.renew()) throw new Error('방을 찾지 못함'); setTheme('myroom', true); }
+  catch (error) { console.warn(error); problem = '공간을 바꾸지 못함: ' + String(error?.message || error); } await spaces(); s.disabled = false; s.focus();
+};
 /** 만화 캐릭터 파일이 없는 곳(인터넷에 올린 판): 캐릭터 없이 3D 나와 예시 인물만 선다. 캐릭터 파일은 공개할 수 없어서 올리지 않는다 */
 function standAlone(why) { solo = true; problem = why; stand.add(whole.group); dress(); $('real').hidden = true; $('msg').hidden = true; $('body3d').textContent = '3D 나 만들기'; showHint(); }
 export const ready = (async () => {
