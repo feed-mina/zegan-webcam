@@ -223,4 +223,7 @@ npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
 npm run live     # 방을 유튜브로 보내는 방송 화면 켜기 (http://localhost:5173/live)
 npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html, room.html 다시 만들기
-npm test         # 시험 228개 돌리기 (4분쯤)
+npm test         # 시험 233개 돌리기 (4분쯤)
+```
+
+브라우저 탭에 보이는 작은 그림은 `src/icon.svg` 하나예요. 방 안에 사람이 서 있는 모양으로 직접 그렸어요. `npm run build`와 서버가 이 그림을 모든 화면의 머리글에 넣어 주기 때문에 그림 파일을 따로 올리거나 서버에 주소를 더 만들지 않아도 돼요. 그림을 바꾼 뒤에는 `npm run build`를 다시 돌려 주세요.
