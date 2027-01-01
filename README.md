@@ -128,6 +128,8 @@ npm run room
 
 **내 방**은 폰으로 찍은 진짜 방이에요. 찍은 파일을 [scan/README.md](scan/README.md)대로 다듬어 두면 테마 줄에 버튼이 생겨요.
 
+안드로이드 핸드폰이면 앱 없이 크롬만으로도 찍을 수 있어요. 내 서버(VPS)에 올려 핸드폰으로 들어가는 방법은 [deploy/private/README.md](deploy/private/README.md)에 있어요.
+
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - **캐릭터에 내 얼굴 얹기**를 누르면 캐릭터의 얼굴이 웹캠으로 빚은 내 얼굴로 바뀌어요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
@@ -190,63 +192,6 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
+npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html, room.html 다시 만들기
-npm test         # 시험 134개 돌리기 (4분쯤)
-```
-
-| 파일 | 하는 일 |
-| --- | --- |
-| `src/tracker.js` | 웹캠을 켜고 얼굴과 팔을 읽어요 |
-| `src/solve.js` | 읽은 숫자를 병아리 움직임으로 바꿔요 |
-| `src/face-id.js` | 얼굴을 등록하고, 등록한 사람인지 비교해요 |
-| `src/chick.js` | 찰흙 병아리를 빚어요 |
-| `src/me.js` | 내 모습 읽기를 진행하고 숫자를 저장해요 |
-| `src/look.js` | 얼굴 비율, 머리 길이, 색을 숫자로 재요 |
-| `src/person.js` | 그 숫자로 닮은 찰흙 캐릭터를 빚어요 |
-| `src/demo.js` | 웹캠이 꺼져 있을 때 혼자 움직이는 동작이에요 |
-| `src/app.js`, `src/index.html` | 화면과 버튼이에요 |
-| `src/soft/face.js` | 얼굴 점이 무표정에서 몇 mm 움직였는지 재서 3D 병아리의 표정으로 바꿔요 |
-| `src/soft/body.js` | 몸 점과 손 점을 팔, 손가락, 몸 기울기로 바꿔요 |
-| `src/soft/hero.js`, `hoodie.js`, `cloth.js` | 3D 병아리의 얼굴과 후드, 옷과 손, 천 재질을 만들어요 |
-| `src/soft/blend-face.js`, `chick-face.glb` | 블렌더에서 빚은 얼굴을 끼우고 표정 모양을 섞어요 |
-| `blender/make_face.py` | 블렌더로 그 얼굴 파일을 만들어요 |
-| `src/soft/gnm-face.js` | GNM이 잰 얼굴 점을 3D 병아리의 표정으로 바꿔요 |
-| `src/gnm.js`, `gnm/` | GNM 서버와 사진, 숫자를 주고받아요 |
-| `src/soft/looks.js` | 얼굴 네 가지(병아리, 블렌더, 코와 입, 내 얼굴)의 생김새 값이에요 |
-| `src/soft/gnm/` | GNM 얼굴 틀과 맞추는 계산이에요 |
-| `src/soft/app.js`, `index.html` | 3D 병아리 화면이에요 |
-| `src/anime/follow.js` | 웹캠에서 읽은 값을 캐릭터의 연기 값으로 바꿔요. 캐릭터 화면과 방 화면이 함께 써요 |
-| `src/depth/eye.js` | 사진에서 가깝고 먼 정도를 짐작해요. 화면이 끊기지 않게 따로 돌려요 |
-| `src/depth/spread.js`, `relief.js` | 거리 숫자의 떨림을 줄이고, 그만큼 점을 앞뒤로 밀어 그려요 |
-| `src/depth/app.js`, `index.html` | 3D 얼굴과 입체 화면을 나란히 보는 화면이에요 |
-| `src/room/themes.js` | 방 크기, 부분 이름표, 테마 색 표예요 |
-| `src/room/room.js` | 방과 가구를 만들고 테마 색을 섞어요 |
-| `src/room/seat.js`, `assets/` | 마법사 서재처럼 앉아서 보는 장면과 그 재료예요 |
-| `src/room/scan.js` | 폰으로 찍어 다듬은 내 방을 그려요 |
-| `scan/tidy.py` | 폰 스캔을 다듬어요 (Open3D) |
-| `src/room/app.js`, `index.html` | 캐릭터가 사는 방 화면이에요 |
-
-## 지금 상태
-
-- 3D 병아리: 예시 얼굴과 예시 사진으로만 확인했어요. 진짜 웹캠에서 얼마나 빠른지는 아직 몰라요.
-- GNM으로 읽기와 블렌더 얼굴: 합성 얼굴로만 확인했어요. 진짜 웹캠과 노트북 속도는 아직이에요.
-- 따라 하기: 노트북 웹캠으로 잘 움직이는 것을 확인했어요 (2026-12-29).
-- 알아보기: 노트북 웹캠으로 확인했어요 (2026-12-29). 한 번에 한 사람만 등록할 수 있어요.
-- 나 닮은 캐릭터: 예시 얼굴로만 확인했어요. 진짜 웹캠에서는 아직이에요. 안경은 저절로 알아채지 못해서 직접 골라야 해요.
-
-## 쓴 도구
-
-[claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 입체 화면은 [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1과 [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2)(둘 다 Apache-2.0)을 인터넷에서 받아 써요. 3D 병아리의 얼굴 틀과 맞추는 계산은 [google/gnm](https://github.com/google/gnm)과 [google/xrblocks](https://github.com/google/xrblocks)(Apache-2.0)에서 왔어요. 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 google/gnm의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
-
-## 인터넷에 올려서 핸드폰으로 보기
-
-`room.html` 은 파일 하나로 열리는 방이에요. https 주소가 있는 곳에 이 파일만 올리면 핸드폰 브라우저에서 열리고, 앞 카메라로 얼굴과 몸을 읽어요. 카메라 영상은 핸드폰 안에서만 읽고 서버로 보내지 않아요.
-
-- 만화 캐릭터 파일은 공개할 수 없어서 올리지 않아요. 그 파일이 없는 곳에서는 **3D 나**와 **예시 인물**만 나와요.
-- 3D 나는 처음에 모델을 50MB쯤 받아요. 와이파이에서 여는 것이 좋아요.
-- 좁은 화면에서는 고르는 칸을 접어 두고, 처음부터 "가볍게"로 그려요.
-- 스캔한 내 방(`scan/out`)은 집 안 모습이라 올리지 마세요.
-
-도커가 있는 내 서버에 올리는 순서는 [deploy/README.md](deploy/README.md)에 있어요.
-
-![핸드폰 크기 화면](docs/phone-room.webp)
+npm test         # 시험 145개 돌리기 (4분쯤)

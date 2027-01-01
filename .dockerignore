@@ -1,0 +1,10 @@
+.git
+node_modules
+anime/cache
+anime/model
+scan/out
+deploy
+docs
+firmware
+nano
+gnm

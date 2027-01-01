@@ -1,0 +1,26 @@
+// 핸드폰 촬영: 거리와 위치로 점 자리를 바로 구하는지, 잘못된 거리를 버리는지, 색의 위아래를 스스로 찾는지, PLY 가 맞는지 본다
+import test from 'node:test'; import assert from 'node:assert/strict'; import { Matrix4, PerspectiveCamera, Vector3 } from 'three'; import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { createCloud, moved, place, trust } from '../src/phone/gather.js'; import { times } from '../src/phone/eye.js'; import { make } from '../build.mjs';
+const close = (a, b, e = 1e-4) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
+
+test('화면 자리와 거리로 구한 점을 다시 비추면 같은 자리에 온다 (가운데가 어긋난 렌즈에서도)', () => {
+  const cam = new PerspectiveCamera(60, 0.5, 0.1, 50); cam.position.set(1, 1.5, -2); cam.rotation.set(0.3, 1.1, -0.2); cam.updateMatrixWorld(); const P = cam.projectionMatrix.clone(); P.elements[8] = 0.07; P.elements[9] = -0.04;
+  for (const [u, v, d] of [[0.5, 0.5, 2], [0.1, 0.8, 1.3], [0.95, 0.05, 4]]) {
+    const w = new Vector3(...place(P.elements, cam.matrixWorld.elements, u, v, d)), eye = w.clone().applyMatrix4(cam.matrixWorldInverse); close(-eye.z, d); const s = eye.applyMatrix4(P); close((s.x + 1) / 2, u); close((1 - s.y) / 2, v);
+  }
+  const A = new Matrix4().makeRotationX(0.4).setPosition(1, 2, 3), B = new Matrix4().makeRotationY(1).setPosition(-1, 0, 2); times(A.elements, B.elements).forEach((x, i) => close(x, A.clone().multiply(B).elements[i]));
+});
+test('너무 가깝거나 먼 거리, 빈 칸, 물건 가장자리는 버린다', () => {
+  const w = 7, h = 5, d = new Float32Array(w * h).fill(2); assert.equal(trust(d, w, h).filter(Boolean).length, 15); for (let r = 0; r < h; r++) for (let c = 4; c < w; c++) d[r * w + c] = 3;
+  const s = trust(d, w, h); assert.equal(s[2 * w + 3], 0); assert.equal(s[2 * w + 4], 0); assert.equal(s[2 * w + 2], 2); assert.equal(s[2 * w + 5], 3); assert.equal(trust(new Float32Array(35).fill(0.1), w, h).some(Boolean), false); assert.equal(trust(new Float32Array(35).fill(9), w, h).some(Boolean), false); d[2 * w + 2] = 0; assert.equal(trust(d, w, h)[2 * w + 1], 0);
+});
+test('움직인 거리와 돈 각도를 잰다', () => { const m = moved(new Matrix4().elements, new Matrix4().makeRotationY(Math.PI / 6).setPosition(0.3, 0, 0.4).elements); close(m.far, 0.5); close(m.turn, 30, 1e-3); });
+test('두 번 넘게 본 칸만, 평균 자리와 색으로 PLY 에 담는다', () => {
+  const c = createCloud({ voxel: 0.02 }); c.next(); assert.equal(c.add([0.011, 1.011, -0.991], [100, 0, 50], [9, 9, 9]), 0); assert.equal(c.add([0.013, 1.013, -0.989], [100, 0, 50], [9, 9, 9]), -1); c.add([2, 1, 1], [1, 1, 1], [1, 1, 1]); assert.equal(c.ply().points, 0);
+  c.next(); c.add([0.012, 1.012, -0.99], [100, 0, 50], [99, 200, 9]); const { file, points } = c.ply(); assert.equal(points, 1); assert.equal(c.count, 2); const g = new PLYLoader().parse(file.buffer); const p = g.attributes.position; close(p.getX(0), 0.012); close(p.getY(0), 1.012); close(p.getZ(0), -0.99); assert.ok(g.attributes.color); assert.equal(file.at(-3), 100); assert.equal(file.at(-1), 50);
+});
+test('다시 봤을 때 색이 덜 흔들린 쪽을 고르고, 가득 차면 새 칸을 만들지 않는다', () => {
+  for (const flip of [false, true]) { const c = createCloud(); for (let f = 0; f < 4; f++) { c.next(); for (let i = 0; i < 20; i++) { const real = [i * 10, 40, 200 - i * 9], off = [(i * 37 + f * 91) % 255, (f * 60) % 255, i]; c.add([i * 0.1, 0, 0], flip ? off : real, flip ? real : off); } } assert.equal(c.flip, flip); assert.deepEqual([...c.ply().file.slice(-3)], [190, 40, 29]); }
+  const c = createCloud({ most: 1 }); c.next(); c.add([0, 0, 0], [0, 0, 0], [0, 0, 0]); assert.equal(c.add([1, 0, 0], [0, 0, 0], [0, 0, 0]), -1); assert.equal(c.count, 1); assert.ok(c.full); assert.equal(c.add([999, 0, 0], [0, 0, 0], [0, 0, 0]), -1);
+});
+test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 60_000, String(p.length)); });

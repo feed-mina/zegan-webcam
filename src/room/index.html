@@ -28,6 +28,8 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
 [hidden]{display:none!important}a{color:inherit}#mePanel.folded > :not(#me_fold){display:none}#mePanel.folded{width:auto;padding:4px 8px}#mePanel #me_fold{margin-top:0}@media(max-width:640px){#mePanel{left:10px;top:76px;width:190px}#webcam{width:104px;right:10px;top:76px}#themes button{font-size:14px;line-height:1.2;word-break:keep-all}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
   #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; color: inherit; }
+/* 핸드폰: 버튼을 한 줄로 두고 옆으로 밀어 본다. 그래야 방과 사람이 보인다 */
+@media(max-width:640px){#tools{flex-wrap:nowrap;justify-content:flex-start;width:100%;overflow-x:auto;scrollbar-width:none}#tools button{flex:none;white-space:nowrap}footer{left:8px;right:8px}footer p{font-size:11px;line-height:1.35}}
 </style>
 </head>
 <body>
