@@ -1,12 +1,11 @@
 # 마법사 서재 테마의 재료
 
-모두 2026-12-31에 페이지에서 이용 조건(CC0)을 확인하고 받았어요. 출처를 적지 않아도 되는 조건이지만, 어디서 왔는지 알 수 있게 남겨요.
+2026-12-31에 페이지에서 이용 조건(CC0)을 확인하고 받았어요. 출처를 적지 않아도 되는 조건이지만, 어디서 왔는지 알 수 있게 남겨요.
 
 | 파일 | 이름 | 만든 사람 | 주소 | 조건 | 크기 |
 | --- | --- | --- | --- | --- | --- |
-| `fireplace.jpg` | Fireplace (Tonemapped JPG) | Greg Zaal (Poly Haven) | https://polyhaven.com/a/fireplace | CC0 | 8192x4096 원본을 4096x2048로 줄였어요 |
-| `candles.glb` | Candles | Quaternius | https://poly.pizza/m/AnzHB44wlW | CC0 | 삼각형 844개, 27KB |
-| `open-book.glb` | Open Book | Quaternius | https://poly.pizza/m/FsCIGEfTEs | CC0 | 삼각형 592개, 35KB |
-| `broom.glb` | Witch Broom | MiniPoly | https://poly.pizza/m/gwE8397gO3 | CC0 | 삼각형 732개, 174KB |
+| `fireplace.jpg` | Fireplace (Tonemapped JPG) | Greg Zaal (Poly Haven) | https://polyhaven.com/a/fireplace | CC0 | 8192x4096 원본을 512x256으로 줄였어요 |
+
+이 사진은 배경으로 보이지 않고, 유리와 놋쇠, 마루에 비치는 둘레 빛으로만 써요. 벽, 책장, 벽난로, 창문, 초, 책, 빗자루와 그 무늬는 모두 `src/room/study.js`와 `src/room/grain.js`가 코드로 그려서 따로 받은 재료가 없어요.
 
 CC0 글: https://creativecommons.org/publicdomain/zero/1.0/
