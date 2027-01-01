@@ -1,6 +1,8 @@
 // 인형 느낌: 사진에서 살빛만 남긴 흐린 사본과, 어디를 어떻게 다룰지 적은 표시를 만든다. 가짜 얼굴 그림으로 돈다
-import test from 'node:test'; import assert from 'node:assert/strict';
+// 옷 고르기: 소매와 바지 길이, 색. 15MB 모델 없이 뼈 자리만 적어 둔 표와 가짜 화면으로 돈다
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { dollSheets, NEEDED, WIDE } from '../src/me3d/doll.js'; import { DOLL } from '../src/whole/self.js'; import { hairMaterial } from '../src/whole/hair.js';
+import { COLORS, COLOR_NAMES, fields, SLEEVES } from '../src/whole/clothes.js'; import { CHOICES, connectMe, KEPT } from '../src/whole/panel.js';
 
 const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 const EYES = [[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]], BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]];
@@ -53,4 +55,45 @@ test('얼굴 점이 모자라면 만들지 않고, 작은 사진은 줄이지 �
 test('인형 느낌의 세기는 살갗과 머리카락이 한 값을 함께 쓴다', () => {
   const m = hairMaterial([40, 30, 25]), s = { uniforms: {}, vertexShader: '#include <common>\n#include <skinnormal_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_begin>\n#include <opaque_fragment>' };
   m.onBeforeCompile(s); assert.equal(s.uniforms.doll, DOLL); assert.match(s.fragmentShader, /uniform float doll;/); assert.equal(DOLL.value, 0, '처음에는 사진 그대로다');
+});
+
+const J = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'gnm-joints.json'))), joint = (n) => J.joints.slice(J.names.indexOf(n) * 3, J.names.indexOf(n) * 3 + 3), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+test('소매는 민소매, 반소매, 긴소매로, 바지는 발목까지나 무릎 위까지로 자른다', () => {
+  const arm = joint('left_arm'), elbow = joint('left_elbow'), hand = joint('left_hand'), knee = joint('left_knee'), out = hand.map((v, i) => v + (v - elbow[i]) / Math.hypot(...hand.map((h, a) => h - elbow[a])) * 0.04);
+  const spots = { cap: [arm[0], arm[1] + 0.02, arm[2]], upper: mix(arm, elbow, 0.4), fore: mix(elbow, hand, 0.5), past: out, thigh: [0.1, 0.7, 0.02], knee, shin: [0.15, 0.3, 0], chest: [0, 1.2, 0.1] }, names = Object.keys(spots), at = (k) => names.indexOf(k);
+  const body = { vertexCount: names.length, identityVertices: Float32Array.from(names.flatMap((k) => spots[k])), innerVertices: [], bindJoints: Float32Array.from(J.joints), jointIndex: new Map(J.names.map((k, i) => [k, i])) };
+  const part = { arm: Float32Array.from(names, (k) => (['cap', 'upper', 'fore', 'past'].includes(k) ? 1 : 0)), left: Uint8Array.from(names, (k) => (k === 'chest' ? 0 : 1)) }, cut = (o) => fields(body, part, o), worn = (f, k) => f[at(k)] > 0;
+  const short = cut({}), long = cut({ sleeve: SLEEVES.long }), none = cut({ sleeve: SLEEVES.none }), shorts = cut({ legs: 'short' });
+  assert.deepEqual(['cap', 'upper', 'fore', 'past'].map((k) => worn(short.shirt, k)), [true, true, false, false], '반소매');
+  assert.deepEqual(['cap', 'upper', 'fore', 'past'].map((k) => worn(long.shirt, k)), [true, true, true, false], '긴소매는 손목에서 끝난다');
+  assert.deepEqual(['cap', 'upper', 'fore', 'past'].map((k) => worn(none.shirt, k)), [true, false, false, false], '민소매도 어깨는 덮는다');
+  assert.deepEqual(['thigh', 'knee', 'shin'].map((k) => worn(short.pants, k)), [true, true, true], '긴바지'); assert.deepEqual(['thigh', 'knee', 'shin'].map((k) => worn(shorts.pants, k)), [true, false, false], '반바지는 무릎이 보인다');
+  for (const f of [short, long, none, shorts]) assert.ok(worn(f.shirt, 'chest') && !worn(f.pants, 'upper'), '몸통은 늘 윗옷이 덮고, 바지는 팔을 덮지 않는다');
+});
+
+test('옷 색은 이름과 값이 짝이 맞는다', () => {
+  assert.deepEqual(Object.keys(COLOR_NAMES).sort(), Object.keys(COLORS).sort()); for (const c of Object.values(COLORS)) assert.ok(c.length === 3 && c.every((v) => Number.isInteger(v) && v >= 0 && v <= 255));
+  assert.ok(!('auto' in COLORS) && !('no' in COLORS), '사진에서 재라는 값과 겹치지 않는다');
+});
+
+/** 가짜 화면: 고르는 칸만 있는 3D 나 칸 */
+function page(stored) {
+  const els = {}, el = (id, more = {}) => { els[id] = { id, hidden: false, textContent: '', classList: { toggle() {}, contains: () => false }, setAttribute() {}, ...more }; };
+  const select = (id, values) => el(id, { type: 'select-one', options: values.map((value) => ({ value })), value: values[0], append(o) { this.options.push(o); } }), range = (id, min, max) => el(id, { type: 'range', min: String(min), max: String(max), value: '0' });
+  for (const id of ['mePanel', 'body3d', 'me_again']) el(id); select('me_look', ['photo', 'doll']); select('me_hair', ['auto', 'short', 'bob', 'long', 'tied']); select('me_fringe', ['auto', 'yes', 'no']); select('me_print', ['auto', 'no']); select('me_sleeve', ['short', 'long', 'none']); select('me_legs', ['long', 'short']); select('me_bottom', []);
+  range('me_height', -1.8, 1.8); range('me_build', -1, 2.6); range('me_shoulder', -0.9, 2);
+  const store = new Map(stored === undefined ? [] : [[KEPT, stored]]), calls = [], whole = { on: false, look: 'photo', change(next) { calls.push(next); } };
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) }, configurable: true, writable: true }); globalThis.document = { createElement: () => ({}) };
+  connectMe({ $: (id) => els[id], press() {}, graft: { on: false }, whole, face: {}, follow: { on: false }, fail() {} }); return { els, calls, store, whole };
+}
+test('고르는 칸: 옷 색 이름을 채우고, 고른 것을 3D 나에 알리고 브라우저에 남긴다', () => {
+  const { els, calls, store } = page(); assert.equal(calls.length, 0, '남긴 것이 없으면 처음 모습 그대로다');
+  assert.deepEqual(els.me_bottom.options.map((o) => o.value), Object.keys(COLORS)); assert.equal(els.me_bottom.value, 'dark'); assert.deepEqual(els.me_print.options.map((o) => o.value), ['auto', 'no', ...Object.keys(COLORS).filter((k) => k !== 'dark')]); assert.equal(els.me_print.options[2].textContent, COLOR_NAMES.white);
+  for (const id of Object.keys(CHOICES)) assert.equal(typeof els[id].onchange, 'function', id);
+  els.me_sleeve.value = 'long'; els.me_sleeve.onchange(); els.me_height.value = '1.2'; els.me_height.onchange(); assert.deepEqual(calls, [{ sleeve: 'long' }, { height: 1.2 }]); assert.deepEqual(JSON.parse(store.get(KEPT)), { me_sleeve: 'long', me_height: '1.2' });
+});
+test('고르는 칸: 다음에 열면 남긴 대로 만들고, 없는 값과 범위를 벗어난 값은 버린다', () => {
+  const { els, calls } = page(JSON.stringify({ me_sleeve: 'long', me_bottom: 'jeans', me_height: '1.2', me_hair: 'mohawk', me_build: '99', me_shoulder: 3, other: 'x' }));
+  assert.deepEqual(calls, [{ sleeve: 'long', bottom: 'jeans', height: 1.2 }]); assert.equal(els.me_sleeve.value, 'long'); assert.equal(els.me_bottom.value, 'jeans'); assert.equal(els.me_hair.value, 'auto'); assert.equal(els.me_build.value, '0'); assert.equal(els.me_shoulder.value, '0');
+  for (const broken of ['{', 'null', '"text"', '[1]']) assert.equal(page(broken).calls.length, 0, broken);
 });

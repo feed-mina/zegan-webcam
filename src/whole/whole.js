@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js'; import { printOf } from './print.js'; import { createGauge, fitTo, NAMES as PART_NAMES, PARTS } from './fit.js';
-import { dress, limbs, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js';
+import { COLORS, dress, limbs, SLEEVES, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
 export function guessHair(canvas, l, tone) {
@@ -23,7 +23,7 @@ const mid = (a, b, k) => a + (b - a) * k, GLOW = 0.24;
 const shirtPrint = (canvas, landmarks, skin) => { const { width: w, height: h } = canvas; return printOf(canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, w, h, landmarks, skin); };
 
 export function createWhole({ face, onText = () => {} }) {
-  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', height: 0, build: 0, shoulder: 0 };
+  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', sleeve: 'short', legs: 'long', bottom: 'dark', height: 0, build: 0, shoulder: 0 };
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
   /** 고른 체형에, 카메라로 잰 내 비율을 더한다. 어깨 칸은 잰 값 위에서 움직인다 */
   function shapeBody() { body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); for (const k in fitted || {}) body.identity[k] = fitted[k] + (Number(k) === PARTS.shoulder ? wish.shoulder : 0); }
@@ -37,7 +37,7 @@ export function createWhole({ face, onText = () => {} }) {
   function make() {
     const { head, photo } = face; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.userData.sheet?.dispose(); m.material.dispose(); } worn = [];
     shapeBody(); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
-    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], seen = wish.print === 'no' ? null : shirtPrint(photo.canvas, photo.landmarks, head.tone.skin), clothes = dress(body, { top: seen ? seen.color : top, print: seen && !seen.plain ? seen : null, bottom: [46, 50, 62], feet: [222, 220, 214], skin: figure.attributes.position.array }); printed = !!(seen && !seen.plain); figure.hide(clothes.covered);
+    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], own = COLORS[wish.print] || null, seen = own || wish.print === 'no' ? null : shirtPrint(photo.canvas, photo.landmarks, head.tone.skin), clothes = dress(body, { top: own || (seen ? seen.color : top), print: seen && !seen.plain ? seen : null, bottom: COLORS[wish.bottom] || COLORS.dark, feet: [222, 220, 214], skin: figure.attributes.position.array, sleeve: SLEEVES[wish.sleeve] ?? SLEEVES.short, legs: wish.legs === 'short' ? 'short' : 'long' }); printed = !!(seen && !seen.plain); figure.hide(clothes.covered);
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
     face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
