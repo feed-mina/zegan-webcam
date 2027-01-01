@@ -190,7 +190,7 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
-npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html 다시 만들기
+npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html, room.html 다시 만들기
 npm test         # 시험 134개 돌리기 (4분쯤)
 ```
 
@@ -237,3 +237,16 @@ npm test         # 시험 134개 돌리기 (4분쯤)
 ## 쓴 도구
 
 [claymation](https://github.com/fournarin/claymation), [three.js](https://github.com/mrdoob/three.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [face-api](https://github.com/vladmandic/face-api) (MIT, 얼굴을 등록하거나 등록해 둔 때만 약 8MB를 받아요). 입체 화면은 [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1과 [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2)(둘 다 Apache-2.0)을 인터넷에서 받아 써요. 3D 병아리의 얼굴 틀과 맞추는 계산은 [google/gnm](https://github.com/google/gnm)과 [google/xrblocks](https://github.com/google/xrblocks)(Apache-2.0)에서 왔어요. 예시 그림과 시험 숫자(`tests/faces.json`)의 얼굴은 google/gnm의 합성 예시(Apache-2.0)에서 왔어요. 라이선스 글은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.
+
+## 인터넷에 올려서 핸드폰으로 보기
+
+`room.html` 은 파일 하나로 열리는 방이에요. https 주소가 있는 곳에 이 파일만 올리면 핸드폰 브라우저에서 열리고, 앞 카메라로 얼굴과 몸을 읽어요. 카메라 영상은 핸드폰 안에서만 읽고 서버로 보내지 않아요.
+
+- 만화 캐릭터 파일은 공개할 수 없어서 올리지 않아요. 그 파일이 없는 곳에서는 **3D 나**와 **예시 인물**만 나와요.
+- 3D 나는 처음에 모델을 50MB쯤 받아요. 와이파이에서 여는 것이 좋아요.
+- 좁은 화면에서는 고르는 칸을 접어 두고, 처음부터 "가볍게"로 그려요.
+- 스캔한 내 방(`scan/out`)은 집 안 모습이라 올리지 마세요.
+
+도커가 있는 내 서버에 올리는 순서는 [deploy/README.md](deploy/README.md)에 있어요.
+
+![핸드폰 크기 화면](docs/phone-room.webp)

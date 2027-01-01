@@ -1,0 +1,19 @@
+# 가: 이 서버에서 80, 443 번을 쓰는 프로그램이 아직 없을 때. https 까지 이 상자가 맡는다.
+#   docker compose up -d
+services:
+  room:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?.env 에 SITE_ADDRESS 를 적어 주세요}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../room.html:/srv/index.html:ro
+      - room_data:/data
+      - room_config:/config
+volumes:
+  room_data:
+  room_config:

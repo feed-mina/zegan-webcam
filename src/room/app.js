@@ -5,7 +5,7 @@ import { createGraft } from '../me3d/graft.js'; import { createMyFace } from '..
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
 const ALL = { ...THEMES, ...SEATS, ...SCANS }, FPS = 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let status = 'off', person = null, problem = '', near = false, move = null, picked = null, pickedUntil = 0, down = null, last = 0, cost = 0, count = 0, since = 0, rate = 0, theme = 'cozy', light = false;
+let status = 'off', person = null, solo = false, problem = '', near = false, move = null, picked = null, pickedUntil = 0, down = null, last = 0, cost = 0, count = 0, since = 0, rate = 0, theme = 'cozy', light = false;
 
 /* ---------- 방과 카메라 ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60), home = createRoom(), seat = createSeat(), scan = createScan(), seated = () => theme in SEATS, scanned = () => theme in SCANS;
@@ -69,7 +69,7 @@ $('view').addEventListener('pointerup', (e) => {
 });
 
 /* ---------- 웹캠 ---------- */
-let faceText = ''; const showHint = () => { $('hint').textContent = (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (seated() ? '끌어서 고개를 조금 돌리기' : scanned() ? '끌어서 돌리기, 휠로 확대' : '끌어서 돌리기, 휠로 확대, 물건을 누르면 이름 보기'); };
+let faceText = ''; const showHint = () => { $('hint').textContent = solo && !whole.on && status === 'off' && !faceText ? '"3D 나 만들기"나 "예시 인물 보기"를 눌러 주세요' : (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (seated() ? '끌어서 고개를 조금 돌리기' : scanned() ? '끌어서 돌리기, 휠로 확대' : '끌어서 돌리기, 휠로 확대, 물건을 누르면 이름 보기'); };
 const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), graft = createGraft({ face, onText }), whole = createWhole({ face, onText });
 const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (graft.on || whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow;
 function setCam(on) { follow.set(on); $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기'; press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; showHint(); }
@@ -95,9 +95,9 @@ function draw(dt, t) {
   const { scene } = place3d(); if (!still) { if (seated()) seat.float(t); else if (!scanned()) { home.step(dt); home.float(t); } }
   if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); if (camera.position.distanceTo(move.position) < 0.01) move = null; }
   controls.update(); if (scanned()) scan.hideNear(camera); else if (!seated()) { home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); } if (performance.now() >= pickedUntil) $('tag').style.opacity = 0;
-  if (person) {
+  if (person || solo) {
     toCam.copy(camera.position).sub(stand.position); stand.rotation.y = Math.atan2(toCam.x, toCam.z);      // 거울처럼 늘 보는 사람을 향한다
-    const { value, gaze } = follow.act(dt); person.vrm.scene.visible = !whole.shown; if (whole.shown) whole.step(value, dt); else { pose(person.vrm, value, { gaze, camera, extras: person.extras }); person.vrm.update(dt); graft.step(dt); }
+    const { value, gaze } = follow.act(dt); if (person) person.vrm.scene.visible = !whole.shown; if (whole.shown) whole.step(value, dt); else if (person) { pose(person.vrm, value, { gaze, camera, extras: person.extras }); person.vrm.update(dt); graft.step(dt); }
   }
   renderer.render(scene, camera);
 }
@@ -114,13 +114,17 @@ function dress() {
 }
 
 let saved = null; try { saved = localStorage.getItem('room-theme'); if (localStorage.getItem('room-light')) setLight(true); } catch { /* 기본 테마로 시작한다 */ }
+// 핸드폰은 처음부터 가볍게 그린다. 단추로 언제든 되돌릴 수 있다
+if (!light && globalThis.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches) setLight(true);
 home.float(0); setTheme(ALL[saved] && !(saved in SCANS) ? saved : 'cozy', true); showHint(); requestAnimationFrame(tick);
 // 내 컴퓨터에 다듬어 둔 방이 있을 때만 "내 방"을 보여 준다. 지난번에 골라 두었으면 바로 연다
 export const scanReady = scan.find().then((ok) => { if (ok) { addTheme('myroom'); if (saved === 'myroom') setTheme('myroom'); } return ok; });
+/** 만화 캐릭터 파일이 없는 곳(인터넷에 올린 판): 캐릭터 없이 3D 나와 예시 인물만 선다. 캐릭터 파일은 공개할 수 없어서 올리지 않는다 */
+function standAlone(why) { solo = true; problem = why; stand.add(whole.group); dress(); $('real').hidden = true; $('msg').hidden = true; $('body3d').textContent = '3D 나 만들기'; showHint(); }
 export const ready = (async () => {
-  const answer = await fetch('/model/person.vrm').catch(() => null);
-  if (!answer?.ok) { problem = '캐릭터 파일 없음'; $('msg').textContent = '캐릭터 파일이 아직 없어요. 터미널에서 npm run room 으로 다시 켜 주세요'; return; }
+  const answer = await fetch('model/person.vrm').catch(() => null);
+  if (!answer?.ok) { standAlone(''); return; }
   try { person = await loadPerson(await answer.arrayBuffer()); stand.add(person.vrm.scene); graft.attach(person.vrm); stand.add(whole.group); dress(); $('msg').hidden = true; }
-  catch (error) { console.warn(error); problem = String(error?.message || error); $('msg').textContent = '캐릭터를 띄우지 못했어요. "상태 복사"를 눌러 알려 주세요'; }
+  catch (error) { console.warn(error); standAlone('캐릭터 파일을 읽지 못함'); }
 })();
-globalThis.__room = { home, seat, scan, renderer, controls, report, camera, follow, face, graft, whole, get person() { return person; } };
+globalThis.__room = { home, seat, scan, renderer, controls, report, camera, follow, face, graft, whole, get person() { return person; }, get solo() { return solo; } };

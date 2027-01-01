@@ -1,0 +1,12 @@
+# 방 화면 하나를 내주는 작은 웹 서버. 주소는 .env 의 SITE_ADDRESS 에서 읽는다.
+# 도메인을 적으면(예: room.example.com) https 인증서를 스스로 받아 오고 갱신한다.
+{$SITE_ADDRESS} {
+	root * /srv
+	encode gzip
+	file_server
+	header {
+		# 카메라는 이 사이트 자신만 쓸 수 있다
+		Permissions-Policy "camera=(self)"
+		X-Content-Type-Options "nosniff"
+	}
+}
