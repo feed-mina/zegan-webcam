@@ -247,4 +247,6 @@ npm test         # 시험 134개 돌리기 (4분쯤)
 - 좁은 화면에서는 고르는 칸을 접어 두고, 처음부터 "가볍게"로 그려요.
 - 스캔한 내 방(`scan/out`)은 집 안 모습이라 올리지 마세요.
 
+도커가 있는 내 서버에 올리는 순서는 [deploy/README.md](deploy/README.md)에 있어요.
+
 ![핸드폰 크기 화면](docs/phone-room.webp)
