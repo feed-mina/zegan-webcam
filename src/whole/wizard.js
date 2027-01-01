@@ -36,43 +36,39 @@ export function evenLine(list, empty, wide = 2) {
   const n = list.length, a = Float32Array.from(list); let last = empty; for (let i = 0; i < n; i++) { if (a[i] === empty) a[i] = last; else last = a[i]; } last = empty; for (let i = n - 1; i >= 0; i--) { if (a[i] === empty) a[i] = last; else last = a[i]; }
   return a.map((_, i) => { let s = 0, w = 0; for (let d = -wide; d <= wide; d++) { const k = wide + 1 - Math.abs(d); s += a[cl(i + d, 0, n - 1)] * k; w += k; } return s / w; });
 }
-/** y = a + b x + c x² 로 맞춘다 */
-export function curve(xs, ys) {
-  const s = [0, 0, 0, 0, 0], t = [0, 0, 0]; for (let i = 0; i < xs.length; i++) { let p = 1; for (let k = 0; k < 5; k++) { s[k] += p; if (k < 3) t[k] += p * ys[i]; p *= xs[i]; } }
-  const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]), M = [s[0], s[1], s[2], s[1], s[2], s[3], s[2], s[3], s[4]], D = det(M);
-  return Math.abs(D) < 1e-18 ? [ys.reduce((q, v) => q + v, 0) / (ys.length || 1), 0, 0] : [0, 1, 2].map((c) => det(M.map((v, i) => (i % 3 === c ? t[Math.floor(i / 3)] : v))) / D);
-}
-
 /**
  * 로브, 소매, 두건, 조끼, 단추, 목도리. parts 는 [모양, 재질] 목록, hidden 은 넓은 소매 속에 들어가 그리지 않을 살(점마다 1)이다.
  * color: 로브 색, accent: 안감과 목도리 색, scarf: 목도리를 두를지
  */
 export function robe(body, skin, { robe: color = WIZARD.robe, accent = WIZARD.accent, vest = WIZARD.vest, trim = WIZARD.trim, scarf = true } = {}) {
-  const J = (name) => body.bindJoints.subarray(body.jointIndex.get(name) * 3, body.jointIndex.get(name) * 3 + 3), part = limbs(body), hips = J('hips'), neck = J('neck'), waist = hips[1] + 0.10, hem = J('left_foot')[1] + 0.035, along = follow(J), parts = [], n = body.vertexCount, P = body.identityVertices, hidden = new Uint8Array(n), f4 = (v) => v.toFixed(4);
+  const J = (name) => body.bindJoints.subarray(body.jointIndex.get(name) * 3, body.jointIndex.get(name) * 3 + 3), part = limbs(body), hips = J('hips'), neck = J('neck'), waist = hips[1] + 0.10, hem = J('left_foot')[1] + 0.035, along = follow(J), parts = [], n = body.vertexCount, P = body.identityVertices, hidden = new Uint8Array(n);
   const inner = new Uint8Array(n); for (const v of body.innerVertices) inner[v] = 1;
   const names = Array.from({ length: body.deformationJointCount }, (_, d) => body.jointNames[body.rigJoints[d]]), near = finder(skin, n, 0.02, (v) => !inner[v] && part.arm[v] < 0.3), like = (x, y, z) => { const [v] = near(x, y, z, 8); return v < 0 ? [] : [0, 1, 2, 3].map((k) => [names[body.skinIndices[v * 4 + k]], body.skinWeights[v * 4 + k] / 65535]); }, blend = (a, b, k) => [...a.map(([name, w]) => [name, w * (1 - k)]), ...b.map(([name, w]) => [name, w * k])];
   const gold = cloth(trim, { knit: 0.12, crease: 0.1 }), felt = cloth(color, { crease: 0.45, sheen: 0.9 }), lined = cloth(color, { crease: 0.45, sheen: 0.9, lining: accent });
 
   // ---------- 윗부분: 어깨에서 허리까지 몸에서 바로 뜬다. 앞이 열려 있고 아래로 갈수록 몸에서 더 뜬다 ----------
   const base = fields(body, part, { sleeve: 0.17 }).shirt, front = (v) => P[v * 3 + 2] > neck[2] - 0.01, lapel = (y) => 0.050 + 0.045 * cl((neck[1] - y) / 0.5, 0, 1);
-  const cz = neck[2] - 0.012, coat = Float32Array.from(base, (f, v) => (f <= -1 || part.arm[v] > 0.5 ? f : Math.min(f, P[v * 3 + 1] - (waist - 0.015), Math.max(Math.hypot(P[v * 3], P[v * 3 + 2] - cz) - 0.088, neck[1] - 0.05 - P[v * 3 + 1]), front(v) ? Math.abs(P[v * 3]) - lapel(P[v * 3 + 1]) : 1)));      // 목둘레는 넓게: 로브는 목에 올라붙지 않고 어깨에 얹힌다
-  const top = sew(body, coat, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.024 : 0.024 + 0.024 * ss(neck[1] - 0.16, waist, y)), loose: 40, hem: 0.004, skin }), cp = top.attributes.position.array;
-  // 앞섶의 가장자리가 실제로 놓인 자리(높이마다 가장 안쪽 x)를 재서 곡선으로 맞춘다. 금색 띠와 아래 통의 가장자리가 이 선을 따른다
-  const from = neck[1] - 0.05, bins = 24, inside = new Float32Array(bins).fill(9); for (let i = 0; i < cp.length; i += 3) { if (cp[i + 2] < neck[2] + 0.02) continue; const k = Math.floor((from - cp[i + 1]) / (from - (waist - 0.015)) * bins); if (k >= 0 && k < bins) inside[k] = Math.min(inside[k], Math.abs(cp[i])); }
-  const seen = [...inside.keys()].filter((k) => inside[k] < 1), line = curve(seen.map((k) => (k + 0.5) / bins * (from - (waist - 0.015))), seen.map((k) => inside[k])), edgeAt = (y) => { const d = from - y; return line[0] + line[1] * d + line[2] * d * d; };
-  const wool = cloth(color, { crease: 0.45, sheen: 0.9, lining: accent, edge: { color: trim, test: `vRest.z > ${f4(neck[2] + 0.02)} && vRest.y > ${f4(waist - 0.03)} && abs(vRest.x) < ${f4(line[0] + 0.013)} + (${f4(from)} - vRest.y) * (${f4(line[1])} + (${f4(from)} - vRest.y) * ${f4(line[2])})` } });
+  // 밑단은 허리보다 tuck 만큼 아래에 두고 몸 쪽으로 좁혀서 긴 자락 속에 넣는다. 천의 모서리는 펴는 동안 둥글게 말리는데, 그 자리가 자락 속에 숨어서 허리에서는 앞섶이 곧게 이어진다
+  const tuck = 0.073, cz = neck[2] - 0.012, coat = Float32Array.from(base, (f, v) => (f <= -1 || part.arm[v] > 0.5 ? f : Math.min(f, P[v * 3 + 1] - (waist - tuck), Math.max(Math.hypot(P[v * 3], P[v * 3 + 2] - cz) - 0.088, neck[1] - 0.05 - P[v * 3 + 1]), front(v) ? Math.abs(P[v * 3]) - lapel(P[v * 3 + 1]) - (P[v * 3 + 1] < waist - 0.018 ? 0.03 + 0.5 * (waist - 0.018 - P[v * 3 + 1]) : 0) : 1)));      // 목둘레는 넓게: 로브는 목에 올라붙지 않고 어깨에 얹힌다. 허리 아래는 앞을 더 잘라 자락의 띠 뒤에 숨긴다
+  const top = sew(body, coat, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.024 : (0.024 + 0.024 * ss(neck[1] - 0.16, waist, y)) * (1 - 0.72 * ss(waist - 0.014, waist - 0.058, y))), loose: 40, hem: 0.004, skin, pin: (x, y, z) => (z > neck[2] + 0.01 && Math.abs(Math.abs(x) - lapel(y)) < 0.012 ? ss(waist + 0.07, waist + 0.02, y) * ss(waist - 0.03, waist - 0.02, y) : 0) }), cp = top.attributes.position.array;      // 허리께의 앞섶은 곧게 남긴다
+  // 앞섶의 가장자리가 실제로 놓인 자리(높이마다 가장 안쪽 x)를 잰다. 금색 띠와 아래 통의 가장자리가 이 선을 따른다.
+  // 식 하나로 맞추면 곧게 남긴 허리께와 둥글게 펴진 가슴께를 함께 따라가지 못해서 띠의 너비가 달라진다. 그래서 잰 값을 그대로 표로 쓴다
+  const from = neck[1] - 0.05, span = from - (waist - 0.015), bins = 24, inside = new Float32Array(bins).fill(9); for (let i = 0; i < cp.length; i += 3) { if (cp[i + 2] < neck[2] + 0.02) continue; const k = Math.floor((from - cp[i + 1]) / span * bins); if (k >= 0 && k < bins) inside[k] = Math.min(inside[k], Math.abs(cp[i])); }
+  const lineX = inside.some((v) => v < 1) ? evenLine(inside, 9, 1) : Float32Array.from(inside, (_, k) => lapel(from - (k + 0.5) / bins * span)), edgeAt = (y) => { const f = cl((from - y) / span * bins - 0.5, 0, bins - 1.001), k = Math.floor(f); return mix(lineX[k], lineX[k + 1], f - k); };
+  const band = 0.015, wool = cloth(color, { crease: 0.45, sheen: 0.9, lining: accent, edge: { color: trim, front: neck[2] + 0.02, above: waist - 0.03, from, span, wide: Array.from({ length: 16 }, (_, i) => edgeAt(from - span * i / 15) + band) } });
   parts.push([top, wool]);
-  { const band = Float32Array.from(coat, (f, v) => (part.arm[v] > 0.5 ? Math.min(f + 0.001, 0.012 - f) : -1)); parts.push([sew(body, band, { gap: () => 0.0265, loose: 6, hem: 0.004, skin }), gold]); }      // 어깨 아래 소매 끝의 띠
 
   // ---------- 긴 자락: 허리에서 발목까지 퍼지며 내려오는 통. 맨 위는 윗부분의 바로 바깥에 맞춘다 ----------
-  const A = 48, rows = 40, slot = (x, z) => ((Math.round((Math.atan2(x, z - hips[2]) / Math.PI / 2 + 1) * A) % A) + A) % A, rim = new Float32Array(A);
-  for (let i = 0; i < cp.length; i += 3) if (Math.abs(cp[i + 1] - waist) < 0.012) { const k = slot(cp[i], cp[i + 2]); rim[k] = Math.max(rim[k], Math.hypot(cp[i], cp[i + 2] - hips[2])); }
-  const round = girth(body, skin, part, waist, hem, rows), ring = [rim.some((v) => v > 0) ? evenRing(rim, 0, 1).map((r) => r + 0.004) : round[0].map((r) => r + 0.05)]; for (let r = 1; r <= rows; r++) ring.push(Float32Array.from(round[r], (g, i) => Math.max(g + 0.019, ring[r - 1][i])));
+  const A = 48, rows = 40, slot = (x, z) => ((Math.round((Math.atan2(x, z - hips[2]) / Math.PI / 2 + 1) * A) % A) + A) % A, rim = new Float32Array(A), count = new Float32Array(A);
+  for (let i = 0; i < cp.length; i += 3) if (Math.abs(cp[i + 1] - waist) < 0.012) { const k = slot(cp[i], cp[i + 2]); rim[k] += Math.hypot(cp[i], cp[i + 2] - hips[2]); count[k]++; } for (let k = 0; k < A; k++) if (count[k]) rim[k] /= count[k];
+  const round = girth(body, skin, part, waist, hem, rows), ring = [rim.some((v) => v > 0) ? evenRing(rim, 0, 0).map((r) => r + 0.006) : round[0].map((r) => r + 0.05)]; for (let r = 1; r <= rows; r++) ring.push(Float32Array.from(round[r], (g, i) => Math.max(g + 0.019, ring[r - 1][i])));
   const pleats = 15, radius = (turn, t) => { const f = ((turn / Math.PI / 2) % 1 + 1) % 1 * A, k = Math.floor(f), r = Math.min(rows - 1, Math.floor(t * rows)), h = t * rows - r, at = (q) => mix(ring[q][k % A], ring[q][(k + 1) % A], f - k); return mix(at(r), at(r + 1), h) + 0.105 * t ** 1.25 + Math.cos(turn * pleats) * 0.015 * ss(0.08, 0.7, t); };
-  let seenT = -1, seenA = 0.4; const open = (t) => { if (t !== seenT) { const x = edgeAt(waist) + 0.045 * t; let a = seenA; for (let i = 0; i < 5; i++) a = Math.asin(cl(x / radius(a, t), 0, 0.95)); seenT = t; seenA = a; } return seenA; };
+  // 통의 앞 가장자리는 윗부분의 앞섶보다 3mm 바깥에서 시작한다. 금색 띠가 그 가장자리를 4mm 넘게 덮어서, 띠의 안쪽 끝이 윗부분의 띠와 한 줄로 이어지고 통의 가장자리는 띠 밑에 숨는다
+  const turnOf = (x, t, out = 0, a = 0.5) => { for (let i = 0; i < 5; i++) a = Math.asin(cl(x / (radius(a, t) + out), 0, 0.95)); return a; }, gapX = (t) => edgeAt(waist) + 0.003 + 0.045 * t, memo = new Map(), open = (t) => { if (!memo.has(t)) memo.set(t, turnOf(gapX(t), t)); return memo.get(t); };
   const fall = (turn, t, out = 0) => { const R = radius(turn, t) + out, y = mix(waist, hem, t), x = Math.sin(turn) * R, z = hips[2] + Math.cos(turn) * R, k = ss(0, 0.16, waist - y); return { p: [x, y, z], w: k < 1 ? blend(like(x, y, z), along(x, y), k) : along(x, y) }; }, swing = (u, t, out) => { const a = open(t); return fall(mix(a, Math.PI * 2 - a, u), t, out); };
-  parts.push([sheet(body, 150, rows, (u, t) => swing(u, t)), lined], [sheet(body, 150, 2, (u, t) => swing(u, 1 - 0.022 * (1 - t), 0.0022)), gold]);
-  for (const side of [0, 1]) parts.push([sheet(body, 3, rows, (u, t) => { const a = open(t), w = 0.013 / (radius(a, t) * (Math.PI * 2 - a * 2)); return swing(side ? 1 - w * (1 - u) : w * u, t, 0.0022); }), gold]);
+  const lip = 0.004, rise = 0.0022, trimTurn = (t, u) => turnOf(gapX(t) + mix(-lip, band - 0.003, u), t, rise, open(t));      // 띠는 x 로 잰 자리에 둔다: 앞에서 본 너비가 윗부분의 띠와 같다
+  parts.push([sheet(body, 150, rows, (u, t) => swing(u, t)), lined], [sheet(body, 150, 2, (u, t) => { const low = 1 - 0.022 * (1 - t), a = trimTurn(low, 0); return fall(mix(a, Math.PI * 2 - a, u), low, rise); }), gold]);
+  for (const side of [0, 1]) parts.push([sheet(body, 3, rows, (u, t) => fall(side ? Math.PI * 2 - trimTurn(t, 1 - u) : trimTurn(t, u), t, rise)), gold]);
 
   // ---------- 종 모양 소매: 위는 팔에 붙고 손목 쪽으로 넓어지며 아래로 처진다 ----------
   for (const s of ['left', 'right']) {
@@ -85,7 +81,8 @@ export function robe(body, skin, { robe: color = WIZARD.robe, accent = WIZARD.ac
     }
     for (let i = 1; i <= steps; i++) thick[i] = Math.max(thick[i], thick[i - 1] * 0.97);
     const tube = (out) => (u, t) => { const phi = -u * Math.PI * 2, d = mix(start, to, t), k = t * steps, i = Math.min(steps - 1, Math.floor(k)), fit = mix(thick[i], thick[i + 1], k - i) + 0.015, bell = 0.09 * ss(0.25, 1, t) * t, R = fit + bell + Math.cos(phi * 7) * 0.004 * ss(0.4, 1, t) + out, c = path(d).addScaledVector(sag, bell * 0.85 + Math.cos(phi) * R).addScaledVector(cross, Math.sin(phi) * R).addScaledVector(dir, 0.045 * ss(0.5, 1, t) * Math.cos(phi)), bend = ss(U - 0.06, U + 0.06, d); return { p: c.toArray(), w: [[s + '_arm', 1 - bend], [s + '_elbow', bend]] }; };
-    parts.push([sheet(body, 48, 26, tube(0), true), lined], [sheet(body, 48, 2, (u, t) => tube(0.0022)(u, 1 - 0.035 * (1 - t)), true), gold]);
+    const spot = (d) => (d - start) / (to - start);      // 어깨에서 d 만큼 내려온 자리
+    parts.push([sheet(body, 48, 26, tube(0), true), lined], [sheet(body, 48, 2, (u, t) => tube(0.0022)(u, 1 - 0.035 * (1 - t)), true), gold], [sheet(body, 48, 2, (u, t) => tube(0.0025)(u, mix(spot(0.181), spot(0.194), t)), true), gold]);      // 소매 끝의 띠와, 윗부분의 짧은 소매 바로 아래에 두른 띠
   }
 
   // ---------- 뒤로 젖힌 두건: 목둘레에 얹힌 두툼한 깃과, 등에 늘어진 자루 ----------
@@ -104,7 +101,7 @@ export function robe(body, skin, { robe: color = WIZARD.robe, accent = WIZARD.ac
   parts.push([sheet(body, 22, 20, bag, true), felt]);
 
   // ---------- 조끼: 목이 V 모양으로 파이고 앞에 단추가 있다 ----------
-  const plain = fields(body, part, { sleeve: 0 }).shirt, wrap = Float32Array.from(plain, (f, v) => (part.arm[v] > 0.35 ? -Math.abs(part.arm[v] - 0.35) * 0.05 - 1e-4 : Math.min(f - 0.006, (0.35 - part.arm[v]) * 0.12, front(v) ? Math.abs(P[v * 3]) * 1.0 + (neck[1] - 0.115 - P[v * 3 + 1]) * 0.55 : 1))), body2 = sew(body, wrap, { gap: () => 0.0125, loose: 34, hem: 0.004, skin });
+  const plain = fields(body, part, { sleeve: 0 }).shirt, wrap = Float32Array.from(plain, (f, v) => (part.arm[v] > 0.35 ? -Math.abs(part.arm[v] - 0.35) * 0.05 - 1e-4 : Math.min(P[v * 3 + 1] < hips[1] + 0.05 ? P[v * 3 + 1] - (hips[1] - 0.057) : f - 0.006, (0.35 - part.arm[v]) * 0.12, front(v) ? Math.abs(P[v * 3]) * 1.0 + (neck[1] - 0.115 - P[v * 3 + 1]) * 0.55 : 1))), body2 = sew(body, wrap, { gap: () => 0.0125, loose: 34, hem: 0.004, skin });
   parts.push([body2, cloth(vest, { crease: 0.25, sheen: 0.5 })]);
   const q = body2.attributes.position, places = [0.17, 0.235, 0.30, 0.365].map((d) => { const y = neck[1] - d; let z = -1; for (let i = 0; i < q.count; i++) if (Math.abs(q.getX(i)) < 0.02 && Math.abs(q.getY(i) - y) < 0.018) z = Math.max(z, q.getZ(i)); return [0, y, z]; }).filter((p) => p[2] > -1);
   for (const c of places) parts.push([sheet(body, 12, 6, (u, t) => { const a = u * Math.PI * 2, r = Math.sin(t * Math.PI / 2) * 0.0075, y = c[1] + Math.cos(a) * r; return { p: [c[0] + Math.sin(a) * r, y, c[2] + Math.cos(t * Math.PI / 2) * 0.004 + 0.001], w: along(0, y) }; }, true), gold]);
