@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js'; import { printOf } from './print.js'; import { createGauge, fitTo, NAMES as PART_NAMES, PARTS } from './fit.js';
-import { COLORS, dress, limbs, SLEEVES, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js';
+import { fabric, tailor, undress } from './borrow.js'; import { COLORS, dress, fields, limbs, OUTFITS, sockets, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
 export function guessHair(canvas, l, tone) {
@@ -23,7 +23,7 @@ const mid = (a, b, k) => a + (b - a) * k, GLOW = 0.24;
 const shirtPrint = (canvas, landmarks, skin) => { const { width: w, height: h } = canvas; return printOf(canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, w, h, landmarks, skin); };
 
 export function createWhole({ face, onText = () => {} }) {
-  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', sleeve: 'short', legs: 'long', bottom: 'dark', height: 0, build: 0, shoulder: 0 };
+  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false, owner = null, lent = null; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', outfit: 'photo', color: 'auto', bottom: 'auto', doll: 0.7, height: 0, build: 0, shoulder: 0 };
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
   /** 고른 체형에, 카메라로 잰 내 비율을 더한다. 어깨 칸은 잰 값 위에서 움직인다 */
   function shapeBody() { body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); for (const k in fitted || {}) body.identity[k] = fitted[k] + (Number(k) === PARTS.shoulder ? wish.shoulder : 0); }
@@ -33,11 +33,16 @@ export function createWhole({ face, onText = () => {} }) {
     const shoulder = wish.shoulder; fitted = null; wish.shoulder = 0; shapeBody(); body.updateIdentity(); fitted = fitTo(body, want); wish.shoulder = shoulder; if (on && face.fit) make();
     onText(`${parts.map((p) => PART_NAMES[p]).join(', ')} 비율을 내 몸에 맞췄어요.`); done(true);
   }
-  /** 얼굴을 다 쟀거나 체형, 머리를 바꿨을 때 다시 만든다 */
+  /** 캐릭터의 옷. 캐릭터가 없으면 null */
+  const borrowed = () => lent ||= owner && undress(owner);
+  let fitting = null;      // 맞춘 옷. 체형과 얼굴형이 그대로면 다시 맞추지 않는다
+  function wearLent(at, feet) {
+    const key = [...body.identity].join(); if (fitting?.key !== key || fitting.fit !== face.fit || fitting.from !== lent) fitting = { key, fit: face.fit, from: lent, ...tailor(lent, body, at) }; const geometry = fitting.geometry.clone(), covered = fitting.covered.slice(), socks = fields(body, limbs(body)).socks; for (let v = 0; v < covered.length; v++) if (socks[v] > 0.012) covered[v] = 1; return { covered, parts: [[geometry, fabric(lent.map)], sockets(body, at, feet)] }; }
+  /** 얼굴을 다 쟀거나 체형, 머리, 옷을 바꿨을 때 다시 만든다. 캐릭터가 없는 곳에서 캐릭터의 옷을 골라 두었으면 사진 속 옷을 입힌다 */
   function make() {
-    const { head, photo } = face; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.userData.sheet?.dispose(); m.material.dispose(); } worn = [];
+    const { head, photo } = face; head.doll = DOLL.value = wish.doll; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.userData.sheet?.dispose(); m.material.dispose(); } worn = [];
     shapeBody(); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
-    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], own = COLORS[wish.print] || null, seen = own || wish.print === 'no' ? null : shirtPrint(photo.canvas, photo.landmarks, head.tone.skin), clothes = dress(body, { top: own || (seen ? seen.color : top), print: seen && !seen.plain ? seen : null, bottom: COLORS[wish.bottom] || COLORS.dark, feet: [222, 220, 214], skin: figure.attributes.position.array, sleeve: SLEEVES[wish.sleeve] ?? SLEEVES.short, legs: wish.legs === 'short' ? 'short' : 'long' }); printed = !!(seen && !seen.plain); figure.hide(clothes.covered);
+    const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], kind = wish.outfit === 'anime' && !borrowed() ? 'photo' : wish.outfit, set = OUTFITS[kind] || {}, plain = kind !== 'photo', paint = COLORS[wish.color], under = COLORS[wish.bottom], seen = plain || paint || wish.print === 'no' ? null : shirtPrint(photo.canvas, photo.landmarks, head.tone.skin), at = figure.attributes.position.array, feet = [222, 220, 214], clothes = kind === 'anime' ? wearLent(at, feet) : dress(body, { top: paint || (seen ? seen.color : set.colors?.[0] || top), print: seen && !seen.plain ? seen : null, bottom: under || (kind === 'dress' && paint) || set.colors?.[1] || COLORS.dark, feet, skin: at, outfit: set }); printed = !!(seen && !seen.plain); figure.hide(clothes.covered);
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
     face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
@@ -50,6 +55,10 @@ export function createWhole({ face, onText = () => {} }) {
     },
     stop() { on = false; face.quit(); onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
+    /** 인형처럼 다듬는 세기. 옷과 머리는 다시 만들지 않아서 끄는 동안에도 바로 보인다 */
+    polish(k) { wish.doll = k; if (made && face.fit) { face.head.doll = DOLL.value = k; figure.doll(); } },
+    /** 옷을 빌려줄 캐릭터. 캐릭터의 옷을 골라 둔 채로 캐릭터가 늦게 오면 그때 갈아입는다 */
+    lend(vrm) { owner = vrm; lent = null; if (wish.outfit === 'anime' && on && made && face.fit) make(); }, get lends() { return !!owner; },
     get shown() { return on && made && group.visible; },
     /** 카메라가 읽은 몸 점을 받는다. 비율을 재는 동안에만 모은다 */
     see(pose) { if (!gauge || !pose?.worldLandmarks || pose === gauge.last) return; gauge.last = pose; gauge.add(pose.worldLandmarks); if (gauge.count >= 24) endGauge(); },
@@ -58,8 +67,6 @@ export function createWhole({ face, onText = () => {} }) {
     unfit() { fitted = null; if (on && face.fit) make(); onText(''); }, get fitted() { return fitted; }, /** 사진의 윗옷 무늬를 입혔는지 */ get printed() { return printed; },
     /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */
     set self(k) { SELF.value = k; if (made) face.head.glow = GLOW * k; }, get self() { return SELF.value; },
-    /** 느낌: 'photo' 는 사진 그대로, 'doll' 은 살갗을 펴고 눈과 윤기를 키운 인형 느낌. 다시 만들지 않고 바로 바뀐다 */
-    set look(kind) { DOLL.value = kind === 'doll' ? 1 : 0; }, get look() { return DOLL.value ? 'doll' : 'photo'; },
     /** 연기 값으로 한 장면 움직인다 */
     step(value, dt) { if (!this.shown) return; pose(rig.vrm, value, { gaze: true }); face.model.resetPose(); const moved = face.step(dt); rig.apply(face.eyes); if (moved) figure.express(); },
   };
