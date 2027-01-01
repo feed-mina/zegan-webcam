@@ -1,6 +1,6 @@
 // 핸드폰 촬영: 거리와 위치로 점 자리를 바로 구하는지, 잘못된 거리를 버리는지, 색의 위아래를 스스로 찾는지, PLY 가 맞는지 본다
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Matrix4, PerspectiveCamera, Vector3 } from 'three'; import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { createCloud, facing, moved, place, trust } from '../src/phone/gather.js'; import { times } from '../src/phone/eye.js'; import { make } from '../build.mjs';
+import { createCloud, facing, moved, place, trust } from '../src/phone/gather.js'; import { sendFile } from '../src/phone/send.js'; import { createFilm, even } from '../src/phone/film.js'; import { times } from '../src/phone/eye.js'; import { make } from '../build.mjs';
 const close = (a, b, e = 1e-4) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 
 test('화면 자리와 거리로 구한 점을 다시 비추면 같은 자리에 온다 (가운데가 어긋난 렌즈에서도)', () => {
@@ -32,4 +32,11 @@ test('같은 벽을 많이 볼수록 얇고 정확해지고, 벽에서 튀어나
   }
   assert.ok(miss[1] < miss[0] * 0.7 && miss[1] < 0.001 && miss[2] < 0.001, miss.join());
 });
+test('영상을 조각으로 나눠 올리고, 끊기면 그 조각만 다시, 거절되면 바로 멈춘다', async () => {
+  const body = new Blob(['0123456789']), got = [], told = []; let n = 0; const ask = async (name) => ({ url: 'u', fields: { public_id: name, signature: 's' } });
+  const get = async (url, { body: f, headers }) => { if (++n === 2) throw new Error('끊김'); if (n === 3) return { ok: false, status: 503, json: async () => ({}) }; got.push([await f.get('file').text(), headers['Content-Range'], f.get('public_id')]); assert.equal(f.get('signature'), 's'); return { ok: true }; };
+  await sendFile({ name: 'video-1', file: 'video-1.mp4', body }, ask, (v) => told.push(v), { get, piece: 4, pause: 0 }); assert.deepEqual(got, [['0123', 'bytes 0-3/10', 'video-1'], ['4567', 'bytes 4-7/10', 'video-1'], ['89', 'bytes 8-9/10', 'video-1']]); assert.deepEqual(told, [4, 8, 10]);
+  let calls = 0; await assert.rejects(sendFile({ name: 'a', file: 'a', body }, ask, undefined, { pause: 0, get: async (u, o) => { calls++; assert.deepEqual(o.headers, {}); return { ok: false, status: 400, json: async () => ({ error: { message: 'File size too large' } }) }; } }), /too large/); assert.equal(calls, 1);
+});
+test('영상을 못 만드는 브라우저에서는 까닭만 남기고 방 찍기를 막지 않는다', async () => { assert.equal(even(481), 480); const f = createFilm(); assert.equal(f.due(0, 480, 640), false); assert.match(f.wrong, /영상/); f.depth(new Float32Array(4).fill(1), 2, 2, 0, new Float32Array(16), new Float32Array(16)); assert.deepEqual(await f.finish(), []); });
 test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 60_000, String(p.length)); });

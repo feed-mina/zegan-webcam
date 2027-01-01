@@ -17,6 +17,7 @@ header p{margin:6px 0 0;font-size:15px}
 #tag{position:fixed;left:0;top:0;padding:6px 14px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}
 #tag i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-2px;border:1px solid var(--ink)}
 footer{position:fixed;left:16px;right:16px;bottom:10px;display:flex;flex-direction:column;align-items:center;gap:6px}
+#spaces{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 18px;border-radius:30px;background:var(--panel);font-weight:700}#space{min-height:44px;max-width:240px;padding:0 12px;border:0;border-radius:22px;background:var(--accent);color:var(--on);font:inherit}#space option{background:#fff;color:#1d2b26}
 #themes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;width:min(600px,100%);padding:6px;border-radius:30px;background:var(--panel)}
 button{min-height:48px;border:0;border-radius:24px;background:none;color:var(--ink);font:inherit;cursor:pointer}
 button[aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:700}
@@ -65,6 +66,7 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="light" type="button" aria-pressed="false">가볍게</button>
     <button id="copy" type="button">상태 복사</button>
   </div>
+  <label id="spaces" hidden>공간 <select id="space"></select></label>
   <div id="themes" role="group" aria-label="테마 고르기"></div>
   <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요 · 3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0) · 3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></p>
 </footer>

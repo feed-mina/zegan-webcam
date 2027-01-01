@@ -18,7 +18,7 @@ export const dot = (voxel, fov) => voxel * 1.5 / Math.tan(fov * Math.PI / 360);
 
 export function createScan(get = (name) => fetch('scan/' + name)) {
   const scene = new THREE.Scene(), t = SCANS.myroom, hemi = new THREE.HemisphereLight(...t.hemi), key = new THREE.DirectionalLight(...t.key); key.position.set(1.5, 3, 2.5); scene.add(hemi, key);
-  const walls = []; let info = null, loading = null;
+  const walls = []; let info = null, loading = null, turn = 0;
   return {
     scene, get info() { return info; },
     /** 다듬어 둔 방이 있는지 찾는다 */
@@ -26,7 +26,7 @@ export function createScan(get = (name) => fetch('scan/' + name)) {
     /** 점을 읽어 벽마다 한 묶음씩 만든다. 한 번만 읽는다 */
     load(fov = 34) {
       return loading ||= (async () => {
-        const r = await get('room.ply'); if (!r.ok) throw new Error('방 점 파일 없음'); const geo = new PLYLoader().parse(await r.arrayBuffer()), count = geo.attributes.position.count;
+        const mine = turn, r = await get('room.ply'); if (!r.ok) throw new Error('방 점 파일 없음'); const geo = new PLYLoader().parse(await r.arrayBuffer()); if (mine !== turn) return; const count = geo.attributes.position.count;
         if (count !== info.parts.reduce((n, p) => n + p.count, 0)) throw new Error('방 점 파일과 설명이 서로 달라요. tidy.py 를 다시 돌려 주세요');
         const paint = new THREE.PointsMaterial({ size: dot(info.voxel, fov), vertexColors: !!geo.attributes.color, toneMapped: false });
         for (const { name, start, count: n } of info.parts) {
@@ -35,6 +35,10 @@ export function createScan(get = (name) => fetch('scan/' + name)) {
         }
       })().catch((error) => { loading = null; throw error; });
     },
+    /** 다른 방으로 바꾼 뒤 새로 읽을 준비를 한다 */
+    async renew() { turn++; loading = null; info = null; for (const w of walls.splice(0)) { scene.remove(w); w.geometry.dispose(); w.material.dispose(); } return this.find(); },
+    /** 공간마다 가장 최근에 쓰거나 찍은 방. 공간을 나눠 찍는 내 서버에서만 나온다 */
+    async spaces() { const r = await get('rooms').catch(() => null), l = r?.ok ? await r.json().catch(() => null) : null; if (!Array.isArray(l?.places) || !Array.isArray(l.rooms)) return []; return l.places.map((p) => ({ name: p.name, ...l.rooms.find((x) => x.place === p.id) })).filter((p) => p.id); },
     /** 카메라를 가리는 벽과 천장을 숨긴다 */
     hideNear(camera) { for (const w of walls) w.visible = !outside(w.name, camera.position, info.size); },
   };

@@ -21,3 +21,9 @@ test('방 파일이 없거나 망가졌으면 없는 것으로 보고, 점 수�
 test('바닥과 안쪽 물건은 숨기지 않고, 점 크기는 화각을 되돌린 값이다', () => {
   assert.equal(outside('floor', { x: 0, y: -3, z: 0 }, size), false); assert.equal(outside('inside', { x: 9, y: 9, z: 9 }, size), false); assert.equal(outside('front', { x: 0, y: 1, z: 2 }, size), true); assert.ok(Math.abs(dot(0.02, 90) - 0.03) < 1e-9);
 });
+test('다른 공간의 방으로 바꾸면 지난 점을 치우고 새로 읽는다', async () => {
+  let now = info, n = 5, list = { ok: false }; const scan = createScan(async (name) => (name === 'rooms' ? list : files(now, n)(name))), dots = () => scan.scene.children.filter((o) => o.isPoints).length; await scan.find(); await scan.load(); assert.equal(dots(), 3); assert.deepEqual(await scan.spaces(), []);
+  now = { ...info, size: { ...size, w: 6 }, parts: [{ name: 'inside', start: 0, count: 4 }] }; n = 4; assert.equal(await scan.renew(), true); assert.equal(dots(), 0); assert.equal(scan.info.size.w, 6); await scan.load(); assert.equal(dots(), 1);
+  const late = (scan.renew(), scan.load()); await scan.renew(); await late; await scan.load(); assert.equal(dots(), 1);      // 읽는 도중에 바꿔도 점이 겹치지 않는다
+  list = { ok: true, json: async () => ({ places: [{ id: 'a', name: '원룸' }, { id: 'b', name: '본가' }, { id: 'c', name: '빈 곳' }], rooms: [{ id: 'now', place: 'b', current: true }, { id: '9', place: 'a' }, { id: '8', place: 'a' }] }) }; assert.deepEqual((await scan.spaces()).map((p) => [p.name, p.id]), [['원룸', '9'], ['본가', 'now']]);
+});

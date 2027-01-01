@@ -15,15 +15,15 @@ const shader = (gl, kind, text) => { const s = gl.createShader(kind); gl.shaderS
 const program = (gl, a, b) => { const p = gl.createProgram(); gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, a)); gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, b)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
 
 /** 찍기를 시작한다. overlay 는 카메라 위에 떠 있을 버튼 묶음, tell 은 상태를 받을 함수, ended 는 끝났을 때 */
-export async function shoot({ overlay, tell, ended }) {
+export async function shoot({ overlay, tell, ended, film = null }) {
   const session = await navigator.xr.requestSession('immersive-ar', {
     requiredFeatures: ['depth-sensing', 'local-floor'], optionalFeatures: ['camera-access', 'dom-overlay'], domOverlay: { root: overlay },
     depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
   });
-  try { return await run(session, tell, ended); } catch (error) { await session.end().catch(() => {}); throw error; }
+  try { return await run(session, tell, ended, film); } catch (error) { await session.end().catch(() => {}); throw error; }
 }
 
-async function run(session, tell, ended) {
+async function run(session, tell, ended, film) {
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { xrCompatible: true, alpha: true, antialias: false }); if (!gl) throw new Error('WebGL2 를 켤 수 없어요');
   await gl.makeXRCompatible?.(); const layer = new XRWebGLLayer(session, gl, { alpha: true, antialias: false }); session.updateRenderState({ baseLayer: layer });
   const space = await session.requestReferenceSpace('local-floor'), cloud = createCloud();
@@ -48,10 +48,16 @@ async function run(session, tell, ended) {
     const t = view.camera && binding?.getCameraImage(view.camera); if (!t) return; gl.bindFramebuffer(gl.FRAMEBUFFER, desk); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(copy); gl.bindVertexArray(blank); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba); gl.bindVertexArray(null); colored = true;
   }
-  function take(frame, view) {
+  /** 카메라 그림을 원래 크기로 화면 밖 캔버스에 그려 영상에 담는다. 잘못돼도 방 찍기는 그대로 이어진다 */
+  function record(time, view) {
+    const { width: w, height: h } = view.camera || {}; if (!w || !binding || !film.due(time, w, h)) return; const t = binding.getCameraImage(view.camera); if (!t) return; const [W2, H2] = film.size;
+    if (canvas.width !== W2 || canvas.height !== H2) { canvas.width = W2; canvas.height = H2; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W2, H2); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(copy); gl.bindVertexArray(blank); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); film.shot(canvas, time, view.projectionMatrix, view.transform.matrix);
+  }
+  function take(frame, view, time) {
     const info = frame.getDepthInformation(view); if (!info) return false; paint(view); cloud.next(); useful = 0;
     for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) raw[i] = info.getDepthInMeters((c + 0.5) / W, (r + 0.5) / H);
-    trust(raw, W, H, sure); const P = view.projectionMatrix, M = view.transform.matrix, fresh = [];
+    film?.depth(raw, W, H, time, view.projectionMatrix, view.transform.matrix); trust(raw, W, H, sure); const P = view.projectionMatrix, M = view.transform.matrix, fresh = [];
     for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) {
       if (!sure[i]) continue; useful++; place(P, M, (c + 0.5) / W, (r + 0.5) / H, sure[i], p); const up = i * 4, down = ((H - 1 - r) * W + c) * 4;
       for (let j = 0; j < 3; j++) { a[j] = rgba[down + j]; b[j] = rgba[up + j]; }                 // readPixels 는 아래 줄부터 나온다
@@ -66,12 +72,13 @@ async function run(session, tell, ended) {
       const M = view.transform.matrix; if (lastPose && time > lastTime) speed = speed * 0.8 + moved(M, lastPose).turn / (time - lastTime) * 200; lastPose = Float32Array.from(M); lastTime = time;
       const step = before && moved(M, before), ready = !before || ((step.far > 0.04 || step.turn > 4) && time - when > PAUSE);
       state = cloud.full ? 'full' : speed > 50 ? 'fast' : 'good';
-      if (ready && state === 'good') try { if (take(frame, view)) { before = Float32Array.from(M); when = time; } else if (!cloud.frames) state = 'wait'; } catch (error) { wrong = String(error?.message || error); }
+      if (ready && state === 'good') try { if (take(frame, view, time)) { before = Float32Array.from(M); when = time; } else if (!cloud.frames) state = 'wait'; } catch (error) { wrong = String(error?.message || error); }
       if (state === 'good' && cloud.frames && useful < W * H * 0.05) state = 'flat';
+      if (film) try { record(time, view); } catch (error) { wrong = '영상: ' + String(error?.message || error); }
       const box = layer.getViewport(view); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.viewport(box.x, box.y, box.width, box.height); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(dots); gl.uniformMatrix4fv(gl.getUniformLocation(dots, 'm'), false, times(view.projectionMatrix, view.transform.inverse.matrix)); gl.bindVertexArray(room); gl.drawArrays(gl.POINTS, 0, shown); gl.bindVertexArray(null);
     }
-    tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong });
+    tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong, film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
   }
   session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong }); }); session.requestAnimationFrame(tick);
   return { stop: () => session.end(), usage: session.depthUsage, format: session.depthFormat };
