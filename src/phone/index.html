@@ -38,7 +38,7 @@ label.tall{display:flex;align-items:center;justify-content:space-between;gap:12p
   <section id="wait" hidden><p id="work" role="status"></p><p>이 화면을 켜 둔 채 기다려 주세요.</p></section>
   <section id="done" hidden>
     <p id="result"></p><img id="image" alt="다듬은 방을 위에서 본 모습과 앞에서 본 모습. 빨간 동그라미가 내가 설 자리">
-    <a class="button main" href="/room">내 방으로 들어가기</a><button type="button" onclick="location.reload()">다시 찍기</button>
+    <a class="button main" href="/room">내 방으로 들어가기</a><button id="join" type="button" hidden>전에 찍은 방과 합치기</button><p class="small" id="joinnote" hidden>겹치는 곳은 더 정확해지고, 한쪽에만 찍힌 곳은 채워져요. 합치기 전 방도 남아서 되돌릴 수 있어요.</p><button id="undo" type="button" hidden>합치기 전으로 되돌리기</button><button type="button" onclick="location.reload()">다시 찍기</button>
   </section>
   <section id="clip" hidden><h2>찍은 영상</h2><p id="cliptext" role="status"></p><progress id="clipbar" max="1" value="0"></progress><button id="clipagain" type="button" hidden>영상 다시 올리기</button><button id="clipsave" type="button" hidden>핸드폰에 저장하기</button></section>
   <p id="say" role="status"></p>
