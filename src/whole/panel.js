@@ -1,6 +1,6 @@
 /* "3D 나로 바꾸기", "캐릭터에 내 얼굴 얹기" 단추와 고르는 칸. 캐릭터 화면과 방 화면이 함께 쓴다. */
 export function connectMe({ $, press, graft, whole, face, follow, fail, sample = null }) {
-  let busy = false; const show = () => { press('body3d', whole.on); press('real', graft.on); $('mePanel').hidden = !whole.on; };
+  let busy = false; const show = () => { press('body3d', whole.on); if ($('real')) press('real', graft.on); $('mePanel').hidden = !whole.on; };
   async function pick(one, other, id) {
     if (busy) return; if (one.on) { one.stop(); show(); return; } if (other.on) other.stop();
     busy = true; press(id, true); if (!follow.on && !face.fit) $('cam').onclick();
@@ -8,7 +8,7 @@ export function connectMe({ $, press, graft, whole, face, follow, fail, sample =
   }
   // 예시 인물: 웹캠 대신 예시 얼굴을 읽혀서 3D 인물을 새로 만든다. 예시가 켜져 있을 때 다시 누르면 진짜 웹캠으로 바꿔 내 모습을 만든다
   if (sample && $('sample')) $('sample').onclick = async () => { if (busy) return; busy = true; try { if (graft.on) graft.stop(); if (sample.on) await sample.toMe(); else { await sample.start(); await whole.start(true); } } catch (error) { console.warn(error); fail(error); } busy = false; show(); };
-  $('body3d').onclick = () => pick(whole, graft, 'body3d'); $('real').onclick = () => pick(graft, whole, 'real');
+  $('body3d').onclick = () => pick(whole, graft, 'body3d'); if ($('real')) $('real').onclick = () => pick(graft, whole, 'real');      // 얼굴만 얹는 단추는 캐릭터 화면에만 있다
   for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe'], ['me_print', 'print']].filter(([id]) => $(id))) $(id).onchange = () => whole.change({ [key]: $(id).value });
   for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };

@@ -140,7 +140,7 @@ $('space').onchange = async () => {
   catch (error) { console.warn(error); problem = '공간을 바꾸지 못함: ' + String(error?.message || error); } await spaces(); s.disabled = false; s.focus();
 };
 /** 만화 캐릭터 파일이 없는 곳(인터넷에 올린 판): 캐릭터 없이 3D 나와 예시 인물만 선다. 캐릭터 파일은 공개할 수 없어서 올리지 않는다 */
-function standAlone(why) { solo = true; problem = why; stand.add(whole.group); dress(); $('real').hidden = true; $('msg').hidden = true; $('body3d').textContent = '3D 나 만들기'; showHint(); }
+function standAlone(why) { solo = true; problem = why; stand.add(whole.group); dress(); $('msg').hidden = true; $('body3d').textContent = '3D 나 만들기'; showHint(); }
 export const ready = (async () => {
   const answer = await fetch('model/person.vrm').catch(() => null);
   if (!answer?.ok) { standAlone(''); return; }
