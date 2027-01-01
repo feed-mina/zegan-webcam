@@ -3,6 +3,7 @@ node_modules
 anime/cache
 anime/model
 scan/out
+live/out
 deploy
 docs
 firmware

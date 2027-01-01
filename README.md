@@ -144,6 +144,21 @@ npm run room
 - 예시 사진을 웹캠처럼 넣어 확인했어요. 진짜 웹캠을 켠 상태의 속도는 아직 몰라요.
 - 그래픽 카드가 따로 없는 PC(Intel N100, 60Hz 모니터)에서 웹캠을 끄고 재면 네 테마 모두 1초에 20번쯤 그려요 (2026-12-31). 1초 24번 제한이 60Hz 모니터에서는 20번으로 맞춰지기 때문이에요. 한 장을 그리는 데는 방 테마가 14~16ms, 마법사 서재가 11ms쯤 걸렸어요.
 
+## 유튜브로 방송하기 (시험판)
+
+![방송 화면. 왼쪽은 방송에 나가는 3D 방과 캐릭터, 오른쪽은 나만 보는 칸](docs/live.webp)
+
+위의 방과 캐릭터를 그대로 유튜브로 실시간 송출해요. 웹캠에 비친 내 얼굴과 단추는 나가지 않고, 3D 그림만 나가요.
+
+```bash
+npm install
+npm run live     # 크롬에서 http://localhost:5173/live
+```
+
+영상 보내는 도구(ffmpeg)가 없으면 설치할 한 줄을 화면에서 알려 줘요. **연습 녹화 10초**는 유튜브 없이도 해 볼 수 있어요. 유튜브 준비, 스트림 키, 화질은 [live/README.md](live/README.md)에 있어요.
+
+3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+
 ## 코드로 만든 영상 (시험판)
 
 ![코드로 만든 병아리 영상의 장면들](docs/nano.webp)
@@ -197,6 +212,7 @@ Node 22 이상이 있어야 해요.
 npm install
 npm run dev      # 크롬에서 http://localhost:5173 (찰흙), http://localhost:5173/3d (3D 병아리) 열기
 npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
+npm run live     # 방을 유튜브로 보내는 방송 화면 켜기 (http://localhost:5173/live)
 npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html, room.html 다시 만들기
-npm test         # 시험 145개 돌리기 (4분쯤)
+npm test         # 시험 205개 돌리기 (4분쯤)

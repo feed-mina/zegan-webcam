@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node build.mjs --serve",
     "room": "node build.mjs --room",
+    "live": "node build.mjs --live",
     "serve": "node server.mjs",
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs"

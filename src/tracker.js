@@ -2,7 +2,7 @@
  * 웹캠을 켜고 얼굴(그리고 원하면 몸)을 읽는다. 2026-12-06 시제품에서 돌아간 것과 같은 버전을 쓴다.
  * 인식 프로그램과 모델 파일만 인터넷에서 받아 온다. 영상은 이 페이지 밖으로 나가지 않는다.
  */
-import { solve, smooth, clamp } from './solve.js';
+import { solve, smooth, clamp } from './solve.js'; import { createApart } from './apart.js';
 
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
@@ -13,19 +13,34 @@ const MODELS = {
   parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs') }) {
+/** 따로 돌릴 때, 느린 컴퓨터로 보는 기준을 이만큼 늦춘다 */
+const ROOMY = 1.8;
+const FRAMES = { request: (f) => requestAnimationFrame(f), cancel: (id) => cancelAnimationFrame(id) };
+
+/** frames: 읽을 때를 알려 주는 시계 (방송 화면은 가려져도 멈추지 않는 시계를 넣는다). apart: 읽기를 따로 돌려서 그리기를 막지 않는다 */
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = () => createImageBitmap(video) }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
-  let useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0;
-  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', pace: 2, error: '', gnm: false };
+  let far = null, busy = false, useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0, slips = 0;
+  const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', pace: 2, error: '', gnm: false, apart: '' };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
   // 인식 프로그램은 두 개를 한꺼번에 켜면 서로 부딪친다. 줄을 세워 하나씩 켠다
   let line = Promise.resolve();
   const inTurn = (job) => (line = line.then(job, job));
 
+  /** 따로 돌리기를 그만두고 화면과 한 줄로 읽는다. 켜 둔 것은 여기서 다시 켠다 */
+  function nearby(error) {
+    console.warn(error); const was = far; far = null; apart = false; info.apart = '안 됨 (' + String(error?.message || error).slice(0, 120) + ')'; face = pose = hand = null; was?.close();
+    if (running) { lastSeen = performance.now(); load().then(() => running && loadPose()).catch((e) => { info.error = String(e?.message || e); }); }
+  }
   // 그래픽 칩으로 먼저 해 보고, 안 되면 보통 칩으로 돌린다
   async function make(kind, options) {
+    if (apart && !useGnm) {
+      // 얼굴부터 안 되면 따로 돌리기를 그만둔다. 몸이나 손만 안 되면 예전처럼 그것만 끈다
+      try { far ||= makeApart(); const delegate = await far.open(kind, options); info.apart = '켜짐'; if (kind === 'FaceLandmarker') info.delegate = delegate; return { kind }; }
+      catch (error) { if (kind !== 'FaceLandmarker') throw error; nearby(error); await loadLibrary(); }
+    }
     for (const delegate of ['GPU', 'CPU']) {
       try {
         const made = await inTurn(() => vision[kind].createFromOptions(files, { ...options, baseOptions: { ...options.baseOptions, delegate }, runningMode: 'VIDEO' }));
@@ -38,17 +53,17 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     files ||= await vision.FilesetResolver.forVisionTasks(LIBRARY + '/wasm');
   }
   async function load() {
-    await loadLibrary();
+    if (!apart || useGnm) await loadLibrary();
     face ||= await make('FaceLandmarker', { baseOptions: { modelAssetPath: MODELS.face }, numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
   }
   async function loadPose() {
-    if (pose || !info.arms) return;
-    try { await loadLibrary(); pose = await make('PoseLandmarker', { baseOptions: { modelAssetPath: MODELS.pose }, numPoses: 1 }); }
-    catch (error) { info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); return; }
+    if (pose || !info.arms) return; const by = far;
+    try { if (!far) await loadLibrary(); pose = await make('PoseLandmarker', { baseOptions: { modelAssetPath: MODELS.pose }, numPoses: 1 }); }
+    catch (error) { if (by !== far) return; info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); return; }      // 따로 돌리기를 그만두는 중이면 nearby 가 다시 켠다
     // 손가락(약 8MB)은 원하는 화면에서만, 몸을 다 켠 다음에 받는다
     if (hand || !info.fingers) return;
     try { hand = await make('HandLandmarker', { baseOptions: { modelAssetPath: MODELS.hands }, numHands: 2 }); }
-    catch (error) { info.fingers = false; info.fingersOff = '손가락 인식을 켜지 못함'; info.error = String(error?.message || error); }
+    catch (error) { if (by !== far) return; info.fingers = false; info.fingersOff = '손가락 인식을 켜지 못함'; info.error = String(error?.message || error); }
   }
 
   // 사진에서 머리카락, 피부, 옷을 나누는 모델(약 16MB). "내 모습 읽기"를 누를 때만 받는다.
@@ -58,8 +73,9 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     return inTurn(() => vision.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: MODELS.parts, delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: true, outputConfidenceMasks: false }));
   }
 
-  function readFace(stamp) {
-    const r = face.detectForVideo(video, stamp), shapes = r.faceBlendshapes?.[0];
+  function readFace(stamp) { return faceOf(face.detectForVideo(video, stamp)); }
+  function faceOf(r) {
+    const shapes = r.faceBlendshapes?.[0];
     if (!shapes) return null;
     return { blendshapes: Object.fromEntries(shapes.categories.map((c) => [c.categoryName, c.score])), matrix: r.facialTransformationMatrixes?.[0]?.data || null, landmarks: r.faceLandmarks?.[0] || null };
   }
@@ -83,35 +99,45 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (gnmFace && wantsFace() && stamp - faceStamp > 300) { faceStamp = stamp; read = borrowFace(stamp); }
     return gnmFace && { ...gnmFace, landmarks: read?.landmarks || null, read };
   }
-  function readPose(stamp) {
-    const r = pose.detectForVideo(video, stamp);
-    return r.landmarks?.[0] ? { landmarks: r.landmarks[0], worldLandmarks: r.worldLandmarks[0] } : null;
-  }
+  const poseOf = (r) => (r.landmarks?.[0] ? { landmarks: r.landmarks[0], worldLandmarks: r.worldLandmarks[0] } : null);
+  const handsOf = (r) => { const sides = r.handedness || r.handednesses || []; return (r.landmarks || []).map((landmarks, i) => ({ landmarks, worldLandmarks: r.worldLandmarks[i], side: sides[i]?.[0]?.categoryName })); };
 
   function tick() {
     if (!running) return;
-    raf = requestAnimationFrame(tick);
+    raf = frames.request(tick);
     const stamp = performance.now();
     // 캐릭터가 1초에 12번 움직이므로 1초에 20번쯤만 읽어도 충분하다
-    if (video.readyState < 2 || video.currentTime === lastTime || stamp - lastStamp < every) return;
+    if (busy || video.readyState < 2 || video.currentTime === lastTime || stamp - lastStamp < every) return;
     const dt = clamp((stamp - lastStamp) / 1000, 0.001, 0.25);
     lastTime = video.currentTime; lastStamp = stamp;
+    // 이번에 읽을 것: 얼굴은 늘, 몸과 손은 번갈아
+    let body = ''; if (info.arms) { if (pose && turn++ % 2 === 0) body = 'pose'; else if (hand && info.fingers && turn % info.pace === 0) body = 'hand'; }
+    if (far && !useGnm) { if (face) lookFar(stamp, dt, body); else lastSeen = stamp; return; }
     let seen;
     try {
       seen = useGnm ? readGnm(stamp) : borrowFace(stamp);
-      if (!info.arms) { lastPose = null; lastHands = []; }
-      else if (pose && turn++ % 2 === 0) lastPose = readPose(stamp);
-      else if (hand && info.fingers && turn % info.pace === 0) { const r = hand.detectForVideo(video, stamp), sides = r.handedness || r.handednesses || []; lastHands = (r.landmarks || []).map((landmarks, i) => ({ landmarks, worldLandmarks: r.worldLandmarks[i], side: sides[i]?.[0]?.categoryName })); }
-      if (!info.fingers) lastHands = [];
+      if (body === 'pose') lastPose = poseOf(pose.detectForVideo(video, stamp)); else if (body === 'hand') lastHands = handsOf(hand.detectForVideo(video, stamp));
     } catch (error) { info.error = String(error?.message || error); return; }
-    const cost = performance.now() - stamp;
+    settle(seen, stamp, dt, performance.now() - stamp);
+  }
+  /** 사진 한 장을 일꾼에게 보내고, 답이 오면 이어서 한다. 답을 기다리는 동안 화면은 계속 그린다 */
+  async function lookFar(stamp, dt, body) {
+    const mine = session; busy = true;
+    try {
+      const kinds = ['FaceLandmarker', ...(body === 'pose' ? ['PoseLandmarker'] : body === 'hand' ? ['HandLandmarker'] : [])], { out, cost } = await far.look(await picture(), stamp, kinds); if (mine !== session || !running) return;
+      if (out.PoseLandmarker) lastPose = poseOf(out.PoseLandmarker); if (out.HandLandmarker) lastHands = handsOf(out.HandLandmarker); slips = 0; settle(faceOf(out.FaceLandmarker), stamp, dt, cost, ROOMY);
+    } catch (error) { if (mine === session && far && ++slips > 2) nearby(error); } finally { busy = false; }
+  }
+  /** 읽은 것을 연기 값으로 바꿔 넘긴다. slack: 따로 돌릴 때는 읽기가 느려도 화면이 안 끊기므로, 팔과 손가락을 늦게 끈다 */
+  function settle(seen, stamp, dt, cost, slack = 1) {
+    if (!info.arms) { lastPose = null; lastHands = []; } else if (!info.fingers) lastHands = [];
     info.cost = info.cost ? info.cost * 0.92 + cost * 0.08 : cost;
     info.fps = info.fps ? info.fps * 0.92 + (1 / dt) * 0.08 : 1 / dt;
     // 느린 컴퓨터에서는 팔을 저절로 끄고 얼굴에 힘을 몰아준다
     // 손은 팔 자리를 짐작하는 데도 쓰므로, 끄기 전에 먼저 드문드문 읽어 본다
-    if (hand && info.arms && info.fingers && turn > 40 && info.cost > 90 && info.pace === 2) { info.pace = 6; info.cost = 0; turn = 0; }
-    else if (hand && info.arms && info.fingers && turn > 40 && info.cost > 100) { info.fingers = false; info.fingersOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; turn = 0; }
-    else if (info.arms && pose && turn > 40 && info.cost > 110) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
+    if (hand && info.arms && info.fingers && turn > 40 && info.cost > 90 * slack && info.pace === 2) { info.pace = 6; info.cost = 0; turn = 0; }
+    else if (hand && info.arms && info.fingers && turn > 40 && info.cost > 100 * slack) { info.fingers = false; info.fingersOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; turn = 0; }
+    else if (info.arms && pose && turn > 40 && info.cost > 110 * slack) { info.arms = false; info.armsOff = '컴퓨터가 느려서 저절로 끔'; info.cost = 0; }
 
     const next = solve(seen, lastPose, memory, dt, video.videoWidth / video.videoHeight || 4 / 3);
     // 온몸이 보이게 물러서면 얼굴이 작아 못 찾는다. bodyAlone 이면 몸만 보여도 계속 따라 한다
@@ -152,7 +178,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     report('calibrating'); tick();
     loadPose();                              // 얼굴부터 따라 하게 하고, 몸 인식은 뒤에서 받아 온다
   }
-  function stop() { session++; running = false; gnm?.stop(); cancelAnimationFrame(raf); closeCamera(); act = null; onAct(null); report('off'); }
+  function stop() { session++; running = false; gnm?.stop(); frames.cancel(raf); closeCamera(); act = null; onAct(null); report('off'); }
 
   return {
     start, stop, info, loadSegmenter,
