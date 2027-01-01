@@ -65,19 +65,19 @@ export function mixWeights(body, a, b, k) { const sum = new Map(); for (const [v
 
 const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 /** 천: 거칠고, 짜임과 잔주름이 조금 보인다 */
-export function cloth(color, { knit = 0.05, crease = 0.35, print = null } = {}) {
+export function cloth(color, { knit = 0.05, crease = 0.35, print = null, lining = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, side: THREE.DoubleSide }); m.color.setRGB(...(print ? [1, 1, 1] : color.map(lin)));
   // 사진에서 뜬 무늬: 앞과 등은 앞에서 본 그대로, 옆구리는 옆에서 본 대로 입힌다. 조각은 거울처럼 이어 붙어 끝없이 되풀이된다
   const sheet = print && new THREE.DataTexture(print.data, print.width, print.height, THREE.RGBAFormat); if (sheet) { sheet.colorSpace = THREE.SRGBColorSpace; sheet.wrapS = sheet.wrapT = THREE.MirroredRepeatWrapping; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.needsUpdate = true; m.userData.sheet = sheet; }
   m.onBeforeCompile = (s) => {
-    s.uniforms.selfLight = SELF; if (sheet) { s.uniforms.sheet = { value: sheet }; s.uniforms.sheetSize = { value: new THREE.Vector2(...print.metres) }; }
+    s.uniforms.selfLight = SELF; if (lining) s.uniforms.lining = { value: new THREE.Color().setRGB(...lining.map(lin)) }; if (sheet) { s.uniforms.sheet = { value: sheet }; s.uniforms.sheetSize = { value: new THREE.Vector2(...print.metres) }; }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec3 vRestUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestUp = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest; varying vec3 vRestUp;${sheet ? ' uniform sampler2D sheet; uniform vec2 sheetSize;' : ''}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float selfLight; varying vec3 vRest; varying vec3 vRestUp;${sheet ? ' uniform sampler2D sheet; uniform vec2 sheetSize;' : ''}${lining ? ' uniform vec3 lining;' : ''}
       float dot3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
       float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dot3(i), dot3(i + vec3(1,0,0)), f.x), mix(dot3(i + vec3(0,1,0)), dot3(i + vec3(1,1,0)), f.x), f.y), mix(mix(dot3(i + vec3(0,0,1)), dot3(i + vec3(1,0,1)), f.x), mix(dot3(i + vec3(0,1,1)), dot3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       float folds(vec3 p) { return cloud(p * vec3(16.0, 7.0, 16.0)) * 0.7 + cloud(p * vec3(38.0, 17.0, 38.0)) * 0.3; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = folds(vRest) * 0.012 * ${crease.toFixed(2)}; float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${sheet ? 'float side = smoothstep(0.6, 0.9, abs(normalize(vRestUp).x)); diffuseColor.rgb *= mix(texture2D(sheet, vec2(vRest.x, -vRest.y) / sheetSize + 0.5).rgb, texture2D(sheet, vec2(vRest.z, -vRest.y) / sheetSize + 0.5).rgb, side);' : ''} diffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;');
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${lining ? 'if (!gl_FrontFacing) diffuseColor.rgb = lining;' : ''} ${sheet ? 'float side = smoothstep(0.6, 0.9, abs(normalize(vRestUp).x)); diffuseColor.rgb *= mix(texture2D(sheet, vec2(vRest.x, -vRest.y) / sheetSize + 0.5).rgb, texture2D(sheet, vec2(vRest.z, -vRest.y) / sheetSize + 0.5).rgb, side);' : ''} diffuseColor.rgb *= 1.0 - ${knit.toFixed(2)} * dot3(floor(vRest * 900.0)) - 0.10 * (1.0 - folds(vRest));`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.22 * selfLight;');
   };
   return m;
 }
@@ -89,15 +89,21 @@ export function wornColor(canvas, landmarks, skin) {
 }
 
 /** 고를 수 있는 옷. sleeve: 어깨에서 소매 끝까지(m) 또는 'long'(손목 조금 위까지), leg: 바지 끝이 무릎보다 얼마나 위인지(m), skirt: 치마 끝이 무릎보다 얼마나 위인지(m), colors: [위, 아래] */
-export const OUTFITS = { photo: {}, knit: { sleeve: SLEEVES.long, loose: 1.6, colors: [[214, 200, 178], [62, 66, 78]] }, summer: { sleeve: 0.13, leg: 0.11, colors: [[240, 238, 232], [104, 122, 148]] }, sleeveless: { sleeve: SLEEVES.none, leg: 0.11, colors: [[232, 160, 178], [214, 196, 166]] }, skirt: { sleeve: SLEEVES.long, skirt: 0.06, colors: [[238, 234, 228], [96, 44, 54]] }, dress: { sleeve: 0.12, skirt: -0.05, colors: [[92, 118, 150], [92, 118, 150]] } };
+export const OUTFITS = { photo: {}, knit: { sleeve: SLEEVES.long, loose: 1.6, colors: [[214, 200, 178], [62, 66, 78]] }, summer: { sleeve: 0.13, leg: 0.11, colors: [[240, 238, 232], [104, 122, 148]] }, sleeveless: { sleeve: SLEEVES.none, leg: 0.11, colors: [[232, 160, 178], [214, 196, 166]] }, skirt: { sleeve: SLEEVES.long, skirt: 0.06, colors: [[238, 234, 228], [96, 44, 54]] }, dress: { sleeve: 0.12, skirt: -0.05, colors: [[92, 118, 150], [92, 118, 150]] }, wizard: { sleeve: SLEEVES.long, robe: true, feet: [62, 46, 38], colors: [[232, 226, 212], [52, 50, 60]] } };
+
+/** 높이(top → low)를 rows 칸으로 나눠, 칸마다 몸이 어느 쪽으로 얼마나 나와 있는지 잰다. 팔은 뺀다 */
+export function girth(body, skin, part, top, low, rows) {
+  const back = body.bindJoints[body.jointIndex.get('hips') * 3 + 2];
+  // 높이마다 몸이 어느 쪽으로 얼마나 나와 있는지 잰다
+  const A = 48, reach = Array.from({ length: rows + 1 }, () => new Float32Array(A)), inner = new Uint8Array(body.vertexCount); for (const v of body.innerVertices) inner[v] = 1; const row = (y) => (top - y) / (top - low) * rows;
+  for (let v = 0; v < body.vertexCount; v++) { if (inner[v] || part.arm[v] > 0.3) continue; const x = skin[v * 3], y = skin[v * 3 + 1], z = skin[v * 3 + 2] - back, r = Math.round(row(y)); if (r < -1 || r > rows + 1) continue; const a = Math.round((Math.atan2(x, z) / Math.PI / 2 + 1) * A); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = r + i; if (k >= 0 && k <= rows) { const c = (a + j + A * 2) % A; reach[k][c] = Math.max(reach[k][c], Math.hypot(x, z)); } } }
+  const even = (list) => list.map((_, i) => { let s = 0, w = 0; for (let d = -4; d <= 4; d++) { const k = 5 - Math.abs(d); s += Math.max(list[(i + d + A) % A], 0.05) * k; w += k; } return s / w; }), round = reach.map((l) => even(Float32Array.from(l))); return round;
+}
 
 /** 치마: 허리에서 퍼져 내려오는 주름 통. 위는 골반을, 다리 관절 아래는 살과 똑같이 두 다리를 따라간다. 그래야 앉을 때 허벅지가 치마를 뚫지 않는다 */
 export function skirt(body, skin, { up = 0.06, flare = 0.085, pleats = 18, around = 144, rows = 22 } = {}) {
   const J = (name) => body.bindJoints.subarray(body.jointIndex.get(name) * 3, body.jointIndex.get(name) * 3 + 3), hips = J('hips'), top = hips[1] + 0.085, low = J('left_knee')[1] + up, joint = J('left_leg')[1], part = limbs(body), at = [], index = [], bones = [], weight = [], ids = ['hips', 'spine_1', 'left_leg', 'right_leg'].map((k) => [...body.rigJoints].indexOf(body.jointIndex.get(k)));
-  // 높이마다 몸이 어느 쪽으로 얼마나 나와 있는지 잰다
-  const A = 48, reach = Array.from({ length: rows + 1 }, () => new Float32Array(A)), inner = new Uint8Array(body.vertexCount); for (const v of body.innerVertices) inner[v] = 1; const row = (y) => (top - y) / (top - low) * rows;
-  for (let v = 0; v < body.vertexCount; v++) { if (inner[v] || part.arm[v] > 0.3) continue; const x = skin[v * 3], y = skin[v * 3 + 1], z = skin[v * 3 + 2] - hips[2], r = Math.round(row(y)); if (r < -1 || r > rows + 1) continue; const a = Math.round((Math.atan2(x, z) / Math.PI / 2 + 1) * A); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = r + i; if (k >= 0 && k <= rows) { const c = (a + j + A * 2) % A; reach[k][c] = Math.max(reach[k][c], Math.hypot(x, z)); } } }
-  const even = (list) => list.map((_, i) => { let s = 0, w = 0; for (let d = -4; d <= 4; d++) { const k = 5 - Math.abs(d); s += Math.max(list[(i + d + A) % A], 0.05) * k; w += k; } return s / w; }), round = reach.map((l) => even(Float32Array.from(l))); let last = null;
+  const round = girth(body, skin, part, top, low, rows), A = round[0].length; let last = null;
   for (let r = 0; r <= rows; r++) { const t = r / rows, y = top + (low - top) * t, ring = new Float32Array(A); for (let i = 0; i < A; i++) ring[i] = Math.max(round[r][i] + 0.010, last ? last[i] : 0); last = ring;      // 아래로는 좁아지지 않는다
     for (let i = 0; i < around; i++) { const turn = i / around * Math.PI * 2, f = i / around * A, k = Math.floor(f), wave = Math.cos(turn * pleats), R = ring[k % A] * (1 - f + k) + ring[(k + 1) % A] * (f - k) + flare * t ** 1.25 + wave * 0.011 * ss(0.05, 0.7, t); at.push(Math.sin(turn) * R, y, hips[2] + Math.cos(turn) * R); const legs = 0.97 * ss(joint + 0.07, joint - 0.07, y), left = ss(-0.11, 0.11, Math.sin(turn) * R), spine = 0.4 * (1 - ss(0, 0.2, t)); bones.push(...ids); weight.push(1 - legs - spine * (1 - legs), spine * (1 - legs), legs * left, legs * (1 - left)); if (r) { const a = (r - 1) * around + i, b = (r - 1) * around + (i + 1) % around; index.push(a, a + around, b, b, a + around, b + around); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bones, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); g.setIndex(index); g.computeVertexNormals(); return g;
