@@ -1,10 +1,9 @@
 /*
- * 방송 보내기: 방송 화면(/live)이 눌러 담은 영상 조각을 받아 ffmpeg 로 유튜브에 넘긴다. 내 컴퓨터에서만 돈다.
- *
- *     npm run live      # http://localhost:5173/live
+ * 방송 보내기: 방송 화면이 눌러 담은 영상 조각을 받아 ffmpeg 로 유튜브에 넘긴다. 브라우저는 유튜브에 바로 보낼 수 없어서 사이에 꼭 있어야 한다.
+ * 도는 곳은 두 군데다. 내 컴퓨터(npm run live → http://localhost:5173/live)와, 비밀번호를 넣고 들어가는 내 서버(server.mjs).
  *
  * 영상은 브라우저가 이미 유튜브 규격(H.264)으로 눌러 담아 와서 그대로 넘기고, 소리만 유튜브가 받는 AAC 로 바꾼다. 그래서 느린 컴퓨터에서도 가볍다.
- * 스트림 키는 비밀번호와 같다. 파일에 적지 않고 이 프로그램의 메모리에만 두며, 밖으로 나가는 글에서는 가린다.
+ * 스트림 키는 비밀번호와 같다. 파일에 적지 않고 이 프로그램의 메모리에만 두며, 밖으로 나가는 글에서는 가린다. 내 서버는 늘 켜져 있으므로 방송이 끝나면 바로 잊는다.
  */
 import { spawn, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
 
@@ -52,19 +51,22 @@ export function why(text, early = false) {
 }
 
 /**
- * from: 부탁을 들어줄 화면 주소들. 다른 사이트가 시킨 부탁은 듣지 않는다.
+ * from: 부탁을 들어줄 화면 주소들, 또는 부탁을 보고 들어줄지 정하는 함수. 다른 사이트가 시킨 부탁은 듣지 않는다.
+ * server: 내 서버에서 돌 때. 키를 방송이 끝나면 잊고, 연습 영상은 keep(ms) 뒤에 지운다.
  * 부탁 네 가지: 켜기(/live/start), 영상 조각(/live/chunk), 끄기(/live/stop), 지금 상태(/live/status)
  */
-export function createRelay({ from, folder, home = process.env.LIVE_URL || HOME, find = findFfmpeg, open = spawn, quiet = 25_000, patience = 30_000, linger = 8000 } = {}) {
-  const practice = path.join(folder, 'practice.mp4'); let tool, job = null, key = null, count = 0, looked = 0;
+export function createRelay({ from, folder, home = process.env.LIVE_URL || HOME, find = findFfmpeg, open = spawn, quiet = 25_000, patience = 30_000, linger = 8000, server = false, keep = 10 * 60_000, fresh = 10_000 } = {}) {
+  const practice = path.join(folder, 'practice.mp4'), ours = typeof from === 'function' ? from : (req) => from.includes(req.headers.origin), clear = () => fs.rmSync(practice, { force: true }); let tool, job = null, kept = null, count = Math.floor(Math.random() * 1e6), looked = 0, sweep = null;
+  if (server) clear();
   // 못 찾았으면 나중에 다시 찾아본다. 켜 둔 채로 설치해도 된다
   const ready = () => { if (!tool && Date.now() - looked > 2000) { looked = Date.now(); tool = find(); } return tool; };
-  const status = () => ({ ready: !!ready(), install: howTo(), hasKey: !!key, state: 'off', text: '', ...(job && { run: job.run, mode: job.mode, state: job.state, text: job.text, early: job.early, ...job.seen }) });
+  const status = () => ({ ready: !!ready(), where: server ? 'server' : 'home', install: howTo(), hasKey: !!kept, state: 'off', text: '', ...(job && { run: job.run, mode: job.mode, state: job.state, text: job.text, early: job.early, ...job.seen }) });
 
-  function begin(mode, to) {
-    fs.mkdirSync(folder, { recursive: true }); if (mode === 'practice') fs.rmSync(practice, { force: true });
-    const mine = { run: ++count, mode, state: 'starting', text: '', early: true, seen: {}, at: Date.now(), fed: Date.now(), wrong: '' }; job = mine;
-    const child = mine.child = open(tool, argsFor(mode === 'practice' ? { file: practice } : { to: to + key }), { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  /** page: 부탁한 창의 이름표. key: 유튜브로 보낼 때만 */
+  function begin(mode, page, key = '') {
+    fs.mkdirSync(folder, { recursive: true }); if (mode === 'practice') { clearTimeout(sweep); clear(); }
+    const mine = { run: ++count, mode, page, key, state: 'starting', text: '', early: true, seen: {}, at: Date.now(), fed: Date.now(), wrong: '', next: 0, line: Promise.resolve() }; job = mine;
+    const child = mine.child = open(tool, argsFor(mode === 'practice' ? { file: practice } : { to: home + key }), { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.on('error', () => { /* 끊긴 뒤에 쓴 조각은 버린다. 까닭은 close 에서 본다 */ });
     child.stdout.on('data', (d) => { mine.seen = readProgress(d, mine.seen); if (mine.state === 'starting' && mine.seen.seconds > 0) mine.state = 'on'; if (mine.seen.seconds > 8) mine.early = false; });
     child.stderr.on('data', (d) => { mine.wrong = (mine.wrong + d).slice(-4000); });
@@ -73,6 +75,7 @@ export function createRelay({ from, folder, home = process.env.LIVE_URL || HOME,
       if (mine.over) return; mine.over = true; clearInterval(mine.watch); const asked = mine.state === 'ending';
       if (asked && (code === 0 || mode === 'live')) Object.assign(mine, { state: 'done', text: '' });      // 유튜브 쪽에서 먼저 닫아도, 내가 끝낸 것이면 잘 끝난 것이다
       else { const wrong = scrub(mine.wrong, key).trim(); if (wrong) console.error(wrong.split(/\r?\n/).slice(-3).join('\n')); Object.assign(mine, { state: 'failed', text: mine.text || (mode === 'practice' ? '연습 영상을 만들지 못했어요. 한 번 더 눌러 보고, 또 안 되면 "상태 복사"로 나온 글을 보여 주세요' : why(mine.wrong, mine.early)) }); }
+      mine.key = ''; if (server && mode === 'practice') { sweep = setTimeout(clear, keep); sweep.unref?.(); }
       mine.letGo?.(); mine.closed?.();
     };
     child.on('close', finish);
@@ -83,34 +86,39 @@ export function createRelay({ from, folder, home = process.env.LIVE_URL || HOME,
   /** 남은 조각까지 다 보낸 뒤에 끝낸다. 오래 걸리면 기다리지 않는다 */
   function end(mine = job) {
     if (!mine || mine.over) return Promise.resolve(); mine.state = 'ending';
-    return new Promise((ok) => { const late = setTimeout(() => mine.child.kill(), linger); mine.closed = () => { clearTimeout(late); ok(); }; mine.child.stdin.end(); });
+    return new Promise((ok) => { const late = setTimeout(() => mine.child.kill(), linger), was = mine.closed; mine.closed = () => { clearTimeout(late); was?.(); ok(); }; mine.child.stdin.end(); });
   }
-  /** 조각 하나를 넘긴다. ffmpeg 가 다 받아 갈 때까지 기다려서, 인터넷이 느리면 화면도 그만큼 천천히 보내게 한다. 조각은 하나씩만 온다 */
-  const put = (mine, bytes) => new Promise((ok) => { mine.letGo = ok; mine.child.stdin.write(bytes, () => ok()); });
+  /** 조각 하나를 넘긴다. ffmpeg 가 다 받아 갈 때까지 기다려서, 인터넷이 느리면 화면도 그만큼 천천히 보내게 한다 */
+  const put = (mine, bytes) => (mine.over || mine.state === 'ending' ? null : new Promise((ok) => { mine.letGo = ok; mine.child.stdin.write(bytes, () => ok()); }));
+  /** 다른 창이 지금 보내는 중인지. 그 창이 갑자기 꺼져서 조각이 한참 안 오면 자리를 내준다 */
+  const taken = (page) => !!job && !job.over && job.state !== 'ending' && job.page !== page && Date.now() - job.fed < fresh;
 
   async function body(req) { const parts = []; let size = 0; for await (const d of req) { if ((size += d.length) > MOST) throw new Error('너무 커요'); parts.push(d); } return Buffer.concat(parts); }
   const json = (res, code, more = {}) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ...status(), ...more })); };
 
   /** 이 묶음이 맡는 주소면 대답하고 true 를 돌려준다 */
   async function handle(req, res) {
-    if (!req.url.startsWith('/live/')) return false; const url = new URL(req.url, 'http://x'), at = url.pathname;
+    if (!req.url.startsWith('/live/')) return false; const url = new URL(req.url, 'http://x'), at = url.pathname, q = url.searchParams;
     try {
       if (req.method === 'GET' && at === '/live/status') { json(res, 200); return true; }
       if (req.method === 'GET' && at === '/live/practice.mp4' && fs.existsSync(practice) && !(job?.mode === 'practice' && !job.over)) { res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(practice).size, 'Cache-Control': 'no-store' }); fs.createReadStream(practice).pipe(res); return true; }
       if (req.method !== 'POST') { json(res, 404, { text: '없는 주소예요' }); return true; }
-      if (!from.includes(req.headers.origin)) { json(res, 403, { text: '방송 화면에서만 할 수 있어요' }); return true; }
+      if (!ours(req)) { json(res, 403, { text: '방송 화면에서만 할 수 있어요' }); return true; }
       if (at === '/live/start') {
         const ask = JSON.parse((await body(req)).toString() || '{}'), mode = ask.mode === 'practice' ? 'practice' : 'live'; if (!ready()) { json(res, 409, { state: 'failed', text: '영상 보내는 도구(ffmpeg)가 없어요' }); return true; }
-        if (mode === 'live') { const given = ask.key ? cleanKey(ask.key) : key; if (!given) { json(res, 400, { state: 'failed', text: ask.key ? '스트림 키 모양이 아니에요. 유튜브 스튜디오에서 다시 복사해 주세요' : '스트림 키를 붙여 넣어 주세요' }); return true; } key = given; }
-        if (job && !job.over) await end(); begin(mode, home); json(res, 200); return true;
+        let key = ''; if (mode === 'live') { key = ask.key ? cleanKey(ask.key) : kept; if (!key) { json(res, 400, { state: 'failed', text: ask.key ? '스트림 키 모양이 아니에요. 유튜브 스튜디오에서 다시 복사해 주세요' : '스트림 키를 붙여 넣어 주세요' }); return true; } }
+        if (taken(ask.page)) { json(res, 409, { state: 'failed', text: '다른 창에서 보내는 중이에요. 그 창에서 끝낸 뒤에 다시 눌러 주세요' }); return true; }
+        if (key && !server) kept = key; if (job && !job.over) await end(); begin(mode, ask.page, key); json(res, 200); return true;
       }
       if (at === '/live/chunk') {
-        const bytes = await body(req), mine = job; if (!mine || Number(url.searchParams.get('run')) !== mine.run || mine.over || mine.state === 'ending') { json(res, 410); return true; }
-        mine.fed = Date.now(); await put(mine, bytes); mine.fed = Date.now(); json(res, mine.over ? 410 : 200); return true;
+        // 조각에는 번호가 있다. 인터넷이 끊겨 같은 조각이 두 번 오면 한 번만 쓰고, 빠진 번호가 있으면 영상이 깨지므로 새로 잇게 한다
+        const bytes = await body(req), mine = job, n = q.has('n') ? Number(q.get('n')) : mine?.next; if (!mine || Number(q.get('run')) !== mine.run || mine.over || mine.state === 'ending') { json(res, 410); return true; }
+        mine.fed = Date.now(); if (n > mine.next) { json(res, 409, { state: 'failed', text: '영상 조각이 빠졌어요' }); return true; }
+        if (n === mine.next) { mine.next++; mine.line = mine.line.then(() => put(mine, bytes)); } await mine.line; mine.fed = Date.now(); json(res, mine.over ? 410 : 200); return true;
       }
-      if (at === '/live/stop') { await end(); json(res, 200); return true; }
+      if (at === '/live/stop') { if (!q.has('page') || !job?.page || q.get('page') === job.page) await end(); json(res, 200); return true; }
       json(res, 404, { text: '없는 주소예요' });
-    } catch (error) { if (!res.headersSent) json(res, 400, { text: scrub(error.message, key) }); else res.destroy(); }
+    } catch (error) { if (!res.headersSent) json(res, 400, { text: scrub(error.message, job?.key || kept || '') }); else res.destroy(); }
     return true;
   }
   return { handle, status, end, ready, /** 프로그램을 끌 때 */ kill() { job?.child?.kill(); } };
