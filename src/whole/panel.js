@@ -6,8 +6,8 @@ export function connectMe({ $, press, graft, whole, face, follow, fail, sample =
     busy = true; press(id, true); if (!follow.on && !face.fit) $('cam').onclick();
     try { await one.start(); } catch (error) { console.warn(error); fail(error); } busy = false; show();
   }
-  // 예시 인물: 웹캠 대신 예시 얼굴을 읽혀서 3D 인물을 새로 만든다
-  if (sample && $('sample')) $('sample').onclick = async () => { if (busy) return; busy = true; try { if (graft.on) graft.stop(); await sample.start(); await whole.start(true); } catch (error) { console.warn(error); fail(error); } busy = false; show(); };
+  // 예시 인물: 웹캠 대신 예시 얼굴을 읽혀서 3D 인물을 새로 만든다. 예시가 켜져 있을 때 다시 누르면 진짜 웹캠으로 바꿔 내 모습을 만든다
+  if (sample && $('sample')) $('sample').onclick = async () => { if (busy) return; busy = true; try { if (graft.on) graft.stop(); if (sample.on) await sample.toMe(); else { await sample.start(); await whole.start(true); } } catch (error) { console.warn(error); fail(error); } busy = false; show(); };
   $('body3d').onclick = () => pick(whole, graft, 'body3d'); $('real').onclick = () => pick(graft, whole, 'real');
   for (const [id, key] of [['me_hair', 'hair'], ['me_fringe', 'fringe'], ['me_print', 'print']].filter(([id]) => $(id))) $(id).onchange = () => whole.change({ [key]: $(id).value });
   for (const [id, key] of [['me_height', 'height'], ['me_build', 'build'], ['me_shoulder', 'shoulder']]) $(id).onchange = () => whole.change({ [key]: Number($(id).value) });
