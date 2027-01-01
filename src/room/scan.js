@@ -18,9 +18,13 @@ export const dot = (voxel, fov) => voxel * 1.5 / Math.tan(fov * Math.PI / 360);
 
 export function createScan(get = (name) => fetch('scan/' + name)) {
   const scene = new THREE.Scene(), t = SCANS.myroom, hemi = new THREE.HemisphereLight(...t.hemi), key = new THREE.DirectionalLight(...t.key); key.position.set(1.5, 3, 2.5); scene.add(hemi, key);
-  const walls = []; let info = null, loading = null, turn = 0;
+  const walls = []; let info = null, loading = null, turn = 0, shown = true;
   return {
     scene, get info() { return info; },
+    /** 읽어 둔 점 묶음들 (벽마다 하나). 깔끔한 방(clean.js)이 색과 높이를 잴 때 쓴다 */
+    get parts() { return walls; },
+    /** 찍은 점을 보일지. 깔끔한 방으로 볼 때는 끈다 */
+    get shown() { return shown; }, set shown(v) { shown = !!v; },
     /** 다듬어 둔 방이 있는지 찾는다 */
     async find() { const r = await get('room.json').catch(() => null); if (!r?.ok) return false; const i = await r.json().catch(() => null); if (good(i)) info = i; return !!info; },
     /** 점을 읽어 벽마다 한 묶음씩 만든다. 한 번만 읽는다 */
@@ -40,6 +44,6 @@ export function createScan(get = (name) => fetch('scan/' + name)) {
     /** 공간마다 가장 최근에 쓰거나 찍은 방. 공간을 나눠 찍는 내 서버에서만 나온다 */
     async spaces() { const r = await get('rooms').catch(() => null), l = r?.ok ? await r.json().catch(() => null) : null; if (!Array.isArray(l?.places) || !Array.isArray(l.rooms)) return []; return l.places.map((p) => ({ name: p.name, ...l.rooms.find((x) => x.place === p.id) })).filter((p) => p.id); },
     /** 카메라를 가리는 벽과 천장을 숨긴다 */
-    hideNear(camera) { for (const w of walls) w.visible = !outside(w.name, camera.position, info.size); },
+    hideNear(camera) { for (const w of walls) w.visible = shown && !outside(w.name, camera.position, info.size); },
   };
 }

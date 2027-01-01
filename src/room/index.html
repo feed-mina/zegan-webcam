@@ -27,6 +27,12 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
 #tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}#tools button{min-height:44px;padding:0 16px;background:var(--panel)}#tools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}#tools #cam{background:var(--accent);color:var(--on);font-weight:700}
 #webcam{position:fixed;right:16px;top:16px;width:180px;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:4px solid var(--panel);background:#222}
 [hidden]{display:none!important}a{color:inherit}#mePanel.folded > :not(#me_fold){display:none}#mePanel.folded{width:auto;padding:4px 8px}#mePanel #me_fold{margin-top:0}@media(max-width:640px){#mePanel{left:10px;top:76px;width:190px}#webcam{width:104px;right:10px;top:76px}#themes button{font-size:14px;line-height:1.2;word-break:keep-all}}
+#roomtools{display:flex;gap:6px}#roomtools button{min-height:44px;padding:0 16px;background:var(--panel)}#roomtools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#planPanel{position:fixed;right:16px;top:70px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#planPanel p{margin:0 0 8px}#plan_map{display:block;width:100%;border-radius:8px;touch-action:none;cursor:crosshair}#plan_map:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#planPanel .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}#planPanel label{display:flex;align-items:center;gap:6px}#planPanel select,#planPanel input{min-height:40px;font:inherit;color:inherit;max-width:130px}
+#planPanel button{min-height:44px;padding:0 12px;background:var(--bg);color:var(--ink)}#planPanel button:disabled{opacity:.45;cursor:default}#planPanel #plan_done{background:var(--accent);color:var(--on);font-weight:700}
+@media(max-width:640px){#planPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
   #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; color: inherit; }
 /* 핸드폰: 버튼을 한 줄로 두고 옆으로 밀어 본다. 그래야 방과 사람이 보인다 */
@@ -52,6 +58,13 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="me_again" type="button">얼굴 다시 재기</button>
     <button id="me_body" type="button">내 몸 비율 재기</button>
   </section>
+  <section id="planPanel" hidden aria-label="가구 놓기">
+    <p>위에서 본 내 방이에요. 가구가 있는 자리를 끌어서 네모로 그린 다음, 아래에서 종류를 골라요. 빨간 동그라미는 캐릭터 자리, 세모는 가구의 앞쪽이에요.</p>
+    <canvas id="plan_map" tabindex="0" aria-label="위에서 본 내 방. 끌어서 가구 자리를 그려요. 자판으로는 Enter 로 다음 가구를 고르고, 화살표로 옮기고, Delete 로 지워요."></canvas>
+    <div class="row"><label>종류 <select id="plan_kind"></select></label><label>높이(m) <input id="plan_h" type="number" min="0.02" max="3" step="0.05" disabled></label></div>
+    <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_del" type="button" disabled>지우기</button><button id="plan_done" type="button">다 했어요</button></div>
+    <p id="plan_note" role="status"></p>
+  </section>
 <div id="tag" role="status"></div>
 <footer>
   <div id="hint" aria-live="polite"></div>
@@ -66,6 +79,7 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="light" type="button" aria-pressed="false">가볍게</button>
     <button id="copy" type="button">상태 복사</button>
   </div>
+  <div id="roomtools" hidden><button id="clean" type="button" aria-pressed="false">깔끔한 방으로 보기</button><button id="plan" type="button">가구 놓기</button></div>
   <label id="spaces" hidden>공간 <select id="space"></select></label>
   <div id="themes" role="group" aria-label="테마 고르기"></div>
   <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요 · 3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0) · 3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></p>

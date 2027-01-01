@@ -73,9 +73,11 @@ docker compose -f docker-compose.traefik.yml up -d
 
 ## 새 판으로 바꾸기
 
+파일을 받은 뒤 상자를 새로 띄워야 해요. 다시 시작(restart)만 하면 상자가 예전 파일을 계속 봐요.
+
 ```
 cd zegan-webcam && git pull
-cd deploy && docker compose restart room      # 나 방식이면 -f docker-compose.behind-proxy.yml 을 붙여요
+cd deploy && docker compose up -d --force-recreate      # 처음 켤 때 쓴 -p, -f 를 그대로 붙여요 (예: -p zegan-room -f docker-compose.traefik.yml)
 ```
 
 ## 내리기
