@@ -21,23 +21,23 @@ export function limbs(body) {
   const n = body.vertexCount, out = { arm: new Float32Array(n), foot: new Float32Array(n), left: new Uint8Array(n) }, names = Array.from({ length: body.deformationJointCount }, (_, d) => body.jointNames[body.rigJoints[d]]);
   for (let v = 0; v < n; v++) { for (let k = 0; k < 4; k++) { const w = body.skinWeights[v * 4 + k] / 65535, name = names[body.skinIndices[v * 4 + k]]; if (ARM.test(name)) out.arm[v] += w; if (FOOT.test(name)) out.foot[v] += w; } out.left[v] = body.templateVertices[v * 3] > 0 ? 1 : 0; } return out;
 }
-/** 고를 수 있는 소매: 어깨에서 팔을 따라 잰 길이(미터). long 은 손목 바로 위까지 */
+/** 고를 수 있는 소매: 어깨에서 팔을 따라 잰 길이(미터). long 은 손목 조금 위까지로, 팔 길이가 달라지면 따라간다 */
 export const SLEEVES = { none: 0.0, short: 0.165, long: 'long' };
 /** 고를 수 있는 옷 색 (sRGB 0~255) */
 export const COLORS = { white: [236, 234, 228], black: [34, 34, 38], dark: [46, 50, 62], navy: [58, 72, 98], jeans: [74, 98, 140], sky: [126, 170, 214], green: [96, 150, 104], yellow: [236, 200, 92], beige: [214, 196, 166], brown: [110, 78, 58], red: [196, 62, 58], pink: [232, 160, 178], purple: [140, 112, 178], gray: [124, 126, 132] };
 export const COLOR_NAMES = { white: '흰색', black: '검정', dark: '짙은 남색', navy: '남색', jeans: '청색', sky: '하늘색', green: '초록', yellow: '노랑', beige: '베이지', brown: '갈색', red: '빨강', pink: '분홍', purple: '보라', gray: '회색' };
-/** 옷마다 어디까지 덮는지. 0보다 크면 옷 안이고, 값은 끝단까지의 거리(미터)다. sleeve: 소매 길이(미터) 또는 'long', legs: 'long'(발목까지) 또는 'short'(무릎 위까지) */
-export function fields(body, part, { sleeve = SLEEVES.short, legs = 'long' } = {}) {
+/** 옷마다 어디까지 덮는지. 0보다 크면 옷 안이고, 값은 끝단까지의 거리(미터)다. sleeve: 소매 길이(미터) 또는 'long', leg: 바지 끝의 높이(미터, 0 이면 발목까지), tuck: 윗옷 끝을 허리 위로 올린다(치마를 입을 때) */
+export function fields(body, part, { sleeve = SLEEVES.short, leg = 0, tuck = false } = {}) {
   const n = body.vertexCount, P = body.identityVertices, J = (name) => body.bindJoints.subarray(body.jointIndex.get(name) * 3, body.jointIndex.get(name) * 3 + 3), neck = J('neck'), hips = J('hips'), foot = J('left_foot'), shirt = new Float32Array(n), pants = new Float32Array(n), socks = new Float32Array(n);
   const inner = new Uint8Array(n); for (const v of body.innerVertices) inner[v] = 1;
   const along = ['right', 'left'].map((s) => { const a = J(s + '_arm'), b = J(s + '_elbow'), d = [0, 1, 2].map((i) => b[i] - a[i]), l = Math.hypot(...d); return (x, y, z) => ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / l; });
-  const reach = ['right', 'left'].map((s, i) => (sleeve === 'long' ? along[i](...J(s + '_hand')) - 0.012 : sleeve)), low = legs === 'short' ? J('left_knee')[1] + 0.08 : foot[1] + 0.022;
+  const reach = ['right', 'left'].map((s, i) => (sleeve === 'long' ? along[i](...J(s + '_hand')) - 0.047 : sleeve));
   for (let v = 0; v < n; v++) {
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; if (inner[v]) { shirt[v] = pants[v] = socks[v] = -1; continue; }
     // 목둘레: 앞이 뒤보다 조금 파인 둥근 깃
     const ahead = z > neck[2], ring = ((ahead ? Math.hypot(x / 0.084, Math.max(0, neck[1] + 0.040 - y) / 0.078) : Math.hypot(x / 0.084, (z - neck[2]) / 0.074)) - 1) * 0.078, collar = ahead ? ring : Math.max(ring - Math.max(0, y - neck[1] - 0.045), neck[1] + 0.012 - y), high = neck[1] + 0.055 - y;
-    shirt[v] = part.arm[v] > 0.5 ? Math.min(reach[part.left[v]] - along[part.left[v]](x, y, z), 0.3) : Math.min(collar, high, y - (hips[1] - 0.045));
-    pants[v] = part.arm[v] > 0.5 ? -1 : Math.min(hips[1] + 0.075 - y, y - low); socks[v] = part.arm[v] > 0.5 ? -1 : foot[1] + 0.06 - y;
+    shirt[v] = part.arm[v] > 0.5 ? Math.min(reach[part.left[v]] - along[part.left[v]](x, y, z), 0.3) : Math.min(collar, high, y - (hips[1] + (tuck ? 0.045 : -0.045)));
+    pants[v] = part.arm[v] > 0.5 ? -1 : Math.min(hips[1] + 0.075 - y, y - (leg || foot[1] + 0.022)); socks[v] = part.arm[v] > 0.5 ? -1 : foot[1] + 0.06 - y;
   }
   return { shirt, pants, socks };
 }
@@ -88,8 +88,26 @@ export function wornColor(canvas, landmarks, skin) {
   if (all.length < 40) return null; const c = [0, 1, 2].map((i) => all.map((p) => p[i]).sort((a, b) => a - b)[all.length >> 1]); return Math.hypot(...c.map((v, i) => v - skin[i])) < 38 ? null : c;
 }
 
-export function dress(body, { top, bottom, feet, skin = body.identityVertices, print = null, sleeve = SLEEVES.short, legs = 'long' }) {
-  const part = limbs(body), f = fields(body, part, { sleeve, legs }), hips = body.bindJoints[body.jointIndex.get('hips') * 3 + 1], covered = new Uint8Array(body.vertexCount); for (let v = 0; v < covered.length; v++) covered[v] = f.shirt[v] > 0.012 || f.pants[v] > 0.018 || f.socks[v] > 0.012 ? 1 : 0;
-  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 , skin }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 , skin }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 , skin });
-  return { covered, parts: [[shirt, cloth(top, { print })], [pants, cloth(bottom, { crease: 0.45 })], [socks, cloth(feet, { crease: 0.1 })]] };
+/** 고를 수 있는 옷. sleeve: 어깨에서 소매 끝까지(m) 또는 'long'(손목 조금 위까지), leg: 바지 끝이 무릎보다 얼마나 위인지(m), skirt: 치마 끝이 무릎보다 얼마나 위인지(m), colors: [위, 아래] */
+export const OUTFITS = { photo: {}, knit: { sleeve: SLEEVES.long, loose: 1.6, colors: [[214, 200, 178], [62, 66, 78]] }, summer: { sleeve: 0.13, leg: 0.11, colors: [[240, 238, 232], [104, 122, 148]] }, sleeveless: { sleeve: SLEEVES.none, leg: 0.11, colors: [[232, 160, 178], [214, 196, 166]] }, skirt: { sleeve: SLEEVES.long, skirt: 0.06, colors: [[238, 234, 228], [96, 44, 54]] }, dress: { sleeve: 0.12, skirt: -0.05, colors: [[92, 118, 150], [92, 118, 150]] } };
+
+/** 치마: 허리에서 퍼져 내려오는 주름 통. 위는 골반을, 다리 관절 아래는 살과 똑같이 두 다리를 따라간다. 그래야 앉을 때 허벅지가 치마를 뚫지 않는다 */
+export function skirt(body, skin, { up = 0.06, flare = 0.085, pleats = 18, around = 144, rows = 22 } = {}) {
+  const J = (name) => body.bindJoints.subarray(body.jointIndex.get(name) * 3, body.jointIndex.get(name) * 3 + 3), hips = J('hips'), top = hips[1] + 0.085, low = J('left_knee')[1] + up, joint = J('left_leg')[1], part = limbs(body), at = [], index = [], bones = [], weight = [], ids = ['hips', 'spine_1', 'left_leg', 'right_leg'].map((k) => [...body.rigJoints].indexOf(body.jointIndex.get(k)));
+  // 높이마다 몸이 어느 쪽으로 얼마나 나와 있는지 잰다
+  const A = 48, reach = Array.from({ length: rows + 1 }, () => new Float32Array(A)), inner = new Uint8Array(body.vertexCount); for (const v of body.innerVertices) inner[v] = 1; const row = (y) => (top - y) / (top - low) * rows;
+  for (let v = 0; v < body.vertexCount; v++) { if (inner[v] || part.arm[v] > 0.3) continue; const x = skin[v * 3], y = skin[v * 3 + 1], z = skin[v * 3 + 2] - hips[2], r = Math.round(row(y)); if (r < -1 || r > rows + 1) continue; const a = Math.round((Math.atan2(x, z) / Math.PI / 2 + 1) * A); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = r + i; if (k >= 0 && k <= rows) { const c = (a + j + A * 2) % A; reach[k][c] = Math.max(reach[k][c], Math.hypot(x, z)); } } }
+  const even = (list) => list.map((_, i) => { let s = 0, w = 0; for (let d = -4; d <= 4; d++) { const k = 5 - Math.abs(d); s += Math.max(list[(i + d + A) % A], 0.05) * k; w += k; } return s / w; }), round = reach.map((l) => even(Float32Array.from(l))); let last = null;
+  for (let r = 0; r <= rows; r++) { const t = r / rows, y = top + (low - top) * t, ring = new Float32Array(A); for (let i = 0; i < A; i++) ring[i] = Math.max(round[r][i] + 0.010, last ? last[i] : 0); last = ring;      // 아래로는 좁아지지 않는다
+    for (let i = 0; i < around; i++) { const turn = i / around * Math.PI * 2, f = i / around * A, k = Math.floor(f), wave = Math.cos(turn * pleats), R = ring[k % A] * (1 - f + k) + ring[(k + 1) % A] * (f - k) + flare * t ** 1.25 + wave * 0.011 * ss(0.05, 0.7, t); at.push(Math.sin(turn) * R, y, hips[2] + Math.cos(turn) * R); const legs = 0.97 * ss(joint + 0.07, joint - 0.07, y), left = ss(-0.11, 0.11, Math.sin(turn) * R), spine = 0.4 * (1 - ss(0, 0.2, t)); bones.push(...ids); weight.push(1 - legs - spine * (1 - legs), spine * (1 - legs), legs * left, legs * (1 - left)); if (r) { const a = (r - 1) * around + i, b = (r - 1) * around + (i + 1) % around; index.push(a, a + around, b, b, a + around, b + around); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bones, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); g.setIndex(index); g.computeVertexNormals(); return g;
+}
+
+/** 양말만 */
+export function sockets(body, skin, color) { const f = fields(body, limbs(body)).socks; return [sew(body, f, { gap: () => 0.0035, loose: 30, hem: 0.003, skin }), cloth(color, { crease: 0.1 })]; }
+
+export function dress(body, { top, bottom, feet, skin = body.identityVertices, print = null, outfit = OUTFITS.photo }) {
+  const knee = body.bindJoints[body.jointIndex.get('left_knee') * 3 + 1], roomy = outfit.loose || 1, part = limbs(body), f = fields(body, part, { sleeve: outfit.sleeve, tuck: outfit.skirt !== undefined, leg: outfit.skirt !== undefined ? knee + 0.24 : outfit.leg === undefined ? 0 : knee + outfit.leg }), hips = body.bindJoints[body.jointIndex.get('hips') * 3 + 1], covered = new Uint8Array(body.vertexCount); for (let v = 0; v < covered.length; v++) covered[v] = f.shirt[v] > 0.012 || f.pants[v] > 0.018 || f.socks[v] > 0.012 ? 1 : 0;
+  const shirt = sew(body, f.shirt, { gap: (x, y, z, v) => roomy * (part.arm[v] > 0.5 ? 0.007 : 0.0065 + 0.005 * ss(hips + 0.42, hips + 0.1, y)), loose: 34, hem: 0.006 , skin }), pants = sew(body, f.pants, { gap: (x, y) => 0.006 + 0.008 * ss(hips - 0.1, hips - 0.55, y), loose: 18, hem: 0.006 , skin }), socks = sew(body, f.socks, { gap: () => 0.0035, loose: 30, hem: 0.003 , skin });
+  return { covered, parts: [[shirt, cloth(top, { print })], [pants, cloth(bottom, { crease: 0.45 })], ...(outfit.skirt === undefined ? [] : [[skirt(body, skin, { up: outfit.skirt }), cloth(bottom, { crease: 0.2 })]]), [socks, cloth(feet, { crease: 0.1 })]] };
 }

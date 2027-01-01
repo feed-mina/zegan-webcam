@@ -22,7 +22,7 @@ function spin(canvas, most, onGrab = () => {}) {
 const face = createMyFace({ video, onText: (t) => { faceText = t; hint(); } }), faceTurn = spin($('face'), 3.2);
 const renderer = new THREE.WebGLRenderer({ canvas: $('face'), antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.05, 20), stand = new THREE.Group(), mirror = new THREE.Group(), key = new THREE.DirectionalLight(0xffffff, 0.75); key.position.set(-0.5, 0.8, 1); scene.add(new THREE.HemisphereLight(0xffffff, 0xb9ab9c, 2.7), key, stand);
-const whole = createWhole({ face, onText: (t) => { bodyText = t; hint(); } }); mirror.scale.x = -1; mirror.add(whole.group); stand.add(mirror); let wide = 0;      // 온몸은 스스로 거울이 되게 뒤집혀 있는데 이 화면도 거울이라, 한 번 더 뒤집어 맞춘다
+const whole = createWhole({ face, onText: (t) => { bodyText = t; hint(); } }); whole.wish.doll = 0; mirror.scale.x = -1; mirror.add(whole.group); stand.add(mirror); let wide = 0;      // 온몸은 스스로 거울이 되게 뒤집혀 있는데 이 화면도 거울이라, 한 번 더 뒤집어 맞춘다
 function drawFace(dt) {
   const { clientWidth: w, clientHeight: h } = $('face'); if (!w || !h) return;
   const size = renderer.getSize(new THREE.Vector2()); if (size.x !== w || size.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
