@@ -36,7 +36,7 @@ test('앉아서 보는 테마마다 화면 색과 빛이 있고, 이름이 방 �
   }
 });
 test('소품은 캐릭터보다 뒤에 있고, 금가루 30개도 앞을 가리지 않는다', () => {
-  for (const [kind, x, y, z, long] of PLACES) { assert.ok(z + long / 2 < -0.2, `${kind} ${x} ${y}`); assert.ok(z < EYE.near); }
+  for (const [kind, x, y, z, long] of PLACES) { assert.ok(z + long / 2 < -0.2, `${kind} ${x} ${y}`); assert.ok(z < EYE.near.z); }
   const seat = createSeat(), p = seat.gold.geometry.attributes.position; assert.equal(GOLD, 30); assert.equal(p.count, GOLD);
   for (const t of [0, 7, 100]) { seat.float(t); for (let i = 0; i < GOLD; i++) assert.ok(p.getZ(i) < -0.4 && Number.isFinite(p.getX(i))); }
 });
@@ -59,8 +59,8 @@ test('서재는 재료마다 한 덩어리이고, 방 안에 들어 있으며, �
   assert.ok(n > 20000 && n < 150000, `삼각형 ${n}`); for (const t of [0, 3, 500]) study.step(t); assert.equal(study.veil.children.length, 3);
 });
 test('한 번 그려 두는 방은 고개를 끝까지 돌려도 화면을 다 덮고, 너무 커지지 않는다', () => {
-  for (const [w, h] of [[1440, 860], [412, 892], [1920, 1080]]) {
-    const camera = new PerspectiveCamera(34, w / h, 0.1, 60), area = reach(camera.projectionMatrixInverse, TURN, EYE.down), [pw, ph] = pixels(area, h); assert.ok(pw * ph <= MOST * 1.01 && pw <= 8192 && ph <= 8192);
-    camera.rotation.order = 'YXZ'; for (const yaw of [TURN.left, 0.1, -TURN.right]) for (const pitch of [-EYE.down - TURN.down, -EYE.down + TURN.up]) { camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(); for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { const v = new Vector3(x, y, 0.5).unproject(camera), a = v.x / -v.z, b = v.y / -v.z; assert.ok(a >= area[0] && a <= area[1] && b >= area[2] && b <= area[3], `${w}x${h} ${yaw} ${pitch}`); } }
+  for (const { down } of Object.values(EYE)) for (const [w, h] of [[1440, 860], [412, 892], [1920, 1080]]) {
+    const camera = new PerspectiveCamera(34, w / h, 0.1, 60), area = reach(camera.projectionMatrixInverse, TURN, down), [pw, ph] = pixels(area, h); assert.ok(pw * ph <= MOST * 1.01 && pw <= 8192 && ph <= 8192);
+    camera.rotation.order = 'YXZ'; for (const yaw of [TURN.left, 0.1, -TURN.right]) for (const pitch of [-down - TURN.down, -down + TURN.up]) { camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(); for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { const v = new Vector3(x, y, 0.5).unproject(camera), a = v.x / -v.z, b = v.y / -v.z; assert.ok(a >= area[0] && a <= area[1] && b >= area[2] && b <= area[3], `${w}x${h} ${yaw} ${pitch}`); } }
   }
 });
