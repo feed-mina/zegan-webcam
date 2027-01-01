@@ -1,14 +1,14 @@
 /*
- * 내 서버(VPS)에서 켜는 프로그램. 비밀번호를 넣은 사람만 화면과 방 파일을 볼 수 있고, 핸드폰이 보낸 점을 scan/tidy.py 로 다듬는다.
+ * 내 서버(VPS)에서 켜는 프로그램. 비밀번호를 넣은 사람만 화면과 방 파일을 볼 수 있고, 핸드폰이 보낸 점을 scan/tidy.py 로 다듬는다. 방 화면이 만든 방송 영상은 live/relay.mjs 가 유튜브로 넘긴다.
  *
  *     SITE_PASSWORD='긴 비밀번호' node server.mjs      # http://localhost:8080
  *
  * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
-import { icon, make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
+import { icon, make, mine, person } from './build.mjs'; import { createRelay } from './live/relay.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
-const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
+const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
 
 /** 파이썬으로 방을 다듬는다. 잘되면 마지막 안내 글을, 안 되면 까닭을 던진다 */
@@ -23,7 +23,7 @@ function run([script, ...args], python = process.env.PYTHON || 'python3', limit 
   });
 }
 
-export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, blend = join, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now } = {}) {
+export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, blend = join, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now, live = {} } = {}) {
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
   const door = (name) => icon(fs.readFileSync(path.join(here, 'src/door', name), 'utf8'));
@@ -34,6 +34,8 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
   const known = (req) => { const t = ticket(req), until = t && inside.get(t); if (until && until > now()) return true; if (t) inside.delete(t); return false; };
   /** 다른 사이트가 시킨 부탁은 듣지 않는다 */
   const ours = (req) => { try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; } };
+  /** 방송 보내기. 아래에서 비밀번호와 보낸 곳을 먼저 본 뒤에만 부른다 */
+  const relay = createRelay({ server: true, from: ours, folder: path.join(here, 'live/out'), ...live });
   const who = (req) => (req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
 
   async function login(req, res) {
@@ -61,13 +63,14 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     } catch (error) { work = { state: 'failed', text: error.message }; } finally { clear(); }
   }
 
-  return http.createServer(async (req, res) => {
+  return Object.assign(http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x'), at = url.pathname, get = req.method === 'GET';
       if (at === '/health') return text(res, 200, 'ok'); if (at === '/robots.txt') return text(res, 200, 'User-agent: *\nDisallow: /\n');
       if (!get && !ours(req)) return text(res, 403, '이 화면에서만 할 수 있어요'); if (at === '/login' && req.method === 'POST') return await login(req, res);
       if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, door('login.html')) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
       if (at === '/logout' && req.method === 'POST') { inside.delete(ticket(req)); return text(res, 303, '', { Location: '/', 'Set-Cookie': 'pass=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
+      if (at.startsWith('/live/')) { for (const k in safe) res.setHeader(k, safe[k]); return await relay.handle(req, res); }
       if (at === '/scan/upload' && req.method === 'POST') return await upload(req, res, url.searchParams);
       if (at === '/scan/room' && req.method === 'DELETE') { if (work.state === 'working') return text(res, 409, '다듬는 중에는 지울 수 없어요'); store.empty(); work = { state: 'idle', text: '' }; return text(res, 200, 'ok'); }
       const one = /^\/scan\/rooms\/(\d{1,16})(\.png)?$/.exec(at); if (at === '/scan/rooms' && get) return json(res, { ...store.list(), film: !!cloud });
@@ -96,14 +99,15 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return html(res, 200, door('home.html')); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
       const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at] || (one?.[2] && [store.picture(one[1])]);
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
-      if (!PAGES[at]) return text(res, 404, '없는 주소예요'); if (!pages.has(at)) pages.set(at, page(PAGES[at]).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(at); throw e; })); const [plain, small] = await pages.get(at), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });
+      const from = PAGES[at]; if (!from) return text(res, 404, '없는 주소예요'); if (!pages.has(from)) pages.set(from, page(from).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(from); throw e; })); const [plain, small] = await pages.get(from), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });
     } catch (error) { console.error(error); if (!res.headersSent) text(res, 500, '서버에서 문제가 생겼어요'); else res.destroy(); }
-  });
+  }), { relay });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8080, line = process.env.CLOUDINARY_URL, cloud = readCloud(line), server = createServer({ password: process.env.SITE_PASSWORD, cloud }); server.requestTimeout = 20 * 60_000;
   server.keepAliveTimeout = 150_000; server.headersTimeout = 160_000;      // Caddy 는 연결을 2분까지 다시 쓴다. 먼저 끊으면 가끔 502 가 난다
   if (cloud) check(cloud).then((why) => console.log(why ? `Cloudinary 에 영상을 저장할 수 없어요: ${why}` : 'Cloudinary 에 영상을 저장할 수 있어요')); else if (line) console.log('CLOUDINARY_URL 을 읽지 못했어요. cloudinary://열쇠:비밀@이름 꼴이어야 해요');
-  server.listen(port, process.env.HOST || 'localhost', () => console.log(`켰어요: http://localhost:${port}`)); person().then(() => console.log('캐릭터 파일이 준비됐어요'), (e) => console.error('캐릭터를 만들지 못했어요:', e.message)); process.on('SIGTERM', () => process.exit(0));
+  server.listen(port, process.env.HOST || 'localhost', () => console.log(`켰어요: http://localhost:${port}`)); person().then(() => console.log('캐릭터 파일이 준비됐어요'), (e) => console.error('캐릭터를 만들지 못했어요:', e.message)); process.on('exit', server.relay.kill); process.on('SIGTERM', () => process.exit(0));
+  console.log(server.relay.ready() ? '이 주소에서 유튜브로 방송할 수 있어요' : '영상 보내는 도구(ffmpeg)가 없어서 유튜브 방송은 꺼져 있어요');
 }

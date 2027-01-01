@@ -17,15 +17,15 @@ export function connectPair({ $, press, follow, video = $('webcam'), now = () =>
   const { tracker } = follow, tags = $('tags'), card = $('pair'), marks = new Map(), TELL = 6000; let on = false, told = -1;
   /** 번호표 하나: 얼굴 둘레의 테와 그 위의 글자 */
   const mark = (id) => { if (!marks.has(id)) { const el = document.createElement('span'); el.dataset.id = id; el.append(document.createElement('i'), Object.assign(document.createElement('b'), { textContent: `${id}번` })); tags.append(el); marks.set(id, el); } return marks.get(id); };
-  /** 미리보기가 어디에 있든 그 위에 맞춘다 */
+  /** 미리보기가 어디에 있든 그 위에 맞춘다. 방송 칸 안에서는 그 칸이 기준이다 */
   function fit() {
-    const r = video.getBoundingClientRect(), edge = video.clientLeft || 0, w = r.width - edge * 2, h = r.height - edge * 2;
-    Object.assign(tags.style, { left: `${r.left + edge}px`, top: `${r.top + edge}px`, width: `${w}px`, height: `${h}px` }); Object.assign(card.style, { left: `${r.left}px`, top: `${r.bottom + 6}px`, width: `${r.width}px` }); return [w, h];
+    const r = video.getBoundingClientRect(), from = tags.offsetParent?.getBoundingClientRect() || { left: 0, top: 0 }, edge = video.clientLeft || 0, w = r.width - edge * 2, h = r.height - edge * 2;
+    Object.assign(tags.style, { left: `${r.left + edge - from.left}px`, top: `${r.top + edge - from.top}px`, width: `${w}px`, height: `${h}px` }); Object.assign(card.style, { left: `${r.left}px`, top: `${r.bottom + 6}px`, width: `${r.width}px` }); return [w, h];
   }
   function show(people) {
-    const state = tracker.info.people, [w, h] = state ? fit() : [0, 0], t = now(), ids = [], two = people.some((p) => p.id === 2);
+    const state = tracker.info.people, t = now(), ids = [], two = people.some((p) => p.id === 2);
     // 혼자일 때는 아무것도 띄우지 않는다. 단추를 막 눌렀을 때만 무슨 뜻인지 잠깐 알려 준다
-    const quiet = (state === '기다림' || state === '켜짐') && !two; tags.hidden = state !== '켜짐' || quiet; card.hidden = !state || (quiet && t > told);
+    const quiet = (state === '기다림' || state === '켜짐') && !two; tags.hidden = state !== '켜짐' || quiet; card.hidden = !state || (quiet && t > told); const [w, h] = state ? fit() : [0, 0];
     for (const [id, el] of marks) el.hidden = !people.some((p) => p.id === id);
     for (const p of people) {
       if (!p.id) continue; const seen = p.miss < 2 || t - p.at < FADE, el = mark(p.id), at = onPreview(p, video.videoWidth || 4, video.videoHeight || 3, w, h), r = Math.max(12, at.size * 0.72); if (seen) ids.push(p.id);
@@ -40,5 +40,5 @@ export function connectPair({ $, press, follow, video = $('webcam'), now = () =>
   $('two').onclick = () => { told = on ? -1 : now() + TELL; set(!on); again(); if (on) later(again, TELL + 50); try { localStorage.setItem(KEPT, on ? '1' : ''); } catch { /* 기억하지 못해도 된다 */ } };
   $('pair_swap').onclick = () => tracker.swapPeople();
   let kept = null; try { kept = localStorage.getItem(KEPT); } catch { /* 기억이 없으면 처음 값으로 */ } if (kept === null ? usual : kept === '1') set(true);
-  return { show, get on() { return on; } };
+  return { show, /** 미리보기가 옮겨 갔을 때(방송 칸을 열고 닫을 때) 바로 따라 옮긴다 */ again, get on() { return on; } };
 }
