@@ -2,7 +2,7 @@
  * 크롬의 AR(WebXR)에서 거리와 카메라 색을 받아 gather.js 에 넘기고, 모은 점을 카메라 화면 위에 겹쳐 그린다.
  * three.js 의 AR 도우미는 거리를 그래픽 카드로만 받으려 해서 여기서는 쓰지 않고 WebGL 로 직접 그린다.
  */
-import { createCloud, moved, place, trust } from './gather.js';
+import { createFloor, ENOUGH } from './floor.js'; import { createCloud, moved, place, trust } from './gather.js';
 const W = 120, H = 160, PAUSE = 180, SHOWN = 1_200_000;
 
 export async function able() {
@@ -17,7 +17,7 @@ const program = (gl, a, b) => { const p = gl.createProgram(); gl.attachShader(p,
 /** 찍기를 시작한다. overlay 는 카메라 위에 떠 있을 버튼 묶음, tell 은 상태를 받을 함수, ended 는 끝났을 때 */
 export async function shoot({ overlay, tell, ended, film = null }) {
   const session = await navigator.xr.requestSession('immersive-ar', {
-    requiredFeatures: ['depth-sensing', 'local-floor'], optionalFeatures: ['camera-access', 'dom-overlay'], domOverlay: { root: overlay },
+    requiredFeatures: ['depth-sensing', 'local-floor'], optionalFeatures: ['camera-access', 'dom-overlay', 'hit-test'], domOverlay: { root: overlay },
     depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
   });
   try { return await run(session, tell, ended, film); } catch (error) { await session.end().catch(() => {}); throw error; }
@@ -26,7 +26,8 @@ export async function shoot({ overlay, tell, ended, film = null }) {
 async function run(session, tell, ended, film) {
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { xrCompatible: true, alpha: true, antialias: false }); if (!gl) throw new Error('WebGL2 를 켤 수 없어요');
   await gl.makeXRCompatible?.(); const layer = new XRWebGLLayer(session, gl, { alpha: true, antialias: false }); session.updateRenderState({ baseLayer: layer });
-  const space = await session.requestReferenceSpace('local-floor'), cloud = createCloud();
+  const space = await session.requestReferenceSpace('local-floor'), cloud = createCloud(), floor = createFloor();
+  const aim = await (async () => session.requestHitTestSource?.({ space: await session.requestReferenceSpace('viewer'), entityTypes: ['plane'] }))().catch(() => null);      // 화면 가운데가 닿은 평평한 면. 바닥 높이를 재는 데 쓴다
   const inks = session.enabledFeatures ? session.enabledFeatures.includes('camera-access') : true, binding = inks && globalThis.XRWebGLBinding ? new XRWebGLBinding(session, gl) : null;
 
   // 모은 점: 자리 3 + 색 3. 새 점이 생길 때마다 뒤에 덧붙인다
@@ -61,7 +62,7 @@ async function run(session, tell, ended, film) {
     for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) {
       if (!sure[i]) continue; useful++; place(P, M, (c + 0.5) / W, (r + 0.5) / H, sure[i], p); const up = i * 4, down = ((H - 1 - r) * W + c) * 4;
       for (let j = 0; j < 3; j++) { a[j] = rgba[down + j]; b[j] = rgba[up + j]; }                 // readPixels 는 아래 줄부터 나온다
-      if (cloud.add(p, a, b) >= 0) { const k = cloud.flip ? b : a; fresh.push(p[0], p[1], p[2], k[0] / 255, k[1] / 255, k[2] / 255); }
+      floor.add(p[0], p[1], p[2]); if (cloud.add(p, a, b) >= 0) { const k = cloud.flip ? b : a; fresh.push(p[0], p[1], p[2], k[0] / 255, k[1] / 255, k[2] / 255); }
     }
     const n = Math.min(fresh.length / 6, SHOWN - shown); if (n > 0) { gl.bindBuffer(gl.ARRAY_BUFFER, store); gl.bufferSubData(gl.ARRAY_BUFFER, shown * STEP, new Float32Array(fresh.slice(0, n * 6))); shown += n; } return true;
   }
@@ -74,13 +75,15 @@ async function run(session, tell, ended, film) {
       state = cloud.full ? 'full' : speed > 50 ? 'fast' : 'good';
       if (ready && state === 'good') try { if (take(frame, view, time)) { before = Float32Array.from(M); when = time; } else if (!cloud.frames) state = 'wait'; } catch (error) { wrong = String(error?.message || error); }
       if (state === 'good' && cloud.frames && useful < W * H * 0.05) state = 'flat';
+      if (state === 'good' && cloud.frames > 40 && cloud.frames % 20 < 10 && floor.seen < ENOUGH) state = 'floor';
+      if (aim) try { for (const h of frame.getHitTestResults(aim)) { const at = h.getPose(space); if (at) floor.hit(at.transform.matrix, M[13]); } } catch (error) { wrong = '바닥: ' + String(error?.message || error); }
       if (film) try { record(time, view); } catch (error) { wrong = '영상: ' + String(error?.message || error); }
       const box = layer.getViewport(view); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.viewport(box.x, box.y, box.width, box.height); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(dots); gl.uniformMatrix4fv(gl.getUniformLocation(dots, 'm'), false, times(view.projectionMatrix, view.transform.inverse.matrix)); gl.bindVertexArray(room); gl.drawArrays(gl.POINTS, 0, shown); gl.bindVertexArray(null);
     }
-    tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong, film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
+    tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong, floor: floor.y, ground: +floor.seen.toFixed(1), film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
   }
-  session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong }); }); session.requestAnimationFrame(tick);
+  session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong, floor: floor.y, ground: floor.seen }); }); session.requestAnimationFrame(tick);
   return { stop: () => session.end(), usage: session.depthUsage, format: session.depthFormat };
 }
 export function times(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }

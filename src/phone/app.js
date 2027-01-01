@@ -1,7 +1,7 @@
 /* 화면: 핸드폰으로 방을 한 바퀴 찍어 점을 모으고, 서버로 보내 3D 방으로 다듬게 한다. 서버로는 점만 보낸다. 영상 저장을 켰을 때만 영상을 내 Cloudinary 로 바로 올린다. */
-import { able, shoot } from './eye.js'; import { createFilm } from './film.js'; import { sendFile } from './send.js';
+import { able, shoot } from './eye.js'; import { ENOUGH } from './floor.js'; import { createFilm } from './film.js'; import { sendFile } from './send.js';
 const $ = (id) => document.getElementById(id), LEAST = 20000;
-const TIPS = { lost: '자리를 찾는 중이에요. 물건이 많은 쪽을 비춰 주세요', wait: '거리를 재는 중이에요. 옆으로 조금 움직여 주세요', fast: '너무 빨라요. 천천히 돌려 주세요', flat: '거리가 잘 안 잡혀요. 1~3m 떨어져서 비춰 주세요', good: '좋아요. 빈 곳이 초록 점으로 덮이게 천천히 움직여 주세요', full: '충분히 모았어요. 다 찍었어요를 눌러 주세요' };
+const TIPS = { lost: '자리를 찾는 중이에요. 물건이 많은 쪽을 비춰 주세요', wait: '거리를 재는 중이에요. 옆으로 조금 움직여 주세요', fast: '너무 빨라요. 천천히 돌려 주세요', flat: '거리가 잘 안 잡혀요. 1~3m 떨어져서 비춰 주세요', floor: '바닥이 덜 찍혔어요. 바닥을 천천히 비춰 주세요', good: '좋아요. 빈 곳이 초록 점으로 덮이게 천천히 움직여 주세요', full: '충분히 모았어요. 다 찍었어요를 눌러 주세요' };
 let shot = null, last = {}, file = null, sending = false, film = null, clips = null, pushing = false, places = [];
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 const say = (text, bad) => { $('say').textContent = text; $('say').classList.toggle('bad', !!bad); };
@@ -15,11 +15,11 @@ $('start').onclick = async () => {
 };
 $('stop').onclick = () => shot?.stop();
 function tell(s) { last = { ...last, ...s, usage: shot?.usage, format: shot?.format }; $('tip').textContent = TIPS[s.state]; $('num').textContent = `점 ${s.points.toLocaleString()}개${s.film?.frames ? `, 영상 ${Math.max(1, s.film.mb)}MB` : ''}`; }
-async function ended({ cloud, colored }) {
+async function ended({ cloud, colored, floor, ground }) {
   $('live').hidden = true; steps('wait'); $('work').textContent = '모은 점을 정리하는 중이에요…'; await new Promise((ok) => setTimeout(ok, 60)); const made = cloud.ply(2); last.kept = made.points; last.flip = cloud.flip;
   if (film) { const now = new Date(), two = (n) => String(n).padStart(2, '0'), when = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`, place = $('place').value; const files = await film.finish({ flip: cloud.flip, place: places.find((p) => p.id === place)?.name, when }).catch((e) => { last.filmWrong = String(e?.message || e); return []; }); last.filmWrong ||= film.wrong; clips = files.length ? { files, place, when, sent: 0, done: 0 } : null; }
   if (made.points < LEAST) { file = null; steps('ready'); return say(`점이 ${made.points.toLocaleString()}개뿐이라 방을 만들기에 모자라요. 벽, 바닥, 가구를 1~2분 더 천천히 찍어 주세요.`, true); }
-  file = { body: new Blob([made.file]), kind: 'ply' }; steps('check'); $('sum').textContent = `점 ${made.points.toLocaleString()}개를 모았어요 (${(made.file.length / 1e6).toFixed(1)}MB).${colored ? '' : ' 카메라 색을 받지 못해 회색 방이 돼요.'}${clips ? ` 영상은 ${mb(size(clips))}MB예요.` : film ? ' 영상은 만들지 못했어요. "상태 복사"를 눌러 알려 주세요.' : ''}`; say('');
+  file = { body: new Blob([made.file]), kind: 'ply', floor }; last.floor = floor; last.ground = +ground.toFixed(1); $('low').hidden = ground >= ENOUGH; steps('check'); $('sum').textContent = `점 ${made.points.toLocaleString()}개를 모았어요 (${(made.file.length / 1e6).toFixed(1)}MB).${colored ? '' : ' 카메라 색을 받지 못해 회색 방이 돼요.'}${clips ? ` 영상은 ${mb(size(clips))}MB예요.` : film ? ' 영상은 만들지 못했어요. "상태 복사"를 눌러 알려 주세요.' : ''}`; say('');
 }
 $('again').onclick = () => { file = null; steps('ready'); say(''); };
 $('pick').onchange = () => { const f = $('pick').files[0]; if (!f) return; file = { body: f, kind: f.name.split('.').pop().toLowerCase() }; send(); };
@@ -38,7 +38,7 @@ $('clipsave').onclick = async () => { for (const f of clips?.files || []) { cons
 addEventListener('beforeunload', (e) => { if (pushing) e.preventDefault(); });
 
 async function send() {
-  if (!file || sending) return; sending = true; steps('wait'); say(''); $('work').textContent = '보내는 중이에요…'; const tall = parseFloat($('tall').value), q = new URLSearchParams({ kind: file.kind, place: $('place').value }); if (tall >= 1.8 && tall <= 5) q.set('ceiling', tall); if ($('pick').files[0] !== file.body) q.set('up', 'y');
+  if (!file || sending) return; sending = true; steps('wait'); say(''); $('work').textContent = '보내는 중이에요…'; const tall = parseFloat($('tall').value), q = new URLSearchParams({ kind: file.kind, place: $('place').value }); if (tall >= 1.8 && tall <= 5) q.set('ceiling', tall); if ($('pick').files[0] !== file.body) { q.set('up', 'y'); if (Number.isFinite(file.floor)) q.set('floor', file.floor.toFixed(3)); }
   try {
     const r = await fetch('/scan/upload?' + q, { method: 'POST', body: file.body, headers: { 'Content-Type': 'application/octet-stream' } }); if (!r.ok) throw new Error(await r.text());
     for (const began = Date.now(); ;) {

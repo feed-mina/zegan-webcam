@@ -12,9 +12,9 @@ const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
 
 /** 파이썬으로 방을 다듬는다. 잘되면 마지막 안내 글을, 안 되면 까닭을 던진다 */
-export function tidy(file, out, { up, ceiling } = {}, python = process.env.PYTHON || 'python3', limit = 15 * 60_000) {
+export function tidy(file, out, { up, ceiling, floor } = {}, python = process.env.PYTHON || 'python3', limit = 15 * 60_000) {
   return new Promise((ok, no) => {
-    const job = spawn(python, [path.join(here, 'scan/tidy.py'), file, '--out', out, ...(up ? ['--up', up] : []), ...(ceiling ? ['--ceiling', String(ceiling)] : [])], { cwd: here, timeout: limit, killSignal: 'SIGKILL' }); let text = '', wrong = '';
+    const job = spawn(python, [path.join(here, 'scan/tidy.py'), file, '--out', out, ...(up ? ['--up', up, '--level', ...(Number.isFinite(floor) ? ['--floor=' + floor] : [])] : []), ...(ceiling ? ['--ceiling', String(ceiling)] : [])], { cwd: here, timeout: limit, killSignal: 'SIGKILL' }); let text = '', wrong = '';
     job.stdout.on('data', (d) => { text += d; }); job.stderr.on('data', (d) => { wrong += d; }); job.on('error', (e) => no(new Error('파이썬을 켜지 못했어요: ' + e.message)));
     job.on('close', (code, signal) => { if (code === 0) return ok(text.split(/\r?\n/).filter((l) => /^(방 크기|캐릭터 자리|확인해 주세요)/.test(l)).join(' · ')); const told = /멈췄어요: (.+)/.exec(wrong)?.[1]; if (!told) console.error(wrong.slice(-2000)); no(new Error(told || (signal ? '방이 너무 커서 시간 안에 다듬지 못했어요.' : '방을 다듬다가 멈췄어요. 더 밝은 곳에서 다시 찍어 주세요.'))); });
   });
@@ -47,14 +47,14 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
 
   /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 새 방을 쓰고 쓰던 방은 지난 방으로 옮긴다. 받은 파일은 잘되든 아니든 지운다 */
   async function upload(req, res, q) {
-    const kind = q.get('kind'), up = q.get('up'), tall = Number(q.get('ceiling')); if (!KINDS.includes(kind)) return text(res, 400, 'PLY, SPZ, OBJ, GLB 파일만 읽을 수 있어요.');
+    const kind = q.get('kind'), up = q.get('up'), tall = Number(q.get('ceiling')), low = parseFloat(q.get('floor')); if (!KINDS.includes(kind)) return text(res, 400, 'PLY, SPZ, OBJ, GLB 파일만 읽을 수 있어요.');
     if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 보내 주세요.'); if (Number(req.headers['content-length']) > most) return text(res, 413, `파일이 너무 커요. ${most / 1e6}MB 까지 보낼 수 있어요.`);
     work = { state: 'working', text: '' }; const box = fs.mkdtempSync(path.join(os.tmpdir(), 'room-')), file = path.join(box, 'raw.' + kind), out = path.join(box, 'out'); let size = 0; const clear = () => fs.rmSync(box, { recursive: true, force: true });
     try { await pipeline(req, async function* (from) { for await (const d of from) { if ((size += d.length) > most) throw new Error('too big'); yield d; } }, fs.createWriteStream(file)); }
     catch { clear(); work = { state: 'failed', text: '파일을 끝까지 받지 못했어요. 다시 보내 주세요.' }; return res.headersSent || res.destroyed ? undefined : text(res, 400, work.text); }
     text(res, 202, 'ok');
     try {
-      const said = await polish(file, out, { up: up === 'y' ? 'y' : undefined, ceiling: tall >= 1.8 && tall <= 5 ? tall : undefined }); store.put(out, store.has(q.get('place')) ? q.get('place') : undefined); work = { state: 'done', text: said || '다듬었어요' };
+      const said = await polish(file, out, { up: up === 'y' ? 'y' : undefined, ceiling: tall >= 1.8 && tall <= 5 ? tall : undefined, ...(Math.abs(low) < 5 && { floor: low }) }); store.put(out, store.has(q.get('place')) ? q.get('place') : undefined); work = { state: 'done', text: said || '다듬었어요' };
     } catch (error) { work = { state: 'failed', text: error.message }; } finally { clear(); }
   }
 

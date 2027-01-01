@@ -24,9 +24,9 @@ test('로그인하면 열리고, 다른 사이트의 부탁은 막고, 나가면
 test('받은 방을 다듬어 바꾸고, 처음 파일은 지우고, 실패하면 지난 방을 남긴다', async () => {
   const h = { headers: { Cookie: (await login(password)).headers.get('set-cookie').split(';')[0] } }, post = (q, body) => call('/scan/upload?' + q, { ...h, method: 'POST', body });
   assert.equal((await post('kind=exe', 'x')).status, 400); assert.equal((await post('kind=ply', 'x'.repeat(1001))).status, 413); let open; gate = new Promise((ok) => { open = ok; });
-  assert.equal((await post('kind=ply&up=y&ceiling=2.4', 'AAA')).status, 202); assert.equal((await post('kind=ply', 'B')).status, 409); open(); assert.deepEqual(await done(h), { state: 'done', text: '방 크기: 3m' });
-  assert.deepEqual(seen.o, { up: 'y', ceiling: 2.4 }); assert.equal(fs.existsSync(path.dirname(seen.file)), false); assert.equal(await (await call('/scan/room.json', h)).text(), 'room.jsonAAA');
-  fail = true; assert.equal((await post('kind=spz&up=;rm&ceiling=99', 'C')).status, 202); assert.deepEqual(await done(h), { state: 'failed', text: '점이 모자라요' }); assert.deepEqual(seen.o, { up: undefined, ceiling: undefined }); assert.equal(fs.existsSync(path.dirname(seen.file)), false); assert.equal(await (await call('/scan/room.json', h)).text(), 'room.jsonAAA');
+  assert.equal((await post('kind=ply&up=y&ceiling=2.4&floor=-0.31', 'AAA')).status, 202); assert.equal((await post('kind=ply', 'B')).status, 409); open(); assert.deepEqual(await done(h), { state: 'done', text: '방 크기: 3m' });
+  assert.deepEqual(seen.o, { up: 'y', ceiling: 2.4, floor: -0.31 }); assert.equal(fs.existsSync(path.dirname(seen.file)), false); assert.equal(await (await call('/scan/room.json', h)).text(), 'room.jsonAAA');
+  fail = true; assert.equal((await post('kind=spz&up=;rm&ceiling=99&floor=;rm', 'C')).status, 202); assert.deepEqual(await done(h), { state: 'failed', text: '점이 모자라요' }); assert.deepEqual(seen.o, { up: undefined, ceiling: undefined }); assert.equal(fs.existsSync(path.dirname(seen.file)), false); assert.equal(await (await call('/scan/room.json', h)).text(), 'room.jsonAAA');
   assert.equal((await call('/scan/room', { ...h, method: 'DELETE' })).status, 200); assert.equal((await call('/scan/room.json', h)).status, 404); fail = false;
 });
 test('새로 찍으면 쓰던 방을 보관하고, 고르면 서로 바뀌고, 정한 개수가 넘으면 오래된 것부터 지운다', async () => {
