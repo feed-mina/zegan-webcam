@@ -13,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import open3d as o3d
 
+import things
+
 OUT = Path(__file__).resolve().parent / 'out'
 SPLATS, MESHES, CLOUDS = {'.spz', '.splat'}, {'.obj', '.glb', '.gltf', '.stl', '.fbx'}, {'.ply', '.pcd', '.xyz', '.xyzrgb', '.pts'}
 SIDES = {'left': (0, -1), 'right': (0, 1), 'floor': (1, -1), 'ceiling': (1, 1), 'back': (2, -1), 'front': (2, 1)}
@@ -268,6 +270,7 @@ def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02, level=False, floor=
         'spot': {'x': round(x, 3), 'z': round(z, 3), 'gap': round(gap, 2)},
         'parts': [{'name': n, 'start': int(s), 'count': int(c)} for n, s, c in zip(names, start, count) if c],
         'rough_mm': {n: round(v * 1000, 1) for n, v in rough.items()}, 'scale': round(float(k), 4), 'notes': notes,
+        'frame': np.round(np.r_[np.c_[R * k, -move * k], [[0, 0, 0, 1]]], 6).tolist(),      # 처음 파일의 자리를 이 방의 자리로 옮기는 4x4. 저장한 영상의 카메라 자리도 이것으로 맞춘다
     }
     return q[order], rgb[order], info, box
 
@@ -289,10 +292,11 @@ def main(argv=None):
     for k in ('ceiling', 'width', 'voxel'):
         if getattr(o, k) is not None and not 0.004 < getattr(o, k) < 50: a.error(f'--{k} 는 미터로 적어 주세요 (예: 2.4)')
     try:
-        raw = load(o.file); print(f'읽었어요: 점 {len(raw.points):,}개'); q, rgb, info, box = tidy(raw, o.up, o.ceiling, o.width, o.voxel, o.level and bool(o.up), o.floor); save(q, rgb, info, box, o.out)
+        raw = load(o.file); print(f'읽었어요: 점 {len(raw.points):,}개'); q, rgb, info, box = tidy(raw, o.up, o.ceiling, o.width, o.voxel, o.level and bool(o.up), o.floor); save(q, rgb, info, box, o.out); found = things.guess(things.read(o.file), q, rgb, info, box); things.save(found, Path(o.out))
     except Trouble as e: print(f'멈췄어요: {e}', file=sys.stderr); return 1
     s, t = info['size'], info['spot']
     print(f"다듬었어요: 점 {info['points']:,}개\n방 크기: 가로 {s['w']:.2f}m, 세로 {s['d']:.2f}m, 높이 {s['h']:.2f}m\n캐릭터 자리: 둘레 {t['gap']:.2f}m 가 비어 있어요")
+    if found: print(f'찾은 가구: {len(found)}개')
     for n in info['notes']: print('확인해 주세요:', n)
     print(f'그림으로 확인: {Path(o.out) / "room.png"}\n화면으로 보기: npm run room 을 켜고 "내 방"을 누르세요'); return 0
 

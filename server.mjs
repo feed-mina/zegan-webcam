@@ -6,7 +6,7 @@
  * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
-import { make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs';
+import { make, mine, person } from './build.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
 const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
@@ -19,7 +19,7 @@ function run([script, ...args], python = process.env.PYTHON || 'python3', limit 
   return new Promise((ok, no) => {
     const job = spawn(python, [path.join(here, 'scan', script), ...args], { cwd: here, timeout: limit, killSignal: 'SIGKILL' }); let text = '', wrong = '';
     job.stdout.on('data', (d) => { text += d; }); job.stderr.on('data', (d) => { wrong += d; }); job.on('error', (e) => no(new Error('파이썬을 켜지 못했어요: ' + e.message)));
-    job.on('close', (code, signal) => { if (code === 0) return ok(text.split(/\r?\n/).filter((l) => /^(합쳤어요|방 크기|캐릭터 자리|확인해 주세요)/.test(l)).join(' · ')); const told = /멈췄어요: (.+)/.exec(wrong)?.[1]; if (!told) console.error(wrong.slice(-2000)); no(new Error(told || (signal ? '방이 너무 커서 시간 안에 다듬지 못했어요.' : '방을 다듬다가 멈췄어요. 더 밝은 곳에서 다시 찍어 주세요.'))); });
+    job.on('close', (code, signal) => { if (code === 0) return ok(text.split(/\r?\n/).filter((l) => /^(합쳤어요|방 크기|캐릭터 자리|찾은 가구|확인해 주세요)/.test(l)).join(' · ')); const told = /멈췄어요: (.+)/.exec(wrong)?.[1]; if (!told) console.error(wrong.slice(-2000)); no(new Error(told || (signal ? '방이 너무 커서 시간 안에 다듬지 못했어요.' : '방을 다듬다가 멈췄어요. 더 밝은 곳에서 다시 찍어 주세요.'))); });
   });
 }
 
@@ -46,7 +46,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
     text(res, 303, '', { Location: '/', 'Set-Cookie': `pass=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAY / 1000}` });
   }
 
-  const store = createStore(rooms, hold), read = async (req) => { let t = ''; for await (const d of req) { t += d; if (t.length > 2000) throw new Error('너무 길어요'); } return JSON.parse(t || '{}'); }, json = (res, body) => send(res, 200, TYPES.json, JSON.stringify(body));
+  const store = createStore(rooms, hold), read = async (req, long = 2000) => { let t = ''; for await (const d of req) { t += d; if (t.length > long) throw new Error('너무 길어요'); } return JSON.parse(t || '{}'); }, json = (res, body) => send(res, 200, TYPES.json, JSON.stringify(body));
 
   /** 받은 점을 잠깐 저장하고 다듬는다. 잘됐을 때만 새 방을 쓰고 쓰던 방은 지난 방으로 옮긴다. 받은 파일은 잘되든 아니든 지운다 */
   async function upload(req, res, q) {
@@ -73,6 +73,10 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       const one = /^\/scan\/rooms\/(\d{1,16})(\.png)?$/.exec(at); if (at === '/scan/rooms' && get) return json(res, { ...store.list(), film: !!cloud });
       if (one && !get && !one[2]) {
         if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요'); if (['POST', 'DELETE'].includes(req.method)) return (req.method === 'POST' ? store.use : store.drop)(one[1]) ? text(res, 200, 'ok') : text(res, 404, '그 방이 없어요');
+      }
+      if (at === '/scan/things') {      // 쓰는 방의 가구 목록
+        if (get) return json(res, store.things() || { version: 1, things: [] }); if (!['PUT', 'POST'].includes(req.method)) return text(res, 405, '할 수 없는 일이에요'); let list; try { list = checkThings(await read(req, 30000)); } catch (error) { return text(res, 400, error instanceof SyntaxError ? '잘못된 부탁이에요' : error.message); }
+        if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요'); return store.things(list) ? json(res, list) : text(res, 404, '아직 찍은 방이 없어요');
       }
       if (at === '/scan/merge' && req.method === 'POST') {      // 지금 방과 지난 방을 합친다. 합치기 전의 두 방은 지난 방에 남는다
         if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 눌러 주세요.'); let two; try { const { id } = await read(req); two = store.pair(/^\d{1,16}$/.test(id) ? id : '0'); } catch (error) { return text(res, 400, error instanceof SyntaxError ? '잘못된 부탁이에요' : error.message); }

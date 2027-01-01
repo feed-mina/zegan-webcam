@@ -2,10 +2,11 @@
  * 찍은 방을 공간(원룸, 본가, 회사…)별로 보관한다. 데이터베이스 없이 폴더만 쓴다.
  *   rooms/            지금 쓰는 방
  *   rooms/old/<때>/   지난 방. 때는 room.json 의 시각이라 옮겨도 그대로다
+ *   things.json       그 방의 가구 목록 (things.mjs). 방과 함께 옮겨진다
  *   rooms/places.json 공간 이름. 방마다 place 파일에 공간 번호가 적혀 있고, 없으면(예전에 찍은 방) 첫 공간으로 본다
  */
-import { randomBytes } from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
-export const PARTS = ['room.ply', 'room.png', 'room.json']; const ALL = [...PARTS, 'place'], FIRST = { id: 'home', name: '내 방' }, MANY = 30;
+import { randomBytes } from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { checkThings } from './things.mjs';
+export const PARTS = ['room.ply', 'room.png', 'room.json']; const ALL = [...PARTS, 'place', 'things.json'], FIRST = { id: 'home', name: '내 방' }, MANY = 30;
 /** 공간 이름: 한 줄, 20자까지. 클라우드 폴더 이름으로도 쓰므로 쓸 수 없는 글자는 뺀다 */
 export const tidyName = (t) => String(t ?? '').normalize('NFC').replace(/[\p{C}?&#\\/%<>+]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 20).trim();
 
@@ -26,7 +27,9 @@ export function createStore(rooms, hold = 10) {
     places, has: (id) => places().some((p) => p.id === id), use, picture: (id) => path.join(at(id), 'room.png'),
     list() { const l = places(); return { hold, places: l, rooms: [...(born(rooms) ? [card(rooms, 'now', true, l)] : []), ...past().map((id) => card(at(id), id, false, l))] }; },
     /** 다듬은 방을 쓰고, 쓰던 방은 지난 방으로 옮긴다 */
-    put(from, place) { fs.mkdirSync(rooms, { recursive: true }); for (const n of PARTS) fs.copyFileSync(path.join(from, n), path.join(rooms, n + '.new')); shelve(); for (const n of PARTS) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); fs.writeFileSync(path.join(rooms, 'place'), place || places()[0].id); trim(); },
+    put(from, place) { fs.mkdirSync(rooms, { recursive: true }); for (const n of PARTS) fs.copyFileSync(path.join(from, n), path.join(rooms, n + '.new')); shelve(); for (const n of PARTS) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); fs.writeFileSync(path.join(rooms, 'place'), place || places()[0].id); if (fs.existsSync(path.join(from, 'things.json'))) fs.copyFileSync(path.join(from, 'things.json'), path.join(rooms, 'things.json')); trim(); },
+    /** 쓰는 방의 가구 목록을 읽거나(list 없이) 통째로 바꾼다. 방이 없으면 null */
+    things(list) { const file = path.join(rooms, 'things.json'); if (!born(rooms)) return null; if (!list) { try { return checkThings(JSON.parse(read(file))); } catch { return { version: 1, things: [] }; } } fs.writeFileSync(file + '.new', JSON.stringify(list)); fs.renameSync(file + '.new', file); return list; },
     /** 지금 방과 지난 방 id 를 합쳐도 되는지 보고, 합칠 파일과 바탕이 된 방들의 번호를 준다. 안 되면 까닭을 던진다 */
     pair(id) {
       if (!born(rooms) || !born(at(id))) throw new Error('합칠 방이 없어요.'); const l = places(), a = card(rooms, 'now', true, l), b = card(at(id), id, false, l); if (a.place !== b.place) throw new Error('같은 공간의 방끼리만 합칠 수 있어요.');

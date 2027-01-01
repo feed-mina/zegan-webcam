@@ -2,7 +2,7 @@
  * 크롬의 AR(WebXR)에서 거리와 카메라 색을 받아 gather.js 에 넘기고, 모은 점을 카메라 화면 위에 겹쳐 그린다.
  * three.js 의 AR 도우미는 거리를 그래픽 카드로만 받으려 해서 여기서는 쓰지 않고 WebGL 로 직접 그린다.
  */
-import { createFloor, ENOUGH } from './floor.js'; import { createCloud, moved, place, trust } from './gather.js';
+import { createFloor, ENOUGH } from './floor.js'; import { createAlbum, WIDE } from './spot.js'; import { createCloud, moved, place, trust } from './gather.js';
 const W = 120, H = 160, PAUSE = 180, SHOWN = 1_200_000;
 
 export async function able() {
@@ -26,7 +26,7 @@ export async function shoot({ overlay, tell, ended, film = null }) {
 async function run(session, tell, ended, film) {
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { xrCompatible: true, alpha: true, antialias: false }); if (!gl) throw new Error('WebGL2 를 켤 수 없어요');
   await gl.makeXRCompatible?.(); const layer = new XRWebGLLayer(session, gl, { alpha: true, antialias: false }); session.updateRenderState({ baseLayer: layer });
-  const space = await session.requestReferenceSpace('local-floor'), cloud = createCloud(), floor = createFloor();
+  const space = await session.requestReferenceSpace('local-floor'), cloud = createCloud(), floor = createFloor(), album = createAlbum();
   const aim = await (async () => session.requestHitTestSource?.({ space: await session.requestReferenceSpace('viewer'), entityTypes: ['plane'] }))().catch(() => null);      // 화면 가운데가 닿은 평평한 면. 바닥 높이를 재는 데 쓴다
   const inks = session.enabledFeatures ? session.enabledFeatures.includes('camera-access') : true, binding = inks && globalThis.XRWebGLBinding ? new XRWebGLBinding(session, gl) : null;
 
@@ -55,10 +55,17 @@ async function run(session, tell, ended, film) {
     if (canvas.width !== W2 || canvas.height !== H2) { canvas.width = W2; canvas.height = H2; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W2, H2); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(copy); gl.bindVertexArray(blank); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); film.shot(canvas, time, view.projectionMatrix, view.transform.matrix);
   }
+  /** 물건을 알아볼 그림을 골라 둔다. 알아보는 일은 다 찍은 뒤에 한다 */
+  let print = null; function keep(view) {
+    const { width, height } = view.camera || {}, t = width && binding?.getCameraImage(view.camera); if (!t) return;
+    if (!print) { const w = Math.min(WIDE, width), h = Math.round(w * height / width), tex = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); print = { w, h, fb }; }
+    const { w, h, fb } = print, big = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(copy); gl.bindVertexArray(blank); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, big); gl.bindVertexArray(null);
+    album.add({ w, h, rgba: big, depth: sure, W, H, P: view.projectionMatrix, M: view.transform.matrix });
+  }
   function take(frame, view, time) {
     const info = frame.getDepthInformation(view); if (!info) return false; paint(view); cloud.next(); useful = 0;
     for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) raw[i] = info.getDepthInMeters((c + 0.5) / W, (r + 0.5) / H);
-    film?.depth(raw, W, H, time, view.projectionMatrix, view.transform.matrix); trust(raw, W, H, sure); const P = view.projectionMatrix, M = view.transform.matrix, fresh = [];
+    film?.depth(raw, W, H, time, view.projectionMatrix, view.transform.matrix); trust(raw, W, H, sure); if (album.want(view.transform.matrix)) try { keep(view); } catch (error) { wrong = '물건: ' + String(error?.message || error); } const P = view.projectionMatrix, M = view.transform.matrix, fresh = [];
     for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) {
       if (!sure[i]) continue; useful++; place(P, M, (c + 0.5) / W, (r + 0.5) / H, sure[i], p); const up = i * 4, down = ((H - 1 - r) * W + c) * 4;
       for (let j = 0; j < 3; j++) { a[j] = rgba[down + j]; b[j] = rgba[up + j]; }                 // readPixels 는 아래 줄부터 나온다
@@ -83,7 +90,7 @@ async function run(session, tell, ended, film) {
     }
     tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong, floor: floor.y, ground: +floor.seen.toFixed(1), film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
   }
-  session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong, floor: floor.y, ground: floor.seen }); }); session.requestAnimationFrame(tick);
+  session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong, floor: floor.y, ground: floor.seen, album }); }); session.requestAnimationFrame(tick);
   return { stop: () => session.end(), usage: session.depthUsage, format: session.depthFormat };
 }
 export function times(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }

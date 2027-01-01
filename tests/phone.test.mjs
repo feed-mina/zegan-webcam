@@ -1,6 +1,6 @@
 // 핸드폰 촬영: 거리와 위치로 점 자리를 바로 구하는지, 잘못된 거리를 버리는지, 색의 위아래를 스스로 찾는지, PLY 가 맞는지 본다
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Matrix4, PerspectiveCamera, Vector3 } from 'three'; import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { createCloud, facing, moved, place, trust } from '../src/phone/gather.js'; import { createFloor, ENOUGH } from '../src/phone/floor.js'; import { sendFile } from '../src/phone/send.js'; import { createFilm, even } from '../src/phone/film.js'; import { times } from '../src/phone/eye.js'; import { make } from '../build.mjs';
+import { createCloud, facing, moved, place, trust } from '../src/phone/gather.js'; import { createFloor, ENOUGH } from '../src/phone/floor.js'; import { sendFile } from '../src/phone/send.js'; import { createAlbum, group, locate, note } from '../src/phone/spot.js'; import { checkThings } from '../src/door/things.mjs'; import { createFilm, even } from '../src/phone/film.js'; import { times } from '../src/phone/eye.js'; import { make } from '../build.mjs';
 const close = (a, b, e = 1e-4) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 
 test('화면 자리와 거리로 구한 점을 다시 비추면 같은 자리에 온다 (가운데가 어긋난 렌즈에서도)', () => {
@@ -46,4 +46,22 @@ test('영상을 조각으로 나눠 올리고, 끊기면 그 조각만 다시, �
   let calls = 0; await assert.rejects(sendFile({ name: 'a', file: 'a', body }, ask, undefined, { pause: 0, get: async (u, o) => { calls++; assert.deepEqual(o.headers, {}); return { ok: false, status: 400, json: async () => ({ error: { message: 'File size too large' } }) }; } }), /too large/); assert.equal(calls, 1);
 });
 test('영상을 못 만드는 브라우저에서는 까닭만 남기고 방 찍기를 막지 않는다', async () => { assert.equal(even(481), 480); const f = createFilm(); assert.equal(f.due(0, 480, 640), false); assert.match(f.wrong, /영상/); f.depth(new Float32Array(4).fill(1), 2, 2, 0, new Float32Array(16), new Float32Array(16)); assert.deepEqual(await f.finish(), []); });
-test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 65_000, String(p.length)); });
+test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 70_000, String(p.length)); });
+
+test('그림 속 네모와 거리로 물건의 가운데를 구하고, 뒤쪽 벽은 섞지 않는다', () => {
+  const W = 120, H = 160, cam = new PerspectiveCamera(60, W / H, 0.1, 10), depth = new Float32Array(W * H).fill(4); cam.position.set(0.5, 1.4, 1); cam.updateMatrixWorld(); for (let r = 60; r < 100; r++) for (let c = 40; c < 80; c++) depth[r * W + c] = 2;
+  const s = { depth, W, H, P: cam.projectionMatrix.elements, M: cam.matrixWorld.elements }, at = locate([38 / W, 58 / H, 82 / W, 102 / H], s); assert.ok(Math.hypot(at[0] - 0.5, at[1] - 1.4, at[2] + 1) < 0.05, String(at)); depth.fill(0); assert.equal(locate([0.3, 0.3, 0.7, 0.7], s), null);
+});
+test('여러 번 본 물건은 하나로 묶고, 한 번 어렴풋이 본 것은 버린다', () => {
+  const s = (name, score, x) => ({ name, score, at: [x, 0.4, 0] }), g = group([s('bed', 0.5, 0), s('bed', 0.5, 0.6), s('chair', 0.4, 3), s('chair', 0.5, 1), s('chair', 0.5, 1.2), s('tv', 0.8, 2), s('person', 0.9, 0), { name: 'bed', score: 0.9, at: null }]);
+  assert.deepEqual(g.map((t) => t.kind).sort(), ['bed', 'chair', 'tv']); assert.ok(Math.abs(g.find((t) => t.kind === 'bed').x - 0.3) < 0.01);
+  const a = createAlbum(3), M = (x) => new Matrix4().setPosition(x, 0, 0).elements; assert.ok(a.want(M(0))); a.add({ P: M(0), M: M(0), depth: new Float32Array(4) }); assert.equal(a.want(M(0.1)), false); assert.ok(a.want(M(0.6)));
+});
+test('물건의 자리를 적어도 점 파일은 그대로 읽힌다', () => {
+  const c = createCloud(); for (let n = 0; n < 2; n++) { c.next(); for (let i = 0; i < 30; i++) c.add([i * 0.02, 0, 0], [9, 9, 9], [9, 9, 9]); } const { file, points } = c.ply(2), out = note(file, [{ kind: 'bed', x: 1, y: 0.5, z: -2 }]), text = Buffer.from(out).toString('latin1');
+  assert.match(text, /^ply\nformat binary_little_endian 1\.0\ncomment thing \{"kind":"bed","x":1,"y":0\.5,"z":-2\}\nelement vertex/); assert.equal(out.length - text.indexOf('end_header\n') - 11, points * 15);
+});
+test('가구 목록은 아는 칸만 남기고, 꼴이 틀리면 받지 않는다', () => {
+  const t = { id: 'a1', kind: 'bed', x: 0.12345, z: 1, w: 1.2, d: 2, h: 0.5 }, ok = (...things) => checkThings({ version: 1, things }); assert.deepEqual(ok({ ...t, color: '#AABBCC', by: 'x', extra: '<b>' }).things, [{ id: 'a1', kind: 'bed', x: 0.123, y: 0, z: 1, w: 1.2, d: 2, h: 0.5, turn: 0, color: '#aabbcc', by: 'hand' }]);
+  for (const bad of [{ kind: 'bomb' }, { id: '<' }, { id: null }, { w: -1 }, { x: 'a' }, { x: null }, { h: undefined }, { turn: 99 }]) assert.throws(() => ok({ ...t, ...bad }), undefined, JSON.stringify(bad)); assert.throws(() => ok(t, t)); assert.throws(() => checkThings({ things: [] })); assert.throws(() => ok(...Array.from({ length: 61 }, (_, i) => ({ ...t, id: 'i' + i }))));
+});
