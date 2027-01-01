@@ -182,10 +182,8 @@ ESPRESSIF MIT License
 
 ## 마법사 서재 테마의 재료 (src/room/assets/)
 
-모두 CC0 1.0(https://creativecommons.org/publicdomain/zero/1.0/)이에요. 자세한 주소와 받은 날짜는 `src/room/assets/SOURCES.md`에 있어요.
+CC0 1.0(https://creativecommons.org/publicdomain/zero/1.0/)이에요. 자세한 주소와 받은 날짜는 `src/room/assets/SOURCES.md`에 있어요.
 
-- `fireplace.jpg`: Fireplace, Greg Zaal, Poly Haven (크기를 줄였어요)
-- `candles.glb`, `open-book.glb`: Candles, Open Book, Quaternius, Poly Pizza
-- `broom.glb`: Witch Broom, MiniPoly, Poly Pizza
+- `fireplace.jpg`: Fireplace, Greg Zaal, Poly Haven (크기를 줄여 둘레 빛으로만 써요)
 
-`docs/wizard-library.webp`는 이 재료와 anime-body 캐릭터를 함께 그린 그림이에요. 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+`docs/wizard-library.webp`는 이 서재와 anime-body 캐릭터를 함께 그린 그림이에요. 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body

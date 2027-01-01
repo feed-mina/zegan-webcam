@@ -1,5 +1,5 @@
 // 캐릭터가 사는 방: 테마 표에 빠진 칸이 없는지, 방의 물건이 모두 아는 이름표를 달고 있는지 본다
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild'; import { Box3, Vector3 } from 'three';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild'; import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { ROOM, PARTS, SEATS, THEMES } from '../src/room/themes.js';
 
 const pen = new Proxy({}, { get: (_, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
@@ -25,14 +25,14 @@ test('테마를 고르면 색이 목표 색까지 옮겨 간다', () => {
 });
 
 /* ---------- 한자리에서 앞을 보는 테마 ---------- */
-const jpg = { name: 'bytes', setup(b) { b.onLoad({ filter: /\.(jpg|glb)$/ }, (a) => ({ contents: fs.readFileSync(a.path), loader: 'binary' })); } };
+const jpg = { name: 'bytes', setup(b) { b.onLoad({ filter: /\.jpg$/ }, (a) => ({ contents: fs.readFileSync(a.path), loader: 'binary' })); } };
 const built = await build({ entryPoints: [path.join(import.meta.dirname, '../src/room/seat.js')], bundle: true, format: 'esm', write: false, target: 'node20', plugins: [jpg], logLevel: 'error' });
-const { bake, createSeat, EYE, GOLD, PLACES } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64'));
+const { createSeat, EYE, TURN, GOLD, PLACES } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64'));
 
 test('앉아서 보는 테마마다 화면 색과 빛이 있고, 이름이 방 테마와 겹치지 않는다', () => {
   for (const [id, t] of Object.entries(SEATS)) {
     assert.ok(!(id in THEMES), id); for (const k of ['bg', 'ink', 'panel', 'accent', 'on']) assert.match(t.page[k] || '', /^#[0-9a-f]{6}$/, `${id} ${k}`);
-    assert.equal(t.hemi.length, 3); assert.ok(t.self > 0 && t.self <= 1, `${id} self`); for (const k of ['key', 'fire']) assert.equal(t[k].length, 2, `${id} ${k}`); assert.ok(t.face >= 0 && t.face <= 1);
+    assert.equal(t.hemi.length, 3); assert.ok(t.self > 0 && t.self <= 1, `${id} self`); for (const k of ['key', 'fire', 'moon', 'candle', 'rim']) assert.equal(t[k].length, 2, `${id} ${k}`);
   }
 });
 test('소품은 캐릭터보다 뒤에 있고, 금가루 30개도 앞을 가리지 않는다', () => {
@@ -40,10 +40,27 @@ test('소품은 캐릭터보다 뒤에 있고, 금가루 30개도 앞을 가리�
   const seat = createSeat(), p = seat.gold.geometry.attributes.position; assert.equal(GOLD, 30); assert.equal(p.count, GOLD);
   for (const t of [0, 7, 100]) { seat.float(t); for (let i = 0; i < GOLD; i++) assert.ok(p.getZ(i) < -0.4 && Number.isFinite(p.getX(i))); }
 });
-test('소품은 빛 계산이 없는 재질이고, 길이 1m 로 맞춰지며, 삼각형이 5,000개보다 적다', async () => {
-  for (const name of ['candles', 'open-book']) {
-    const group = await bake(new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, `../src/room/assets/${name}.glb`)))), box = new Box3().setFromObject(group), size = box.getSize(new Vector3()); let n = 0;
-    group.traverse((o) => { if (!o.isMesh) return; assert.equal(o.material.type, 'MeshBasicMaterial'); assert.ok(o.geometry.attributes.color); n += o.geometry.index.count / 3; });
-    assert.ok(Math.abs(Math.max(...size.toArray()) - 1) < 1e-3, name); assert.ok(n > 100 && n < 5000, `${name} ${n}`);
+/* ---------- 마법사 서재 ---------- */
+const { GRAINS } = await import('../src/room/grain.js'), { buildStudy, STUDY } = await import('../src/room/study.js'), { MOST, pixels, reach } = await import('../src/room/still.js');
+
+test('돌, 나무, 가죽, 천의 높낮이는 이어 붙여도 이음매가 없고, 값이 모두 숫자다', () => {
+  for (const [name, f] of Object.entries(GRAINS)) for (let i = 0; i < 40; i++) {
+    const k = (i + 0.5) / 40; for (const v of f(k, 0.3)) assert.ok(Number.isFinite(v), name);
+    for (const [a, b] of [[f(0, k), f(1 - 1e-7, k)], [f(k, 0), f(k, 1 - 1e-7)]]) assert.ok(Math.abs(a[0] - b[0]) < 0.02, `${name} ${k}`);
+  }
+});
+test('서재는 재료마다 한 덩어리이고, 방 안에 들어 있으며, 캐릭터가 설 자리는 비어 있다', async () => {
+  const study = await buildStudy(), solid = study.group.children.filter((o) => study.mats[o.name]); let n = 0; assert.ok(solid.length > 10 && solid.length < 30);
+  for (const o of solid) {
+    const p = o.geometry.attributes.position, box = new Box3().setFromBufferAttribute(p); n += p.count / 3; for (const k of ['position', 'normal', 'uv']) assert.ok(o.geometry.attributes[k].array.every(Number.isFinite), `${o.name} ${k}`);
+    assert.ok(box.min.x > STUDY.left - 0.05 && box.max.x < STUDY.right + 0.05 && box.min.y > -0.05 && box.max.y < STUDY.high + 0.05, o.name);
+    const v = new Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (v.y > 0.05 && v.y < 2.1) assert.ok(Math.hypot(v.x, v.z) > 0.6, `${o.name} ${v.toArray()}`); }
+  }
+  assert.ok(n > 20000 && n < 150000, `삼각형 ${n}`); for (const t of [0, 3, 500]) study.step(t); assert.equal(study.veil.children.length, 3);
+});
+test('한 번 그려 두는 방은 고개를 끝까지 돌려도 화면을 다 덮고, 너무 커지지 않는다', () => {
+  for (const [w, h] of [[1440, 860], [412, 892], [1920, 1080]]) {
+    const camera = new PerspectiveCamera(34, w / h, 0.1, 60), area = reach(camera.projectionMatrixInverse, TURN, EYE.down), [pw, ph] = pixels(area, h); assert.ok(pw * ph <= MOST * 1.01 && pw <= 8192 && ph <= 8192);
+    camera.rotation.order = 'YXZ'; for (const yaw of [TURN.left, 0.1, -TURN.right]) for (const pitch of [-EYE.down - TURN.down, -EYE.down + TURN.up]) { camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(); for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { const v = new Vector3(x, y, 0.5).unproject(camera), a = v.x / -v.z, b = v.y / -v.z; assert.ok(a >= area[0] && a <= area[1] && b >= area[2] && b <= area[3], `${w}x${h} ${yaw} ${pitch}`); } }
   }
 });
