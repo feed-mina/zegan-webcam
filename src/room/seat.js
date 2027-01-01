@@ -5,8 +5,10 @@
 import * as THREE from 'three'; import fireplace from './assets/fireplace.jpg';
 import { buildStudy, HEARTH, STUDY, WINDOW } from './study.js'; import { SEATS } from './themes.js'; import { createStill } from './still.js';
 
-/** 보는 사람의 눈 자리. 캐릭터는 가운데(0, 0, 0)에 서서 +z 를 본다 */
-export const EYE = { y: 1.45, far: 2.4, near: 1.6, down: 0.1 };
+/** 보는 사람의 눈 자리: 높이 y, 앞으로 물러난 거리 z, 내려다보는 각도 down. 캐릭터는 가운데(0, 0, 0)에 서서 +z 를 본다. 멀리서는 모자 끝(2.05m)과 발목이 아래 버튼 위로 들어온다 */
+export const EYE = { far: { y: 1.3, z: 4, down: 0.06 }, near: { y: 1.45, z: 1.6, down: 0.1 }, tall: { y: 1.5, z: 2.5, down: 0.1 } };
+/** 지금 화면에 맞는 눈 자리. 핸드폰처럼 좁고 긴 화면의 가까이 보기는 얼굴이 제목에 가리지 않게 조금 물러난다 */
+export const sight = (near, aspect) => EYE[!near ? 'far' : aspect < 0.8 ? 'tall' : 'near'];
 /** 고개를 돌릴 수 있는 만큼 (라디안) */
 export const TURN = { left: 0.5, right: 0.5, up: 0.14, down: 0.16 };
 /** 떠다니는 것: [종류, x, y, z, 가장 긴 쪽 길이(m), 기울기 x, y, z]. 모두 캐릭터보다 뒤라서 얼굴과 손을 가리지 않는다 */
@@ -36,7 +38,7 @@ export function createSeat() {
     float(0); const photo = await createImageBitmap(new Blob([fireplace], { type: 'image/jpeg' }), { imageOrientation: 'flipY' }), map = new THREE.Texture(photo); Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, mapping: THREE.EquirectangularReflectionMapping, generateMipmaps: false, minFilter: THREE.LinearFilter, needsUpdate: true }); scene.environment = map;
   }
   /* ---------- 움직이지 않는 방은 한 번만 그려 두고 다시 쓴다 (still.js) ---------- */
-  const SWAY = 0.16, still = createStill({ scene, turn: TURN, down: EYE.down, eye: (near) => new THREE.Vector3(0, EYE.y, near ? EYE.near : EYE.far) });
+  const SWAY = 0.16, still = createStill({ scene, turn: TURN, eye: sight });
   /** 방만 남기고 모두 숨긴 채, 벽난로가 어두울 때(0)와 밝을 때(1)로 그린다 */
   function alone(which, render) { const on = scene.children.filter((o) => o.visible && !o.isLight && o !== study.group), was = fire.intensity, shown = study.group.visible; for (const o of on) o.visible = false; study.group.visible = true; fire.intensity = look.fire[1] * (which ? 1 + SWAY : 1 - SWAY); render(); fire.intensity = was; study.group.visible = shown; for (const o of on) o.visible = true; }
   /** 그리기 바로 앞에서 부른다. 카메라가 제자리에 있으면 그려 둔 방을 쓰고, 옮겨 가는 동안에는 방을 그대로 그린다 */
