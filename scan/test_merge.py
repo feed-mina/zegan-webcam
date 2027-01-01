@@ -16,7 +16,7 @@ def half(seed, side, turn, size=(1, 1, 1), lift=0.0, light=1.0):
 def test_반쪽씩_찍은_두_방이_이어져_온전한_방이_된다():
     a, b = half(1, 1, 20), half(51, -1, 200, lift=0.3, light=0.7); q, rgb, info, _ = G.merge(a, b); s = info['size']
     assert abs(s['w'] - 3.6) < 0.06 and abs(s['d'] - 2.9) < 0.06 and abs(s['h'] - 2.35) < 0.06, s      # 왼쪽 절반과 오른쪽 절반을 그대로 포개면 가로가 2.9m 쯤이 된다
-    assert len(q) > max(len(a.points), len(b.points)) * 1.03
+    fill = lambda p: len(np.unique(np.floor(np.asarray(p) / 0.1).astype(int), axis=0)); assert fill(q) > max(fill(a.points), fill(b.points)) * 1.2      # 점의 수가 아니라 덮은 자리(10cm 칸)가 늘어야 한다
 
 
 def test_크기가_다른_방은_합치지_않는다():

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import open3d as o3d
 
+import things
 from tidy import OUT, Trouble, cloud, load, save, tidy
 
 CELL, TURN, NEAR = 0.1, 15, 0.05      # 처음 맞출 때의 칸(m) / 돌려 보는 각도(도) / 같은 면으로 보는 거리(m)
@@ -116,13 +117,13 @@ def fuse(parts, voxel, reach=0.07, passes=4, thin=0.5, many=120):
 
 
 def merge(a, b, na=1, nb=1, voxel=0.02):
-    """지금 방 a 에 지난 방 b 를 맞춰 합친다. (점, 색, 정보, 상자)"""
+    """지금 방 a 에 지난 방 b 를 맞춰 합친다. (점, 색, 정보, 상자). info['parts_to'] 는 두 방을 합친 방의 자리로 옮기는 4x4 둘"""
     M, over = align(a, b); b = o3d.geometry.PointCloud(b); b.transform(M); t = o3d.geometry.KDTreeFlann(a); pick = np.random.default_rng(0).permutation(len(b.points))[:6000]; pa, ca, pb, cb = np.asarray(a.points), np.asarray(a.colors), np.asarray(b.points), np.asarray(b.colors); pair = []
     for i in pick:
         n, j, _ = t.search_hybrid_vector_3d(pb[i], NEAR, 1)
         if n: pair.append((i, j[0]))
     if len(pair) > 200: i, j = np.array(pair).T; b.colors = o3d.utility.Vector3dVector(np.clip(cb * np.clip(np.median(ca[j], 0) / np.maximum(np.median(cb[i], 0), 0.02), 0.6, 1.6), 0, 1))      # 날마다 다른 밝기를 지금 방에 맞춘다
-    q, rgb, info, box = tidy(fuse([(a, na), (b, nb)], voxel), 'y', voxel=voxel, level=True, floor=0.0); info['overlap'] = round(float(over), 2); return q, rgb, info, box
+    q, rgb, info, box = tidy(fuse([(a, na), (b, nb)], voxel), 'y', voxel=voxel, level=True, floor=0.0); info['overlap'] = round(float(over), 2); T = np.array(info['frame']); info['parts_to'] = [T, T @ M]; return q, rgb, info, box
 
 
 def about(file):
@@ -135,7 +136,7 @@ def main(argv=None):
     sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8'); x, y = about(o.now), about(o.past)
     try: q, rgb, info, box = merge(load(o.now), load(o.past), len(x.get('sources', [0])), len(y.get('sources', [0])), x.get('voxel', 0.02))
     except Trouble as e: print(f'멈췄어요: {e}', file=sys.stderr); return 1
-    info['sources'] = [s for s in o.sources.split(',') if s]; save(q, rgb, info, box, o.out); s = info['size']
+    Ta, Tb = info.pop('parts_to'); found = things.tidy_up(things.carry(things.load(Path(o.now).parent), Ta) + things.carry(things.load(Path(o.past).parent), Tb), box); info['frame'] = np.round(Ta @ np.array(x.get('frame', np.eye(4))), 6).tolist(); info['sources'] = [s for s in o.sources.split(',') if s]; save(q, rgb, info, box, o.out); things.save(found, Path(o.out)); s = info['size']
     print(f"합쳤어요: 두 방이 {info['overlap'] * 100:.0f}% 겹쳤어요\n방 크기: 가로 {s['w']:.2f}m, 세로 {s['d']:.2f}m, 높이 {s['h']:.2f}m\n캐릭터 자리: 둘레 {info['spot']['gap']:.2f}m 가 비어 있어요")
     for n in info['notes']: print('확인해 주세요:', n)
     return 0
