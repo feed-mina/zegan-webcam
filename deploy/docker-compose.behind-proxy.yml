@@ -1,0 +1,14 @@
+# 나: 80, 443 번을 이미 다른 프로그램(nginx, Traefik, Nginx Proxy Manager 등)이 쓰고 있을 때.
+# 이 상자는 서버 안쪽 8090 번으로만 열고, https 는 이미 있는 프로그램이 맡는다. 기존 서비스는 건드리지 않는다.
+#   docker compose -f docker-compose.behind-proxy.yml up -d
+services:
+  room:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ":80"
+    ports:
+      - "127.0.0.1:${ROOM_PORT:-8090}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../room.html:/srv/index.html:ro

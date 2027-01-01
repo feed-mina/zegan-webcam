@@ -18,5 +18,5 @@ firmware/**/sdkconfig
 firmware/**/sdkconfig.old
 firmware/**/dependencies.lock
 
-# VPS 비밀번호와 주소
-deploy/.env
+# 서버 주소와 비밀번호를 적는 파일은 올리지 않는다
+deploy/**/.env

@@ -4,7 +4,7 @@
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'my-face.html': 'src/me3d', 'depth.html': 'src/depth' };
+const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'my-face.html': 'src/me3d', 'depth.html': 'src/depth', 'room.html': 'src/room' };
 export async function make(folder = 'src') {
   const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, loader: { '.glb': 'binary', '.jpg': 'binary' }, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');

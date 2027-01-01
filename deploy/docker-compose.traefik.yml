@@ -1,0 +1,20 @@
+# 다: 서버에 이미 Traefik 이 80, 443 번과 https 인증서를 맡고 있을 때.
+# 이 상자는 바깥으로 아무 번호도 열지 않고, Traefik 에게 "이 주소는 나에게 보내 달라"는 꼬리표만 단다. 기존 서비스는 건드리지 않는다.
+#   docker compose -f docker-compose.traefik.yml up -d
+# 들머리 이름과 인증서 이름은 서버의 Traefik 설정과 같아야 한다. 이미 돌고 있는 서비스의 꼬리표에서 그대로 옮겨 .env 에 적는다.
+services:
+  room:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ":80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../room.html:/srv/index.html:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.zegan-room.rule=Host(`${SITE_ADDRESS:?.env 에 SITE_ADDRESS 를 적어 주세요}`)
+      - traefik.http.routers.zegan-room.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.zegan-room.tls=true
+      - traefik.http.routers.zegan-room.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.zegan-room.loadbalancer.server.port=80
