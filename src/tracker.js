@@ -13,17 +13,20 @@ const MODELS = {
   parts: MODEL + 'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 };
 
-const FACE = { baseOptions: { modelAssetPath: MODELS.face }, numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true }, POSE = { baseOptions: { modelAssetPath: MODELS.pose }, numPoses: 1 };
-
+/** 인식 프로그램마다 켜는 방법 */
+const OPTIONS = {
+  FaceLandmarker: { baseOptions: { modelAssetPath: MODELS.face }, numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true },
+  PoseLandmarker: { baseOptions: { modelAssetPath: MODELS.pose }, numPoses: 1 }, HandLandmarker: { baseOptions: { modelAssetPath: MODELS.hands }, numHands: 2 },
+};
 /** 따로 돌릴 때, 느린 컴퓨터로 보는 기준을 이만큼 늦춘다 */
 const ROOMY = 1.8;
-const FRAMES = { request: (f) => requestAnimationFrame(f), cancel: (id) => cancelAnimationFrame(id) };
+export const FRAMES = { request: (f) => requestAnimationFrame(f), cancel: (id) => cancelAnimationFrame(id) };
 
 /** frames: 읽을 때를 알려 주는 시계 (방송 화면은 가려져도 멈추지 않는 시계를 넣는다). apart: 읽기를 따로 돌려서 그리기를 막지 않는다. onPeople(사람들): 두 사람 보기(setPeople)를 켰을 때 누가 어디 있는지. onFirst(): 1번이 다른 사람이 되었거나 읽는 방법이 바뀌어서 정면을 다시 잡아야 할 때. 나머지 on…은 늘 1번만 받는다 */
 export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, onPeople = () => {}, onFirst = () => {}, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = () => createImageBitmap(video) }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
-  let far = null, busy = false, useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0, slips = 0;
+  let far = null, busy = false, useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0, slips = 0, setup = Promise.resolve(), moving = false;
   const info = { fps: 0, cost: 0, delegate: '', arms: true, armsOff: '', fingers, fingersOff: '', pace: 2, error: '', gnm: false, apart: '', people: '' };
   const report = (s) => { if (s !== status) { status = s; onStatus(s); } };
 
@@ -37,7 +40,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (running) { lastSeen = performance.now(); load().then(() => running && loadPose()).catch((e) => { info.error = String(e?.message || e); }); }
   }
   // 그래픽 칩으로 먼저 해 보고, 안 되면 보통 칩으로 돌린다
-  async function make(kind, options) {
+  async function make(kind, options = OPTIONS[kind]) {
     if (apart && !useGnm) {
       // 얼굴부터 안 되면 따로 돌리기를 그만둔다. 몸이나 손만 안 되면 예전처럼 그것만 끈다
       try { far ||= makeApart(); const delegate = await far.open(kind, options); info.apart = '켜짐'; if (kind === 'FaceLandmarker') info.delegate = delegate; return { kind }; }
@@ -56,16 +59,32 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
   }
   async function load() {
     if (!apart || useGnm) await loadLibrary();
-    face ||= await make('FaceLandmarker', FACE);
+    face ||= await make('FaceLandmarker');
   }
   async function loadPose() {
     if (pose || !info.arms) return; const by = far;
-    try { if (!far) await loadLibrary(); pose = await make('PoseLandmarker', POSE); }
+    try { if (!far) await loadLibrary(); pose = await make('PoseLandmarker'); }
     catch (error) { if (by !== far) return; info.arms = false; info.armsOff = '몸 인식을 켜지 못함'; info.error = String(error?.message || error); return; }      // 따로 돌리기를 그만두는 중이면 nearby 가 다시 켠다
     // 손가락(약 8MB)은 원하는 화면에서만, 몸을 다 켠 다음에 받는다
     if (hand || !info.fingers) return;
-    try { hand = await make('HandLandmarker', { baseOptions: { modelAssetPath: MODELS.hands }, numHands: 2 }); }
+    try { hand = await make('HandLandmarker'); }
     catch (error) { if (by !== far) return; info.fingers = false; info.fingersOff = '손가락 인식을 켜지 못함'; info.error = String(error?.message || error); }
+  }
+
+  /**
+   * 켜 둔 채로 읽는 자리를 옮긴다. 시계는 바로 갈아 끼운다. 따로 돌리기는 뒤에서 다 켠 다음에 넘기고, 그동안에는 하던 대로 읽는다.
+   * 그래서 방 화면에서 방송을 켜도 캐릭터가 멈추지 않고, 정면을 다시 잡지 않아도 된다. 따로 돌리지 못하면 하던 대로 둔다
+   */
+  async function move({ frames: clock = frames, apart: want = apart } = {}) {
+    if (clock !== frames) { frames.cancel(raf); frames = clock; if (running) raf = frames.request(tick); }
+    if (!want || apart || moving || useGnm) return; if (!stream && !face) { apart = true; return; }      // 아직 안 켰으면 처음부터 따로 켠다
+    moving = true; let box = null;
+    try {
+      await setup.catch(() => {}); box = makeApart(); const done = {}, on = () => Object.entries({ FaceLandmarker: face, PoseLandmarker: pose, HandLandmarker: hand }).filter(([, v]) => v).map(([k]) => k);
+      for (let kind; (kind = on().find((k) => !(k in done)));) { done[kind] = await box.open(kind, OPTIONS[kind]); await setup.catch(() => {}); }      // 켜는 사이에 손이나 몸이 늘었으면 그것도 켠다
+      rest(); const old = [face, pose, hand]; far = box; apart = true; info.apart = '켜짐'; info.delegate = done.FaceLandmarker || info.delegate; info.cost = turn = slips = 0;
+      face &&= { kind: 'FaceLandmarker' }; pose &&= { kind: 'PoseLandmarker' }; hand &&= { kind: 'HandLandmarker' }; for (const o of old) o?.close?.();
+    } catch (error) { console.warn(error); box?.close(); info.apart = '안 됨 (' + String(error?.message || error).slice(0, 120) + ')'; } finally { moving = false; }
   }
 
   // 사진에서 머리카락, 피부, 옷을 나누는 모델(약 16MB). "내 모습 읽기"를 누를 때만 받는다.
@@ -148,18 +167,20 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
   // ── 두 사람 보기 ── 읽는 도구를 한 벌 더 켜고, 번호표를 달아 한 번에 한 사람씩 번갈아 읽는다. 캐릭터는 1번만 따라 한다
   let pair = false, crowd = null, gathering = null, lastFace = null, stuck = 0;
   const shift = (state) => { info.people = state; onPeople(state === '켜짐' ? crowd.people : []); };
+  /** 화면 쪽에만 켠다. 켜는 사이에 읽기가 일꾼에게 넘어갔으면(move) 쓸 일이 없으니 닫고 비워 둔다 */
+  const here = async (kind, options) => { if (apart) return null; const made = await make(kind, options); if (!apart) return made; made?.close?.(); return null; };
   /** 둘째 사람 몫의 도구와, 전체 화면에서 얼굴만 찾는 작은 도구를 켠다. 이미 켠 것은 다시 켜지 않는다 */
   async function gather() {
-    crowd ||= createCrowd({ video }); await load(); const two = crowd.tools[1]; two.face ||= await make('FaceLandmarker', FACE);
-    crowd.scout ||= await make('FaceDetector', { baseOptions: { modelAssetBuffer: takeOut(new Uint8Array(await (await fetch(MODELS.face)).arrayBuffer()), 'face_detector.tflite') } });
-    if (info.arms) two.pose ||= await make('PoseLandmarker', POSE);
+    crowd ||= createCrowd({ video }); await load(); const two = crowd.tools[1]; two.face ||= await here('FaceLandmarker');
+    crowd.scout ||= await here('FaceDetector', { baseOptions: { modelAssetBuffer: takeOut(new Uint8Array(await (await fetch(MODELS.face)).arrayBuffer()), 'face_detector.tflite') } });
+    if (info.arms) two.pose ||= await here('PoseLandmarker');
   }
   /** 다 켤 때까지는 한 사람을 읽던 대로 읽고, 다 켜지면 지금 읽던 사람을 1번으로 둔다. 읽기를 따로 돌리는 화면(방송)은 사진마다 일꾼에게 물어야 해서 아직 한 사람만 본다 */
   async function join() {
     const mine = session; if (useGnm || apart) { shift('쉼'); return; } shift('준비 중');
     try { await (gathering ||= gather().finally(() => { gathering = null; })); }
-    catch (error) { info.error = String(error?.message || error); if (pair && mine === session) shift('못 켬'); return; }
-    if (!pair || !running || useGnm || mine !== session) return; const W = video.videoWidth, H = video.videoHeight;
+    catch (error) { info.error = String(error?.message || error); if (pair && !apart && mine === session) shift('못 켬'); return; }
+    if (!pair || !running || useGnm || apart || mine !== session) return; const W = video.videoWidth, H = video.videoHeight;
     crowd.start(act && ((lastFace && headOfFace(lastFace, W, H)) || (lastPose && headOfBody(lastPose.landmarks, W, H))), performance.now()); stuck = 0; shift('켜짐');
   }
   function together(stamp, dt) {
@@ -176,6 +197,11 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
   function alone(state = '') {
     if (crowd?.first?.slot === 1) { const two = crowd.tools[1]; [face, two.face] = [two.face, face]; if (two.pose) [pose, two.pose] = [two.pose, pose]; }
     if (info.people === '켜짐') { memory = {}; onFirst(); } crowd?.clear(); shift(state);
+  }
+  /** 읽기를 일꾼에게 넘기면(move) 쉰다. 방 화면에서 방송 칸을 열 때다. 둘째 사람 몫의 도구는 더 쓸 일이 없어서 닫는다 */
+  function rest() {
+    if (info.people) alone('쉼'); if (!crowd) return; const two = crowd.tools[1], spare = [two.face, two.pose, crowd.scout];
+    two.face = two.pose = crowd.scout = null; for (const tool of spare) tool?.close?.();
   }
 
   function closeCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
@@ -197,7 +223,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (mine !== session) { opened.getTracks().forEach((t) => t.stop()); return; }   // 기다리는 동안 껐다
     stream = opened; video.srcObject = stream;
     report('loading');
-    try { await video.play(); if (!useGnm) await load(); }
+    try { await video.play(); if (!useGnm) await (setup = load()); }
     catch (error) { info.error = String(error?.message || error); if (mine === session) { closeCamera(); report('offline'); } throw error; }
     if (mine !== session) return;
     running = true; memory = {}; act = null; lastPose = lastFace = null; lastHands = []; lastTime = -1; turn = 0; info.cost = info.fps = 0;
@@ -205,19 +231,19 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (useGnm) gnm.start();
     gnmFace = null; gnmStamp = faceStamp = lastStamp;
     report('calibrating'); tick();
-    loadPose().then(() => { if (pair && mine === session) join(); });      // 얼굴부터 따라 하게 하고, 몸 인식은 뒤에서 받아 온다
+    setup = loadPose(); setup.then(() => { if (pair && mine === session) join(); }, () => {});      // 얼굴부터 따라 하게 하고, 몸 인식은 뒤에서 받아 온다. 두 사람 보기는 그다음에 켠다
   }
   function stop() { session++; running = false; gnm?.stop(); frames.cancel(raf); closeCamera(); if (info.people) alone(); act = null; onAct(null); report('off'); }
 
   return {
-    start, stop, info, loadSegmenter,
+    start, stop, move, info, loadSegmenter,
     recenter() { memory = {}; gnm?.reset(); },
     get crowd() { return pair && info.people === '켜짐' ? crowd : null; },
-    /** 두 사람 보기 켜고 끄기. GNM 으로 읽는 동안에는 쉰다 (서버가 얼굴을 하나만 읽는다) */
+    /** 두 사람 보기 켜고 끄기. GNM 으로 읽는 동안에는 쉰다 (서버가 얼굴을 하나만 읽는다). 읽기를 일꾼에게 넘긴 뒤에도 쉰다 (방송 칸을 연 뒤) */
     setPeople(on) { if (pair === on) return; pair = on; if (!on) alone(); else if (running) join(); },
     /** 1번과 2번을 맞바꾼다 */
     swapPeople() { crowd?.badges.swap(); },
     setGnm(on) { useGnm = info.gnm = on; wasLinked = false; gnmFace = null; memory = {}; act = null; if (on && running) gnm.start(); else gnm.stop(); if (pair && running) { crowd?.clear(); join(); } },
-    setArms(on) { info.arms = on; info.armsOff = ''; info.pace = 2; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose().then(() => { if (pair && crowd) return gather(); }).catch((error) => { info.error = String(error?.message || error); }); },
+    setArms(on) { info.arms = on; info.armsOff = ''; info.pace = 2; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) { setup = loadPose(); setup.then(() => { if (pair && crowd && !apart) return gather(); }).catch((error) => { info.error = String(error?.message || error); }); } },
   };
 }
