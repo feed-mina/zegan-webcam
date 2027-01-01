@@ -26,6 +26,12 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
 #hint{padding:4px 14px;border-radius:16px;background:var(--panel);font-size:15px;text-align:center}
 #tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}#tools button{min-height:44px;padding:0 16px;background:var(--panel)}#tools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}#tools #cam{background:var(--accent);color:var(--on);font-weight:700}
 #webcam{position:fixed;right:16px;top:16px;width:180px;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:4px solid var(--panel);background:#222}
+/* 두 사람 보기: 미리보기 위의 번호표와, 바로 아래의 안내와 맞바꾸기 단추. 자리는 people/panel.js 가 미리보기에 맞춘다 */
+#tags,#pair{position:fixed;z-index:3}#webcam[hidden]~#tags,#webcam[hidden]~#pair,#arms[hidden]~#two,body.live #two{display:none}
+#tags{overflow:hidden;pointer-events:none}#tags span{--c:#4f46e5;position:absolute;left:0;top:0;transition:transform .12s linear,opacity .2s;z-index:1}#tags span[data-id="2"]{--c:#047857;z-index:0}
+#tags i{position:absolute;left:calc(-1*var(--r));top:calc(-1.2*var(--r));width:calc(2*var(--r));height:calc(2.4*var(--r));border:2px solid var(--c);border-radius:45%;box-shadow:0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.7)}
+#tags b{position:absolute;left:0;bottom:calc(1.2*var(--r) + 2px);transform:translateX(-50%);padding:0 7px;border-radius:9px;background:var(--c);color:#fff;font-size:12px;line-height:18px;white-space:nowrap}#tags span[data-low=true] b{bottom:auto;top:calc(1.2*var(--r) + 2px)}
+#pair p{margin:0;padding:4px 10px;border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;text-align:center;word-break:keep-all}#pair button{width:100%;min-height:44px;margin-top:4px;padding:0 8px;background:var(--panel);font-size:14px;line-height:1.3;word-break:keep-all}
 [hidden]{display:none!important}a{color:inherit}#mePanel.folded > :not(#me_fold){display:none}#mePanel.folded{width:auto;padding:4px 8px}#mePanel #me_fold{margin-top:0}@media(max-width:640px){#mePanel{left:10px;top:76px;width:190px}#webcam{width:104px;right:10px;top:76px}#themes button{font-size:14px;line-height:1.2;word-break:keep-all}}
 #roomtools{display:flex;gap:6px}#roomtools button{min-height:44px;padding:0 16px;background:var(--panel)}#roomtools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 #planPanel{position:fixed;right:16px;top:70px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
@@ -55,6 +61,8 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
   <p id="mood"></p>
 </header>
 <video id="webcam" playsinline muted hidden></video>
+<div id="tags" aria-hidden="true" hidden></div>
+<div id="pair" hidden><p id="pair_note" role="status"></p><button id="pair_swap" type="button">1번 2번 맞바꾸기</button></div>
   <section id="mePanel" hidden aria-label="3D 나 고르기">
     <button id="me_fold" type="button" aria-expanded="true">고르는 칸 접기</button>
     <label>머리 모양 <select id="me_hair"><option value="auto">사진에서 짐작</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
@@ -111,6 +119,7 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
     <button id="sample" type="button">예시 인물 보기</button>
   <button id="center" type="button" hidden>지금을 정면으로</button>
     <button id="arms" type="button" aria-pressed="true" hidden>몸도 따라 하기</button>
+    <button id="two" type="button" aria-pressed="false">두 사람 보기</button>
     <button id="near" type="button">가까이 보기</button>
     <button id="light" type="button" aria-pressed="false">가볍게</button>
     <button id="copy" type="button">상태 복사</button>

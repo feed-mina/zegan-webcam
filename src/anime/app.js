@@ -2,7 +2,7 @@
  * 화면: VRM 캐릭터를 띄우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 병아리 화면과 따로 돈다.
  * 읽은 값을 연기 값으로 바꾸는 일은 follow.js 가 한다.
  */
-import { createGnm } from '../gnm.js'; import { createFollower, HINTS } from './follow.js'; import { openStage } from './stage.js';
+import { createGnm } from '../gnm.js'; import { createFollower, HINTS } from './follow.js'; import { openStage } from './stage.js'; import { connectPair } from '../people/panel.js';
 import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createMe, SHOTS } from '../me.js'; import { recipe } from './mine.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on)), MODEL = '/model/person.vrm', MINE = '/model/me.vrm';
@@ -20,6 +20,7 @@ $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); retur
 $('center').onclick = () => follow.recenter();
 $('big').onclick = () => { follow.big = !follow.big; press('big', follow.big); };
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
+connectPair({ $, press, follow });      // 두 사람 보기: 미리보기에 1번, 2번을 달고, 캐릭터는 1번을 따라 한다
 if (gnm) { $('gnm').hidden = false; tracker.setGnm(true); }
 $('gnm').onclick = () => { const on = $('gnm').getAttribute('aria-pressed') !== 'true'; press('gnm', on); follow.setGnm(on); };
 $('whole').onclick = () => { if (!stage) return; stage.view = VIEWS[(VIEWS.indexOf(stage.view) + 1) % 3]; $('whole').textContent = NEXT[stage.view]; showHint(); };

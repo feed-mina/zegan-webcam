@@ -13,6 +13,12 @@
   #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; pointer-events: none; transition: opacity .3s; }
   #hint { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 3px 14px; border-radius: 999px; background: rgba(255,250,240,.9); text-align: center; }
   #webcam { position: absolute; right: 16px; top: 12px; width: 180px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 12px; border: 4px solid var(--card); background: #2d2418; }
+  /* 두 사람 보기: 미리보기 위의 번호표와, 바로 아래의 안내와 맞바꾸기 단추. 자리는 people/panel.js 가 미리보기에 맞춘다 */
+  #tags, #pair { position: fixed; z-index: 3; } #webcam[hidden] ~ #tags, #webcam[hidden] ~ #pair, #arms[hidden] ~ #two { display: none; }
+  #tags{overflow:hidden;pointer-events:none}#tags span{--c:#4f46e5;position:absolute;left:0;top:0;transition:transform .12s linear,opacity .2s;z-index:1}#tags span[data-id="2"]{--c:#047857;z-index:0}
+  #tags i{position:absolute;left:calc(-1*var(--r));top:calc(-1.2*var(--r));width:calc(2*var(--r));height:calc(2.4*var(--r));border:2px solid var(--c);border-radius:45%;box-shadow:0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.7)}
+  #tags b{position:absolute;left:0;bottom:calc(1.2*var(--r) + 2px);transform:translateX(-50%);padding:0 7px;border-radius:9px;background:var(--c);color:#fff;font-size:12px;line-height:18px;white-space:nowrap}#tags span[data-low=true] b{bottom:auto;top:calc(1.2*var(--r) + 2px)}
+  #pair { word-break: keep-all; } #pair p { margin: 0; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 13px; line-height: 1.4; text-align: center; } #pair button { width: 100%; margin-top: 4px; padding: 7px 8px; font-size: 14px; line-height: 1.3; }
   #mold { position: absolute; left: 16px; top: 12px; width: 250px; max-height: calc(100% - 24px); overflow: auto; padding: 14px; border-radius: 14px; background: rgba(255,250,240,.96); border: 1px solid var(--line); box-sizing: border-box; }
   #mold[hidden], #wishes[hidden] { display: none; } #mold h2 { margin: 0 0 4px; font-size: 16px; } #mold p { margin: 0 0 10px; font-size: 13px; }
   #wishes { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 14px; margin-bottom: 10px; } #wishes select { font: inherit; min-width: 0; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
@@ -35,6 +41,8 @@
   <canvas id="stage" role="img" aria-label="웹캠을 따라 하는 애니메이션 캐릭터"></canvas>
   <div id="note">캐릭터를 불러오는 중이에요…</div>
   <video id="webcam" playsinline muted hidden></video>
+  <div id="tags" aria-hidden="true" hidden></div>
+  <div id="pair" hidden><p id="pair_note" role="status"></p><button id="pair_swap" type="button">1번 2번 맞바꾸기</button></div>
   <section id="mold" hidden aria-label="나 닮은 캐릭터">
     <h2>나 닮은 캐릭터</h2>
     <p id="moldText"></p>
@@ -71,6 +79,7 @@
   <button id="body3d" type="button" aria-pressed="false">3D 나로 바꾸기</button>
   <button id="center" hidden>지금을 정면으로</button>
   <button id="arms" aria-pressed="true" hidden>몸도 따라 하기</button>
+  <button id="two" type="button" aria-pressed="false">두 사람 보기</button>
   <button id="big" aria-pressed="true">크게 움직이기</button>
   <button id="like" aria-pressed="false">나 닮은 캐릭터</button>
   <button id="gnm" aria-pressed="true" hidden>GNM으로 읽기</button>
