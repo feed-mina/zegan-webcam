@@ -37,10 +37,10 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
   #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; color: inherit; }
 /* 핸드폰: 버튼을 한 줄로 두고 옆으로 밀어 본다. 그래야 방과 사람이 보인다 */
 @media(max-width:640px){#tools{flex-wrap:nowrap;justify-content:flex-start;width:100%;overflow-x:auto;scrollbar-width:none}#tools button{flex:none;white-space:nowrap}footer{left:8px;right:8px}footer p{font-size:11px;line-height:1.35}}
-/* 방송 화면(/live): 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸 */
-body.live header,body.live #near,body.live #light,body.live #tag{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
+/* 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸 */
+body.live header,body.live #near,body.live #light,body.live #tag,body.live #golive{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
 body.live footer{right:372px}body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}body.live #mePanel{left:28px;top:28px;max-height:calc(100vh - 260px);overflow:auto}
-#livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4;word-break:keep-all}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
+#livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4;word-break:keep-all}#live_top{display:flex;align-items:center;justify-content:space-between;gap:8px}#livePanel #live_close{width:auto;padding:0 16px;flex:none}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
 #livePanel #live_state{position:sticky;top:-16px;z-index:1;margin:8px -18px 0;padding:10px 18px;background:var(--bg);font-size:14px;font-weight:700}#live_last{position:sticky;bottom:-16px;z-index:1;display:grid;grid-template-columns:3fr 2fr;gap:6px;margin:10px -18px -16px;padding:10px 18px 16px;background:var(--panel);border-top:1px solid var(--bg)}#livePanel #live_state[data-state=on]{background:#c81e33;color:#fff}#livePanel #live_state[data-state=bad],#livePanel #live_state[data-state=again]{background:#fde8c8;color:#5a2b00}
 #livePanel button,#livePanel select,#livePanel input[type=password]{width:100%;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font:inherit}#livePanel input[type=password]{border:1px solid var(--ink)}#livePanel button:disabled,#livePanel select:disabled{opacity:.5;cursor:default}#livePanel button[aria-pressed=true]{background:var(--ink);color:var(--panel)}#livePanel #live_go,#livePanel #live_cover{min-height:52px}#livePanel #live_go{background:var(--accent);color:var(--on);font-weight:700;font-size:17px}#livePanel #live_go[aria-pressed=true]{background:#c81e33;color:#fff}
 #live_shots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#livePanel .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}#livePanel label{display:flex;align-items:center;gap:8px;margin-top:8px}#livePanel label.tall{display:block}#livePanel input[type=checkbox]{width:20px;height:20px;flex:none}#livePanel input[type=range]{flex:1}#live_level{width:100%;height:12px;margin-top:8px}#live_cam{display:flex;gap:6px}#live_eye{display:flex;gap:10px;align-items:center;margin-top:6px}#live_need{padding:10px 12px;border-radius:10px;background:#fde8c8;color:#5a2b00}#live_need code{display:block;margin-top:4px;user-select:all;font-family:Consolas,monospace}#live_result{width:100%;margin-top:8px;border-radius:10px;background:#000}#livePanel :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -80,7 +80,7 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
   </section>
 <div id="tag" role="status"></div>
 <section id="livePanel" hidden aria-label="유튜브로 방송하기">
-  <h2>유튜브로 방송하기</h2>
+  <div id="live_top"><h2>유튜브로 방송하기</h2><button id="live_close" type="button">닫기</button></div>
   <p id="live_state" role="status">아직 아무 데도 보내지 않아요</p>
   <p id="live_need" hidden></p>
   <h3>1. 내 카메라</h3>
@@ -99,7 +99,7 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
   <button id="live_try" type="button" disabled>연습 녹화 10초 (나만 봐요)</button>
   <video id="live_result" controls playsinline hidden aria-label="연습 녹화"></video>
   <label class="tall">스트림 키 <input id="live_key" type="password" autocomplete="off" spellcheck="false" placeholder="유튜브 스튜디오에서 복사"></label>
-  <p>키는 비밀번호와 같아서 저장하지 않아요. 처음에는 유튜브에서 공개 범위를 비공개로 두고 해 보세요.</p>
+  <p><span id="live_keep">키는 비밀번호와 같아서 저장하지 않아요.</span> 처음에는 유튜브에서 공개 범위를 비공개로 두고 해 보세요.</p>
   <div class="two"><button id="live_credit" type="button">설명란 글 복사</button><button id="live_full" type="button">화면만 크게</button></div>
   <div id="live_last"><button id="live_go" type="button" aria-pressed="false" disabled>방송 시작</button><button id="live_cover" type="button" aria-pressed="false">잠깐 가리기</button></div>
 </section>

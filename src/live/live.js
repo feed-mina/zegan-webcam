@@ -1,5 +1,6 @@
 /*
- * 방송 화면(/live): 방 화면(src/room)을 16:9 로 담아 유튜브로 보낸다. 방, 캐릭터, 웹캠은 방 화면의 것을 그대로 쓰고, 여기서는 카메라 구도, 소리, 보내기만 맡는다.
+ * 방송 칸: 방 화면(src/room)을 16:9 로 담아 유튜브로 보낸다. 방, 캐릭터, 웹캠은 방 화면의 것을 그대로 쓰고, 여기서는 카메라 구도, 소리, 보내기만 맡는다.
+ * 방 화면에서 단추를 누르면 그 자리에서 열리고(enter) 닫힌다(leave). 켜 둔 웹캠과 3D 나가 그대로 이어진다. /live 주소로 열면 처음부터 열려 있다.
  * 그림판만 방송에 나간다. 이 칸의 글자와 단추, 웹캠에 비친 내 얼굴은 나가지 않는다.
  */
 import { Color } from 'three';
@@ -22,18 +23,18 @@ export function describe(i, fps = 0, t = 0, { light = false, hidden = false } = 
 }
 
 export function createLive({ $, press, renderer, still = false }) {
-  const view = renderer.domElement, clock = createClock(), cover = createCover(), sound = createSound(); let shot = 'bust', quality = 'plain', drift = !still, hidden = false, kind = 'home', page = {}, marks = [], rate = 0, retake = () => {}, person = () => false, asked = 0, ready = null, fps = 0;
+  const view = renderer.domElement, clock = createClock(), cover = createCover(), sound = createSound(); let shot = 'bust', quality = 'plain', drift = !still, hidden = false, kind = 'home', page = {}, marks = [], rate = 0, retake = () => {}, person = () => false, close = () => {}, asked = '', askedAt = 0, agreed = false, ready = null, fps = 0, open = false, spots = [], title = '', dressed = new Map();
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify({ shot, quality, drift, late: sound.late })); } catch { /* 기억하지 못해도 된다 */ } };
   try { const v = JSON.parse(localStorage.getItem(KEPT)) || {}; if (v.shot in SHOTS) shot = v.shot; if (v.quality in QUALITY) quality = v.quality; if (typeof v.drift === 'boolean') drift = v.drift; sound.late = v.late >= 0 && v.late <= 0.5 ? v.late : LATE; } catch { /* 처음 값으로 시작한다 */ }
-  const sender = createSender({ canvas: view, sound, tell, rest: clock.rest });
+  const server = () => ready?.where === 'server', sender = createSender({ canvas: view, sound, tell, rest: clock.rest, far: server });
 
   /* ---------- 상태 보여 주기 ---------- */
   function tell(i) {
     const t = performance.now(); if (i.state === 'on') { marks.push({ f: i.frames, t }); while (marks.length > 12) marks.shift(); const a = marks[0], s = (t - a.t) / 1000; rate = s > 2 ? (i.frames - a.f) / s : 0; } else { marks = []; rate = 0; }
     const busy = sender.on, live = busy && i.mode === 'live', bad = i.state === 'failed'; document.body.classList.toggle('onair', live && i.state === 'on'); $('live_state').textContent = describe(i, rate, t, { light: quality === 'light', hidden }); $('live_state').dataset.state = bad ? 'bad' : i.state;
-    $('live_go').textContent = live ? '방송 끝내기' : '방송 시작'; press('live_go', live); $('live_go').disabled = busy && (!live || i.state === 'ending'); $('live_try').disabled = busy; $('live_quality').disabled = busy; $('live_key').disabled = busy;
+    $('live_go').textContent = live ? '방송 끝내기' : '방송 시작'; press('live_go', live); $('live_go').disabled = busy && (!live || i.state === 'ending'); $('live_try').disabled = busy; $('live_quality').disabled = busy; $('live_key').disabled = busy; $('live_close').disabled = busy;
     if (i.state === 'on' && i.mode === 'practice' && i.seconds >= TRIAL) sender.stop();
-    if (i.state === 'done') { ready && (ready.hasKey ||= i.mode === 'live'); if (i.mode === 'practice') { const v = $('live_result'); v.src = '/live/practice.mp4?' + Date.now(); v.hidden = false; v.scrollIntoView({ block: 'nearest' }); } else { $('live_key').value = ''; $('live_key').placeholder = '조금 전에 쓴 키를 다시 써요'; } }
+    if (i.state === 'done') { ready && (ready.hasKey ||= i.mode === 'live' && !server()); if (i.mode === 'practice') { const v = $('live_result'); v.src = '/live/practice.mp4?' + Date.now(); v.hidden = false; v.scrollIntoView({ block: 'nearest' }); } else if (!server()) { $('live_key').value = ''; $('live_key').placeholder = '조금 전에 쓴 키를 다시 써요'; } }
     if (live !== !!awake) stayAwake(live);
   }
   let awake = null;
@@ -41,31 +42,41 @@ export function createLive({ $, press, renderer, still = false }) {
   async function stayAwake(on) { if (!on) { const a = awake; awake = null; a?.release?.().catch?.(() => {}); return; } awake = {}; try { awake = await navigator.wakeLock.request('screen'); } catch { /* 못 해도 방송은 된다 */ } }
   document.addEventListener('visibilitychange', () => { if (awake && document.visibilityState === 'visible') stayAwake(true); });
   // 실수로 창을 닫으면 한 번 묻고, 정말 닫으면 유튜브에도 바로 끝났다고 알린다
-  addEventListener('beforeunload', (e) => { if (sender.on) e.preventDefault(); }); addEventListener('pagehide', () => { if (sender.on) navigator.sendBeacon?.('/live/stop'); });
+  addEventListener('beforeunload', (e) => { if (sender.on) e.preventDefault(); }); addEventListener('pagehide', () => { if (sender.on) navigator.sendBeacon?.('/live/stop?page=' + sender.page); });
 
   /* ---------- 칸 잇기 ---------- */
-  document.body.classList.add('live'); $('livePanel').hidden = false; $('live_cam').append($('cam'), $('center')); $('live_eye').prepend($('webcam')); document.title = '3D 캐릭터로 방송하기';
   for (const id in SHOTS) { const b = document.createElement('button'); b.type = 'button'; b.id = 'live_shot_' + id; b.textContent = SHOTS[id]; b.onclick = () => { shot = id; mark(); keep(); retake(); }; $('live_shots').append(b); }
   for (const id in QUALITY) { const q = QUALITY[id]; $('live_quality').append(new Option(`${q.name} (${q.h}p)`, id, false, id === quality)); }
   const mark = () => { for (const id in SHOTS) press('live_shot_' + id, id === shot); }; mark();
   $('live_quality').onchange = (e) => { quality = e.target.value; keep(); start(); fit(); }; $('live_drift').checked = drift; $('live_drift').onchange = (e) => { drift = e.target.checked; keep(); };
   $('live_late').value = Math.round(sound.late * 1000); $('live_late').oninput = (e) => { sound.late = Number(e.target.value) / 1000; keep(); };
-  $('live_mic').onclick = async () => {
-    const on = !sound.on; $('live_mic').disabled = true; try { await sound.setMic(on); $('live_sound').textContent = on ? '말해 보세요. 막대가 움직이면 방송에 목소리가 나가요' : '지금은 방송에 소리가 나가지 않아요'; } catch { $('live_sound').textContent = '마이크를 켜지 못했어요. 주소창 왼쪽 아이콘에서 마이크를 허용해 주세요'; }
+  async function setMic(on) {
+    $('live_mic').disabled = true; try { await sound.setMic(on); $('live_sound').textContent = on ? '말해 보세요. 막대가 움직이면 방송에 목소리가 나가요' : '지금은 방송에 소리가 나가지 않아요'; } catch { $('live_sound').textContent = '마이크를 켜지 못했어요. 주소창 왼쪽 아이콘에서 마이크를 허용해 주세요'; }
     $('live_mic').disabled = false; press('live_mic', sound.on); $('live_mic').textContent = sound.on ? '마이크 끄기' : '마이크 켜기'; $('live_late_row').hidden = !sound.on;
-  };
-  $('live_cover').onclick = () => { hidden = !hidden; sound.hush(hidden); press('live_cover', hidden); $('live_cover').textContent = hidden ? '다시 보여 주기' : '잠깐 가리기'; if (sender.on) tell(sender.info); };
+  }
+  $('live_mic').onclick = () => setMic(!sound.on);
+  function setCover(on) { hidden = on; sound.hush(on); press('live_cover', on); $('live_cover').textContent = on ? '다시 보여 주기' : '잠깐 가리기'; if (sender.on) tell(sender.info); }
+  $('live_cover').onclick = () => setCover(!hidden); $('live_close').onclick = () => { if (!sender.on) close(); };
   $('live_try').onclick = () => { $('live_result').hidden = true; $('live_result').removeAttribute('src'); sender.go('practice', { look: QUALITY[quality] }); };
-  $('live_go').onclick = () => { if (sender.on) { sender.stop(); return; } const key = $('live_key').value.trim(); if (!key && !ready?.hasKey) { $('live_state').textContent = '유튜브 스튜디오에서 스트림 키를 복사해 붙여 넣어 주세요'; $('live_key').focus(); return; } sender.go('live', { key, look: QUALITY[quality] }); };
+  $('live_go').onclick = () => { if (sender.on) { sender.stop(); return; } const key = $('live_key').value.trim(); if (!key && !ready?.hasKey) { $('live_state').textContent = '유튜브 스튜디오에서 스트림 키를 복사해 붙여 넣어 주세요'; $('live_key').focus(); return; }
+    if (kind === 'scan' && !agreed && !sure('go', (why) => { $('live_state').textContent = why; })) return; sender.go('live', { key, look: QUALITY[quality] });
+  };
   $('live_full').onclick = () => view.requestFullscreen?.().catch(() => {});
   $('live_credit').onclick = async () => { const text = creditFor(person()); try { await navigator.clipboard.writeText(text); $('live_credit').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', text); } setTimeout(() => { $('live_credit').textContent = '설명란 글 복사'; }, 1500); };
-  /** 보내는 프로그램과 ffmpeg 가 있는지 본다. 없으면 설치할 한 줄을 알려 준다 */
+  /** 보내는 프로그램과 ffmpeg 가 있는지 본다. 없으면 무엇을 해야 하는지 알려 준다 */
   async function look() {
-    try { const r = await fetch('/live/status'); ready = r.ok ? await r.json() : null; } catch { ready = null; }
-    const need = $('live_need'); need.hidden = !!ready?.ready; if (!ready) need.textContent = '보내는 프로그램을 찾지 못했어요. 터미널에서 npm run live 로 켠 주소로 열어 주세요.'; else if (!ready.ready) { const c = document.createElement('code'); c.textContent = ready.install; need.replaceChildren('영상 보내는 도구(ffmpeg)가 아직 없어요. 터미널에서 이 줄을 한 번 실행해 주세요: ', c); }
-    $('live_go').disabled = $('live_try').disabled = !ready?.ready; if (ready && !ready.ready) setTimeout(look, 4000);
+    try { const r = await fetch('/live/status'); ready = r.ok ? await r.json() : null; } catch { ready = null; } if (!open) return;
+    const need = $('live_need'), line = (text, cmd) => { const c = document.createElement('code'); c.textContent = cmd; need.replaceChildren(text, c); }; need.hidden = !!ready?.ready;
+    if (!ready) need.textContent = '보내는 프로그램을 찾지 못했어요. 새로고침해 보고, 내 컴퓨터에서 켰다면 터미널에서 npm run live 로 켠 주소로 열어 주세요.'; else if (!ready.ready) { if (server()) line('서버에 영상 보내는 도구가 아직 없어요. 서버에서 새로 받아 다시 켜 주세요: ', 'git pull && docker compose up -d --build'); else line('영상 보내는 도구(ffmpeg)가 아직 없어요. 터미널에서 이 줄을 한 번 실행해 주세요: ', ready.install); }
+    $('live_keep').textContent = server() ? '키는 비밀번호와 같아요. 방송하는 동안만 내 서버가 기억하고, 끝나면 바로 잊어요.' : '키는 비밀번호와 같아서 저장하지 않아요.';
+    $('live_go').disabled = $('live_try').disabled = sender.on || !ready?.ready; if (ready && !ready.ready) setTimeout(look, 4000);
   }
-  look(); setInterval(() => { $('live_level').value = sound.level(); }, 100);
+  setInterval(() => { if (open) $('live_level').value = sound.level(); }, 100);
+  /** 진짜 내 방은 두 번 눌러야 나간다. 집 안 모습이 방송에 나가기 때문이다. what: room 은 내 방 켜기, go 는 내 방이 켜진 채로 방송 시작 */
+  function sure(what, tellWhy) {
+    const t = performance.now(); if (asked === what && t - askedAt < SURE) { asked = ''; return agreed = true; } asked = what; askedAt = t;
+    tellWhy(what === 'go' ? '"내 방"이 켜져 있어서 진짜 방 모습이 방송에 나가요. 괜찮으면 "방송 시작"을 한 번 더 눌러 주세요' : '내 방을 켜면 진짜 방 모습이 방송에 나가요. 괜찮으면 "내 방"을 한 번 더 눌러 주세요'); return false;
+  }
 
   /* ---------- 그리기 ---------- */
   /*
@@ -85,24 +96,33 @@ export function createLive({ $, press, renderer, still = false }) {
     const q = QUALITY[quality], narrow = innerWidth < 900, low = document.querySelector('footer').offsetHeight + 24, room = { w: innerWidth - (narrow ? 16 : 372) - 16, h: narrow ? innerHeight * 0.5 : innerHeight - low - 16 }, k = Math.max(0.1, Math.min(room.w / q.w, room.h / q.h)); document.body.style.paddingTop = narrow ? q.h * k + 28 + 'px' : '';
     if (view.width !== q.w || view.height !== q.h) { renderer.setPixelRatio(1); renderer.setSize(q.w, q.h, false); } Object.assign(view.style, { width: q.w * k + 'px', height: q.h * k + 'px', left: 16 + Math.max(0, (room.w - q.w * k) / 2) + 'px', top: '16px' }); return q.w / q.h;
   }
-  new ResizeObserver(fit).observe(document.querySelector('footer'));      // 테마에 따라 아래 단추 줄이 늘었다 줄었다 한다
+  new ResizeObserver(() => { if (open) fit(); }).observe(document.querySelector('footer'));      // 테마에 따라 아래 단추 줄이 늘었다 줄었다 한다
   return {
     sender, sound, clock, get shot() { return shot; }, get hidden() { return hidden; },
     /** 웹캠 읽기에 넘기는 것: 가려져도 멈추지 않는 시계, 그리기를 막지 않게 따로 돌리기 */
     camera: { frames: clock.frames, apart: true },
-    /** 구도를 바꾸면 부를 것, 캐릭터가 있는지 묻는 것 */
-    connect(o) { retake = o.retake; person = o.person; },
+    /** 구도를 바꾸면 부를 것, 캐릭터가 있는지 묻는 것, 닫기를 눌렀을 때 할 것 */
+    connect(o) { ({ retake, person, close } = o); },
+    /** 방송 칸을 연다. 웹캠 단추와 내 얼굴을 칸 안으로 옮긴다 */
+    enter() {
+      if (open) return; open = true; agreed = false; title = document.title; document.title = '3D 캐릭터로 방송하기'; document.body.classList.add('live'); $('livePanel').hidden = false;
+      spots = ['cam', 'center', 'webcam'].map((id) => [$(id), $(id).parentNode, $(id).nextSibling]); $('live_cam').append($('cam'), $('center')); $('live_eye').prepend($('webcam')); $('webcam').play?.()?.catch?.(() => {}); look();
+    },
+    /** 방송 칸을 닫고 방 화면으로 되돌린다. 보내는 중에는 부르지 않는다 */
+    leave() {
+      if (!open || sender.on) return; open = false; beat = null; clock.stop(); setCover(false); if (sound.on) setMic(false); for (const [n, home, next] of spots.reverse()) home.insertBefore(n, next); $('webcam').play?.()?.catch?.(() => {});
+      for (const [scene, was] of dressed) scene.background = was; dressed.clear(); Object.assign(view.style, { width: '', height: '', left: '', top: '' }); document.body.style.paddingTop = ''; document.body.classList.remove('live', 'onair'); $('livePanel').hidden = true; document.title = title;
+    },
     fit, place: (k, more) => placeFor(k, shot, more),
     /** 테마가 바뀌었을 때: 방 밖으로 보이는 빈자리를 테마 색으로 채운다. 비워 두면 방송에서는 까맣게 나온다 */
-    dress(k, scene, look) { kind = k; page = look; if (k !== 'seat') scene.background = new Color(look.bg); },
+    dress(k, scene, look) { kind = k; page = look; if (k === 'seat') return; if (!dressed.has(scene)) dressed.set(scene, scene.background); scene.background = new Color(look.bg); },
     /** 사람이 끌어서 돌리거나 다가갈 수 있는 만큼. turn: 서재에서 고개를 돌릴 수 있는 폭. 천천히 움직이는 몫을 남겨 둔다 */
     reach: (turn) => (turn ? { minAzimuthAngle: PAN.bust - turn.right, maxAzimuthAngle: turn.left - PAN.bust } : { minDistance: 0.6, maxDistance: 8 }),
-    /** 진짜 내 방은 한 번 더 눌러야 켠다. 집 안 모습이 방송에 나가기 때문이다 */
-    sure(tellWhy) { const t = performance.now(); if (t - asked < SURE) { asked = 0; return true; } asked = t; tellWhy('내 방을 켜면 진짜 방 모습이 방송에 나가요. 괜찮으면 "내 방"을 한 번 더 눌러 주세요'); return false; },
+    sure: (tellWhy) => sure('room', tellWhy),
     /** f(시각)을 방송 빠르기로 부른다 */
     run(f) { beat = f; start(); }, get beat() { return beat; },
     /** 한 장을 그려 방송에 넘긴다 */
     show(draw, camera, target, t) { if (hidden) cover.draw(renderer, t, page); else if (drift) swaying(camera, target, t, kind, shot, draw); else draw(); sender.frame(); ordered(); },
-    lines: () => [`방송: ${sender.info.mode || '아직'} ${sender.info.state}, ${QUALITY[quality].name}, 1초에 ${fps}번 그리려고 함, 보낸 것 1초에 ${rate.toFixed(1)}장 ${sender.info.kbps}kbit, 끊김 ${sender.info.breaks}번${sender.info.text ? ', ' + sender.info.text : ''}`],
+    lines: () => [`방송: ${server() ? '내 서버' : '내 컴퓨터'}에서 보냄, ${sender.info.mode || '아직'} ${sender.info.state}, ${QUALITY[quality].name}, 1초에 ${fps}번 그리려고 함, 보낸 것 1초에 ${rate.toFixed(1)}장 ${sender.info.kbps}kbit, 끊김 ${sender.info.breaks}번${sender.info.text ? ', ' + sender.info.text : ''}`],
   };
 }
