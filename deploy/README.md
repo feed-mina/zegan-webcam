@@ -16,6 +16,7 @@ docker ps --format "{{.Names}}  {{.Ports}}"
 
 - 어느 줄에도 `:80->` 이나 `:443->` 이 없으면 **가** 로 가요.
 - 있으면 **나** 로 가요. 그 상자가 지금 https 를 맡고 있는 프로그램이에요.
+- 번호가 하나도 안 보이는데 이름에 `traefik` 이 들어간 상자가 있으면 **다** 로 가요. Traefik 이 서버의 80, 443 번을 직접 쓰고 있는 것이에요.
 
 ## 1. 주소 연결하기 (가, 나 공통)
 
@@ -53,6 +54,22 @@ curl -I http://127.0.0.1:8090
 - 그 프로그램이 도커 상자 안에 있다면 `127.0.0.1` 이 그 상자 자신을 가리켜요. 이때는 같은 도커 네트워크에 붙여 `room:80` 으로 넘기거나, 서버의 주소(`host.docker.internal` 또는 `172.17.0.1`)를 써요.
 
 어떤 프로그램인지 알려 주시면 그 프로그램에 맞는 규칙을 적어 드려요.
+
+## 3-다. Traefik 이 이미 돌고 있을 때
+
+Traefik 은 상자에 달린 꼬리표를 읽어 길을 만들어요. 들머리 이름과 인증서 이름이 서버의 설정과 같아야 해서, 이미 잘 돌고 있는 서비스의 꼬리표에서 옮겨 와요. 아래에서 `이미_도는_상자` 는 https 로 열리는 내 서비스의 상자 이름이에요.
+
+```
+docker inspect 이미_도는_상자 --format '{{range $k,$v := .Config.Labels}}{{println $k "=" $v}}{{end}}' | grep -i "^traefik" | grep -iv "auth\|users\|pass"
+```
+
+나온 줄에서 `entrypoints=` 뒤의 이름과 `certresolver=` 뒤의 이름을 `.env` 의 `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` 에 적어요. 그다음:
+
+```
+docker compose -f docker-compose.traefik.yml up -d
+```
+
+1~2분 뒤 핸드폰으로 `https://내주소` 를 열어요. 안 열리면 `docker logs Traefik상자이름 --tail 50` 에서 내 주소가 나오는 줄을 봐요.
 
 ## 새 판으로 바꾸기
 
