@@ -51,7 +51,10 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="me_fold" type="button" aria-expanded="true">고르는 칸 접기</button>
     <label>머리 모양 <select id="me_hair"><option value="auto">사진에서 짐작</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
     <label>앞머리 <select id="me_fringe"><option value="auto">사진에서 짐작</option><option value="yes">있음</option><option value="no">없음</option></select></label>
-    <label>윗옷 <select id="me_print"><option value="auto">사진의 무늬</option><option value="no">한 가지 색</option></select></label>
+    <label>옷 <select id="me_outfit"><option value="photo">사진 속 옷</option><option value="anime" id="me_lent" hidden disabled>캐릭터의 옷</option><option value="knit">니트와 긴바지</option><option value="summer">반팔과 반바지</option><option value="skirt">긴팔과 치마</option><option value="dress">원피스</option></select></label>
+    <label>옷 색 <select id="me_color"><option value="auto">그대로</option><option value="white">하양</option><option value="black">검정</option><option value="navy">남색</option><option value="red">빨강</option><option value="pink">분홍</option><option value="green">초록</option><option value="yellow">노랑</option></select></label>
+    <label>인형처럼 <input id="me_doll" type="range" min="0" max="100" step="5" value="70" aria-label="인형처럼 다듬는 세기"></label>
+    <label>무늬 <select id="me_print"><option value="auto">사진의 무늬</option><option value="no">한 가지 색</option></select></label>
     <label>키 <input id="me_height" type="range" min="-1.8" max="1.8" step="0.1" value="0"></label>
     <label>체형 <input id="me_build" type="range" min="-1" max="2.6" step="0.1" value="0"></label>
     <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
@@ -72,7 +75,6 @@ footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);fo
     <button id="cam" type="button" aria-pressed="false">웹캠 켜기</button>
     <button id="body3d" type="button" aria-pressed="false">3D 나로 바꾸기</button>
     <button id="sample" type="button">예시 인물 보기</button>
-    <button id="real" type="button" aria-pressed="false">캐릭터에 내 얼굴 얹기</button>
   <button id="center" type="button" hidden>지금을 정면으로</button>
     <button id="arms" type="button" aria-pressed="true" hidden>몸도 따라 하기</button>
     <button id="near" type="button">가까이 보기</button>
