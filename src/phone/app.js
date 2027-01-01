@@ -37,15 +37,27 @@ $('clipagain').onclick = push;
 $('clipsave').onclick = async () => { for (const f of clips?.files || []) { const a = document.createElement('a'); a.href = URL.createObjectURL(f.body); a.download = `${clips.when}-${f.file}`; a.click(); await new Promise((ok) => setTimeout(ok, 800)); URL.revokeObjectURL(a.href); } };
 addEventListener('beforeunload', (e) => { if (pushing) e.preventDefault(); });
 
+/** 서버가 일을 마칠 때까지 기다렸다가 결과를 보여 준다. 안 됐으면 까닭을 던진다 */
+async function follow(doing, undo = null) {
+  for (const began = Date.now(); ;) {
+    await new Promise((ok) => setTimeout(ok, 1500)); const s = await fetch('/scan/status').then((x) => x.json()).catch(() => ({ state: 'working' }));
+    if (s.state === 'failed') throw new Error(s.text); if (s.state === 'idle') throw new Error('서버가 다시 켜졌어요. 한 번 더 해 주세요.'); if (s.state !== 'done') { $('work').textContent = `${doing} ${Math.round((Date.now() - began) / 1000)}초`; continue; }
+    store('room-theme', 'myroom'); show(s.text, undo); await shelf(); return;
+  }
+}
+function show(text, undo) { $('result').textContent = text; $('image').src = '/scan/room.png?' + Date.now(); steps('done'); $('undo').hidden = !undo; $('undo').onclick = async () => { const r = await fetch('/scan/rooms/' + undo, { method: 'POST' }).catch(() => null); if (!r?.ok) return say('되돌리지 못했어요. 아래 목록에서 전에 쓰던 방을 골라 주세요.', true); say('합치기 전 방으로 되돌렸어요. 합친 방은 아래 목록에 남아 있어요.'); show('합치기 전 방이에요.', null); shelf(); }; }
+/** 지금 쓰는 방과 지난 방을 합친다. 안 되면 아무것도 바뀌지 않는다 */
+async function join(now, past) {
+  if (sending) return; sending = true; say(''); steps('wait'); $('work').textContent = '두 방을 맞추는 중이에요…'; scrollTo(0, 0);
+  try { const r = await fetch('/scan/merge', { method: 'POST', body: JSON.stringify({ id: past.id }) }); if (!r.ok) throw new Error(await r.text()); await follow('두 방을 맞추는 중이에요…', now.at); }
+  catch (error) { last.wrong = String(error?.message || error); show('합치지 않은 방이에요.', null); say(last.wrong, true); await shelf(); } sending = false;
+}
+
 async function send() {
   if (!file || sending) return; sending = true; steps('wait'); say(''); $('work').textContent = '보내는 중이에요…'; const tall = parseFloat($('tall').value), q = new URLSearchParams({ kind: file.kind, place: $('place').value }); if (tall >= 1.8 && tall <= 5) q.set('ceiling', tall); if ($('pick').files[0] !== file.body) { q.set('up', 'y'); if (Number.isFinite(file.floor)) q.set('floor', file.floor.toFixed(3)); }
   try {
     const r = await fetch('/scan/upload?' + q, { method: 'POST', body: file.body, headers: { 'Content-Type': 'application/octet-stream' } }); if (!r.ok) throw new Error(await r.text());
-    for (const began = Date.now(); ;) {
-      await new Promise((ok) => setTimeout(ok, 1500)); const s = await fetch('/scan/status').then((x) => x.json()).catch(() => ({ state: 'working' }));
-      if (s.state === 'done') { try { localStorage.setItem('room-theme', 'myroom'); } catch { /* 방 화면에서 직접 고르면 된다 */ } $('result').textContent = s.text; $('image').src = '/scan/room.png?' + Date.now(); steps('done'); shelf(); break; }
-      if (s.state === 'failed') throw new Error(s.text); if (s.state === 'idle') throw new Error('서버가 다시 켜졌어요. 한 번 더 보내 주세요.'); $('work').textContent = `방을 다듬는 중이에요… ${Math.round((Date.now() - began) / 1000)}초`;
-    }
+    await follow('방을 다듬는 중이에요…');
   } catch (error) { last.wrong = String(error?.message || error); steps(file.kind === 'ply' && $('pick').files[0] !== file.body ? 'check' : 'ready'); say(last.wrong || '보내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', true); }
   $('pick').value = ''; sending = false;
 }
@@ -61,10 +73,11 @@ async function shelf(pick) {
     const h = document.createElement('h3'), name = document.createElement('span'), mine = rooms.filter((r) => r.place === p.id).length; name.textContent = p.name; h.append(name, button('이름 바꾸기', '', async () => { const t = prompt('새 이름', p.name); if (t && await change('/scan/places/' + p.id, 'POST', { name: t }, '이름을 바꿨어요.')) shelf(); }));
     if (places.length > 1) h.append(button('공간 지우기', 'del', async () => { if (confirm(`"${p.name}"과 그 안의 방 ${mine}개를 지울까요? 되돌릴 수 없어요.`) && await change('/scan/places/' + p.id, 'DELETE', null, '지웠어요.')) shelf(); })); const none = document.createElement('p'); none.className = 'small'; none.textContent = '아직 찍은 방이 없어요.'; return mine ? [h] : [h, none];
   };
+  const cur = rooms.find((r) => r.current), fit = (r) => cur && !r.current && r.place === cur.place && !r.sources.some((s) => cur.sources.includes(s)), mate = rooms.find(fit); $('join').hidden = $('joinnote').hidden = !mate; $('join').onclick = () => join(cur, mate);
   const row = (r) => {
-    const box = document.createElement('div'), img = new Image(), text = document.createElement('div'), name = document.createElement('b'), when = new Date(r.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); box.className = 'past'; img.src = r.current ? '/scan/room.png?' + r.at : `/scan/rooms/${r.id}.png`; img.alt = when + '에 찍은 방'; name.textContent = when + (r.current ? ' (쓰는 중)' : '');
+    const box = document.createElement('div'), img = new Image(), text = document.createElement('div'), name = document.createElement('b'), when = new Date(r.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); box.className = 'past'; img.src = r.current ? '/scan/room.png?' + r.at : `/scan/rooms/${r.id}.png`; img.alt = when + '에 찍은 방'; name.textContent = when + (r.current ? ' (쓰는 중)' : '') + (r.sources.length > 1 ? `, ${r.sources.length}번 찍어 합침` : '');
     text.append(name, r.size ? `${r.size.w.toFixed(1)} x ${r.size.d.toFixed(1)}m, 높이 ${r.size.h.toFixed(1)}m` : ''); box.append(img, text); if (r.current) return box; text.append(document.createElement('br'));
-    text.append(button('이 방 쓰기', '', async () => { await change('/scan/rooms/' + r.id, 'POST', null, '이 방으로 바꿨어요.'); shelf(); }), button('지우기', 'del', async () => { if (!confirm(`${when}에 찍은 방을 지울까요? 되돌릴 수 없어요.`)) return; await change('/scan/rooms/' + r.id, 'DELETE', null, '지웠어요.'); shelf(); }));
+    text.append(button('이 방 쓰기', '', async () => { await change('/scan/rooms/' + r.id, 'POST', null, '이 방으로 바꿨어요.'); shelf(); }), ...(fit(r) ? [button('쓰는 방과 합치기', '', () => join(cur, r))] : []), button('지우기', 'del', async () => { if (!confirm(`${when}에 찍은 방을 지울까요? 되돌릴 수 없어요.`)) return; await change('/scan/rooms/' + r.id, 'DELETE', null, '지웠어요.'); shelf(); }));
     return box;
   };
   $('rooms').replaceChildren(...places.flatMap((p) => [...head(p), ...rooms.filter((r) => r.place === p.id).map(row)]));

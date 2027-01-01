@@ -12,15 +12,18 @@ const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
 
 /** 파이썬으로 방을 다듬는다. 잘되면 마지막 안내 글을, 안 되면 까닭을 던진다 */
-export function tidy(file, out, { up, ceiling, floor } = {}, python = process.env.PYTHON || 'python3', limit = 15 * 60_000) {
+export const tidy = (file, out, { up, ceiling, floor } = {}, python, limit) => run(['tidy.py', file, '--out', out, ...(up ? ['--up', up, '--level', ...(Number.isFinite(floor) ? ['--floor=' + floor] : [])] : []), ...(ceiling ? ['--ceiling', String(ceiling)] : [])], python, limit);
+/** 따로 찍은 두 방을 맞춰 하나로 합친다 */
+export const join = (now, past, out, sources, python, limit) => run(['merge.py', now, past, '--out', out, '--sources=' + sources.join()], python, limit);
+function run([script, ...args], python = process.env.PYTHON || 'python3', limit = 15 * 60_000) {
   return new Promise((ok, no) => {
-    const job = spawn(python, [path.join(here, 'scan/tidy.py'), file, '--out', out, ...(up ? ['--up', up, '--level', ...(Number.isFinite(floor) ? ['--floor=' + floor] : [])] : []), ...(ceiling ? ['--ceiling', String(ceiling)] : [])], { cwd: here, timeout: limit, killSignal: 'SIGKILL' }); let text = '', wrong = '';
+    const job = spawn(python, [path.join(here, 'scan', script), ...args], { cwd: here, timeout: limit, killSignal: 'SIGKILL' }); let text = '', wrong = '';
     job.stdout.on('data', (d) => { text += d; }); job.stderr.on('data', (d) => { wrong += d; }); job.on('error', (e) => no(new Error('파이썬을 켜지 못했어요: ' + e.message)));
-    job.on('close', (code, signal) => { if (code === 0) return ok(text.split(/\r?\n/).filter((l) => /^(방 크기|캐릭터 자리|확인해 주세요)/.test(l)).join(' · ')); const told = /멈췄어요: (.+)/.exec(wrong)?.[1]; if (!told) console.error(wrong.slice(-2000)); no(new Error(told || (signal ? '방이 너무 커서 시간 안에 다듬지 못했어요.' : '방을 다듬다가 멈췄어요. 더 밝은 곳에서 다시 찍어 주세요.'))); });
+    job.on('close', (code, signal) => { if (code === 0) return ok(text.split(/\r?\n/).filter((l) => /^(합쳤어요|방 크기|캐릭터 자리|확인해 주세요)/.test(l)).join(' · ')); const told = /멈췄어요: (.+)/.exec(wrong)?.[1]; if (!told) console.error(wrong.slice(-2000)); no(new Error(told || (signal ? '방이 너무 커서 시간 안에 다듬지 못했어요.' : '방을 다듬다가 멈췄어요. 더 밝은 곳에서 다시 찍어 주세요.'))); });
   });
 }
 
-export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now } = {}) {
+export function createServer({ password, rooms = path.join(here, 'scan/out'), models = path.join(here, 'anime/model'), polish = tidy, blend = join, most = 200e6, hold = 10, cloud = null, page = make, now = Date.now } = {}) {
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
   const door = (name) => fs.readFileSync(path.join(here, 'src/door', name), 'utf8');
@@ -70,6 +73,11 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       const one = /^\/scan\/rooms\/(\d{1,16})(\.png)?$/.exec(at); if (at === '/scan/rooms' && get) return json(res, { ...store.list(), film: !!cloud });
       if (one && !get && !one[2]) {
         if (work.state === 'working') return text(res, 409, '다듬는 중에는 바꿀 수 없어요'); if (['POST', 'DELETE'].includes(req.method)) return (req.method === 'POST' ? store.use : store.drop)(one[1]) ? text(res, 200, 'ok') : text(res, 404, '그 방이 없어요');
+      }
+      if (at === '/scan/merge' && req.method === 'POST') {      // 지금 방과 지난 방을 합친다. 합치기 전의 두 방은 지난 방에 남는다
+        if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 눌러 주세요.'); let two; try { const { id } = await read(req); two = store.pair(/^\d{1,16}$/.test(id) ? id : '0'); } catch (error) { return text(res, 400, error instanceof SyntaxError ? '잘못된 부탁이에요' : error.message); }
+        if (work.state === 'working') return text(res, 409, '다른 방을 다듬는 중이에요. 끝나면 다시 눌러 주세요.'); work = { state: 'working', text: '' }; text(res, 202, 'ok'); const box = fs.mkdtempSync(path.join(os.tmpdir(), 'room-')), out = path.join(box, 'out');
+        try { const said = await blend(two.now, two.past, out, two.sources); store.put(out, two.place); work = { state: 'done', text: said || '합쳤어요' }; } catch (error) { work = { state: 'failed', text: error.message }; } finally { fs.rmSync(box, { recursive: true, force: true }); } return;
       }
       // 공간: POST /scan/places {name} 만들기, POST /scan/places/<id> {name} 이름 바꾸기, DELETE 방까지 지우기
       const spot = /^\/scan\/places(?:\/(\w{1,20}))?$/.exec(at); if (spot && !get) {

@@ -20,13 +20,18 @@ export function createStore(rooms, hold = 10) {
   const shelve = () => { let id = born(rooms); if (!id) return; while (fs.existsSync(at(id))) id++; shift(rooms, at(id)); };
   const trim = () => { const n = {}, l = places(); for (const id of past()) { const p = placeOf(at(id), l); n[p] = (n[p] || 0) + 1; if (n[p] > hold) fs.rmSync(at(id), { recursive: true, force: true }); } };
   const clear = () => { for (const n of ALL) fs.rmSync(path.join(rooms, n), { force: true }); };
-  const card = (dir, id, current, l) => { let size = null, points = 0; try { ({ size, points } = JSON.parse(read(path.join(dir, 'room.json')))); } catch { /* 크기를 모르면 날짜만 보여준다 */ } return { id: String(id), at: born(dir), place: placeOf(dir, l), size, points, current }; };
+  const card = (dir, id, current, l) => { let size = null, points = 0, sources; try { ({ size, points, sources } = JSON.parse(read(path.join(dir, 'room.json')))); } catch { /* 크기를 모르면 날짜만 보여준다 */ } return { id: String(id), at: born(dir), place: placeOf(dir, l), size, points, current, sources: Array.isArray(sources) && sources.length ? sources.map(String) : [String(born(dir))] }; };
   const use = (id) => { if (!born(at(id))) return false; shelve(); shift(at(id), rooms); fs.rmSync(at(id), { recursive: true, force: true }); trim(); return true; };
   return {
     places, has: (id) => places().some((p) => p.id === id), use, picture: (id) => path.join(at(id), 'room.png'),
     list() { const l = places(); return { hold, places: l, rooms: [...(born(rooms) ? [card(rooms, 'now', true, l)] : []), ...past().map((id) => card(at(id), id, false, l))] }; },
     /** 다듬은 방을 쓰고, 쓰던 방은 지난 방으로 옮긴다 */
     put(from, place) { fs.mkdirSync(rooms, { recursive: true }); for (const n of PARTS) fs.copyFileSync(path.join(from, n), path.join(rooms, n + '.new')); shelve(); for (const n of PARTS) fs.renameSync(path.join(rooms, n + '.new'), path.join(rooms, n)); fs.writeFileSync(path.join(rooms, 'place'), place || places()[0].id); trim(); },
+    /** 지금 방과 지난 방 id 를 합쳐도 되는지 보고, 합칠 파일과 바탕이 된 방들의 번호를 준다. 안 되면 까닭을 던진다 */
+    pair(id) {
+      if (!born(rooms) || !born(at(id))) throw new Error('합칠 방이 없어요.'); const l = places(), a = card(rooms, 'now', true, l), b = card(at(id), id, false, l); if (a.place !== b.place) throw new Error('같은 공간의 방끼리만 합칠 수 있어요.');
+      if (a.sources.some((s) => b.sources.includes(s))) throw new Error('이미 합쳐진 방이에요.'); return { now: path.join(rooms, 'room.ply'), past: path.join(at(id), 'room.ply'), sources: [...a.sources, ...b.sources], place: a.place };
+    },
     drop(id) { if (!born(at(id))) return false; fs.rmSync(at(id), { recursive: true, force: true }); return true; },
     /** 방은 모두 지우고 공간 이름은 남긴다 */
     empty() { clear(); fs.rmSync(old, { recursive: true, force: true }); },
