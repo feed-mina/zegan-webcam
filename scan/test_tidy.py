@@ -6,7 +6,7 @@ import open3d as o3d
 import pytest
 
 import tidy as T
-from practice import practice
+from practice import TILT, YAW, practice
 
 AXES = {'y': np.eye(3), 'z': np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), '-y': np.diag([1, -1, -1])}
 
@@ -67,3 +67,32 @@ def test_저장한_파일이_서로_맞고_잘못된_파일은_까닭을_말한�
     assert (tmp_path / 'out/room.png').stat().st_size > 10000
     assert T.main([str(tmp_path / '없음.ply')]) == 1 and '파일이 없어요' in capsys.readouterr().err
     (tmp_path / 'a.las').write_bytes(b'x'); assert T.main([str(tmp_path / 'a.las')]) == 1 and 'PLY' in capsys.readouterr().err
+
+
+def phone_room(slope, seen, bow=0.0):
+    """핸드폰으로 찍은 것처럼 위아래는 정확하지만, 바닥은 seen 만큼만 보이고 큰 이불이 slope 도 비스듬한 방. bow 는 바닥이 휘어 올라간 높이"""
+    p, truth = practice(); x = np.asarray(p.points) - [1.3, -0.7, 2.2]; t, y = np.radians([TILT, YAW]); A = np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]]); B = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]])
+    q, c = x @ (A @ B), np.asarray(p.colors); r = np.random.default_rng(2); floor = np.abs(q[:, 1]) < 0.03; bed = (q[:, 0] < -0.65) & (q[:, 1] < 0.65) & (q[:, 2] < 0.6)
+    keep = ~bed & (~floor | ((q[:, 0] > 0.1 - 2 * (seen == 1)) & (q[:, 0] < 0.1 + 3.4 * seen))); q, c = q[keep], c[keep]; on = np.abs(q[:, 1]) < 0.03; q[on, 1] += bow * np.clip((q[on, 0] + 0.3) / 2.1, 0, 1) ** 2
+    n = 60000; b = np.c_[r.uniform(-1.8, 0, n), r.normal(0.57, 0.008, n), r.uniform(-1.45, 0.9, n)]; b[:, 1] -= np.tan(np.radians(slope)) * (b[:, 0] + 1.8)
+    return T.cloud(np.r_[q, b] @ B.T, np.r_[c, np.tile([0.35, 0.47, 0.66], (n, 1))]), truth
+
+
+@pytest.mark.parametrize('slope, seen, bow', [(8, 0.15, 0), (0, 0.15, 0), (16, 0.3, 0), (5, 1, 0.07)])
+def test_이불이_비스듬하거나_바닥이_조금만_보여도_바닥이_들리지_않는다(slope, seen, bow):
+    p, truth = phone_room(slope, seen, bow); q, rgb, info, _ = T.tidy(p, 'y', level=True); assert near(info, truth, 0.03), info['size']
+    wood = (np.abs(rgb - [0.66, 0.47, 0.30]).max(1) < 0.12) & (q[:, 1] < 0.3) & (q[:, 0] < 1.3); assert abs(np.median(q[wood, 1])) < 0.01
+    s = info['spot']; assert (np.hypot(q[wood, 0] - s['x'], q[wood, 2] - s['z']) < 0.4).sum() > 300      # 캐릭터 발밑에 바닥이 있다
+
+
+def test_바닥이_아예_안_찍히면_알려_준다():
+    y = np.random.default_rng(0).uniform(0, 2, 5000); assert T.find_floor(y, 0.02) is None; assert abs(T.find_floor(np.r_[y, np.full(900, 0.01), np.full(5000, 0.5)], 0.02) - 0.01) < 0.01      # 더 넓은 침대보다 낮은 바닥을 고른다
+    bed = np.full(5000, 0.5); assert abs(T.find_floor(bed, 0.02) - 0.5) < 0.01 and T.find_floor(bed, 0.02, hint=0.03) == 0.03      # 침대만 찍혔으면 핸드폰이 잰 바닥을 쓴다
+    assert abs(T.find_floor(np.r_[np.full(5000, -0.6), np.full(5000, 0.01), bed], 0.02, hint=0.05) - 0.01) < 0.01                  # 잘못 잰 넓은 점이 바닥 아래에 있어도 잰 높이 둘레에서 찾는다
+
+
+def test_바닥_아래로_잘못_잰_점이_있어도_방이_높아지지_않는다():
+    """진짜 방에서 나온 문제. 번들거리는 바닥에서 거리가 길게 나와 바닥 아래로 꺼진 웅덩이가 생긴다"""
+    p, truth = phone_room(0, 0.3); q, c = np.asarray(p.points), np.asarray(p.colors); r = np.random.default_rng(4); n = 9000; a = r.uniform(0, 2 * np.pi, n); d = 0.22 * np.sqrt(r.uniform(0, 1, n))
+    pit = np.c_[0.6 + d * np.cos(a), -0.6 * (1 - (d / 0.22) ** 2), 0.3 + d * np.sin(a)]; y = np.radians(YAW); B = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]])
+    _, _, info, _ = T.tidy(T.cloud(np.r_[q, pit @ B.T], np.r_[c, np.full((n, 3), 0.5)]), 'y', level=True); assert abs(info['size']['h'] - truth['h']) < 0.05, info['size']

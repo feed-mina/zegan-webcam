@@ -118,10 +118,11 @@ def guess_up(xyz, found):
     score.sort(key=lambda s: -s[0]); return score[0][1], score[0][0] - score[1][0]
 
 
-def square(xyz, up, found):
-    """바닥을 수평으로, 벽을 x 와 z 방향으로 돌리는 회전. 위쪽은 바닥과 천장 평면으로 정확히 다시 잰다"""
-    level = [(n if n @ up > 0 else -n, c) for n, c in found if abs(n @ up) > 0.94]
-    y = sum((n * c for n, c in level[:1]), np.zeros(3)) if level else up; y = y / np.linalg.norm(y)
+def square(xyz, up, found, level=False):
+    """바닥을 수평으로, 벽을 x 와 z 방향으로 돌리는 회전. 위쪽은 바닥과 천장 평면으로 정확히 다시 잰다.
+    level 이면 up 이 중력으로 잰 것이라 2도 안에서만 고친다. 그러지 않으면 비스듬한 이불 같은 넓은 면을 바닥으로 알고 방을 통째로 기울인다"""
+    flat = [(n if n @ up > 0 else -n, c) for n, c in found if abs(n @ up) > (np.cos(np.radians(2)) if level else 0.94)]
+    y = sum((n * c for n, c in flat[:1]), np.zeros(3)) if flat else up; y = y / np.linalg.norm(y)
     side = [(n, c) for n, c in found if abs(n @ y) < 0.15]
     x = side[0][0] if side else np.eye(3)[int(np.argmin(np.abs(y)))]; x = x - (x @ y) * y; x /= np.linalg.norm(x); z = np.cross(x, y)
     R = np.stack([x, y, z])                                                     # 네 번 도는 각도(90도 배수)를 무시하고 벽 방향을 평균낸다
@@ -140,7 +141,18 @@ def reach_of(q, k, unit):
     full = np.flatnonzero(seen.mean(1) > 0.35); return (lo[0] + full[0] * step, lo[0] + (full[-1] + 1) * step) if len(full) else snug(q[:, k])
 
 
-def find_box(q, unit):
+def find_floor(y, unit, enough=0.25, hint=None):
+    """위를 보는 점들의 높이 y 에서 바닥 높이를 찾는다. 넓이가 enough(m²)는 되는 평평한 면 가운데 가장 낮은 것이다. 없으면 None.
+    hint 는 핸드폰이 잰 바닥 높이다. 25cm 안에 면이 있으면 그 면을, 없으면 바닥이 안 찍힌 것이니 잰 높이를 그대로 쓴다"""
+    step = 0.03; bins = np.arange(y.min() - step, y.max() + step * 2, step / 2); h, _ = np.histogram(y, bins); two = h[:-1] + h[1:]; wide = np.flatnonzero(two * unit ** 2 > enough)
+    if hint is not None:
+        wide = wide[np.abs(bins[wide] + step / 2 - hint) < 0.25]
+        if not len(wide): return float(hint)
+    if not len(wide): return None
+    near = [i for i in (wide if hint is not None else range(wide[0], min(wide[0] + 5, len(two))))]; i = max(near, key=lambda j: two[j]); return float(np.median(y[(y >= bins[i]) & (y < bins[i + 2])]))      # 바로 위 6cm 안에서 가장 점이 많은 높이
+
+
+def find_box(q, unit, level=False, hint=None):
     """여섯 면의 자리. 넓은 면이 있으면 그 자리(벽 있음), 없으면 방이 끝나는 자리(벽 없음)"""
     p = cloud(q, np.zeros_like(q)); p.estimate_normals(o3d.geometry.KDTreeSearchParamKNN(20)); n = np.abs(np.asarray(p.normals))
     ends = [reach_of(q, k, unit) if k != 1 else snug(q[:, 1]) for k in range(3)]; box, real = np.zeros((3, 2)), {}
@@ -155,10 +167,20 @@ def find_box(q, unit):
             i = strong[0] if s < 0 else strong[-1]; peak = max((j for j in strong if abs(j - i) <= 2), key=lambda j: h[j])
             near = v[(v >= bins[peak]) & (v <= bins[peak] + 2 * step)]; box[k, int(s > 0)] = np.median(near)
         else: box[k, int(s > 0)] = end
+    if level:                                                                   # 점 간격이 unit 이라 점 하나가 unit² 쯤을 덮는다
+        y = find_floor(q[n[:, 1] > 0.9, 1], unit, hint=hint) if (n[:, 1] > 0.9).sum() > 100 else hint; real['floor'] = y is not None
+        if real['floor']: box[1, 0] = y
     return box, real
 
 
 # ---------- 벽과 바닥 펴기 ----------
+def settle(q, box, high=0.08):
+    """거리가 어긋나 살짝 들린 바닥을 바닥 높이로 내린다. 그 자리에서 가장 낮고, 위를 보고, high(m) 보다 낮은 점만이라서 가구는 그대로다"""
+    p = cloud(q, np.zeros_like(q)); p.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(0.08, 40)); up = np.abs(np.asarray(p.normals)[:, 1]) > 0.85
+    ij = np.floor((q[:, [0, 2]] - q[:, [0, 2]].min(0)) / 0.05).astype(int); w = ij.max(0) + 1; cell = ij[:, 0] * w[1] + ij[:, 1]; low = np.full(w[0] * w[1], 9e9); np.minimum.at(low, cell, q[:, 1])
+    q = q.copy(); y = box[1, 0]; on = up & (q[:, 1] > y - high) & (q[:, 1] < y + high) & (q[:, 1] < low[cell] + 0.04); q[on, 1] = y + (q[on, 1] - y) * 0.05; return q
+
+
 def flatten(q, box, real, reach=0.03):
     """벽, 바닥, 천장에서 reach 안쪽의 점을 그 면에 붙인다. 벽이 조금 비뚤면 비뚤어진 그대로 편다. 나머지 점은 건드리지 않는다"""
     q = q.copy(); rough = {}
@@ -183,7 +205,8 @@ def find_spot(q, box, cell=0.05):
     if not len(free): return 0.0, 0.0, 0.0
     at = free + 0.5; gap = np.min([at[:, 0], w - at[:, 0], at[:, 1], d - at[:, 1]], axis=0) * cell
     for i in range(0, len(block), 500): gap = np.minimum(gap, np.sqrt(((at[:, None] - block[None, i:i + 500] - 0.5) ** 2).sum(-1)).min(1) * cell)
-    far = np.hypot(at[:, 0] - w / 2, at[:, 1] - d / 2) * cell; i = int(np.argmax(np.minimum(gap, 0.8) - far * 0.05))      # 80cm 넘게 넓으면 가운데에 가까운 쪽
+    seen = (ground > 0).astype(float); k = 8; pad = np.pad(seen, k).cumsum(0).cumsum(1); pad = np.pad(pad, ((1, 0), (1, 0))); m = 2 * k + 1; floor = (pad[m:, m:] - pad[:-m, m:] - pad[m:, :-m] + pad[:-m, :-m])[tuple(free.T)] / m ** 2      # 둘레 40cm 에서 바닥이 보인 비율. 안 찍힌 허공 옆은 피한다
+    far = np.hypot(at[:, 0] - w / 2, at[:, 1] - d / 2) * cell; i = int(np.argmax(np.minimum(gap, 0.8) + floor * 0.8 - far * 0.05))      # 80cm 넘게 넓으면 가운데에 가까운 쪽
     return float(x0 + at[i, 0] * cell), float(z0 + at[i, 1] * cell), float(gap[i])
 
 
@@ -205,8 +228,8 @@ def picture(q, rgb, box, spot, h=520, gap=16):
 
 
 # ---------- 전체 순서 ----------
-def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02):
-    """점 묶음을 다듬어 (점, 색, 정보)를 돌려준다"""
+def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02, level=False, floor=None):
+    """점 묶음을 다듬어 (점, 색, 정보)를 돌려준다. level 은 up 이 핸드폰이 중력으로 잰 방향이고 단위가 m 라는 뜻, floor 는 그때 핸드폰이 잰 바닥 높이(파일의 y)다"""
     xyz = np.asarray(raw.points); notes = []
     if len(xyz) < 5000: raise Trouble(f'점이 {len(xyz)}개뿐이라 방으로 다듬기에 모자라요.')
     room = np.ptp(np.percentile(xyz, [2, 98], axis=0), axis=0).max(); unit = room / 200
@@ -215,7 +238,7 @@ def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02):
     if up is None: up, sure = guess_up(pts, found)
     else: up = UPS[up]
     if sure < 0.35: notes.append('위아래가 확실하지 않아요. 그림을 보고 뒤집혔으면 --up 으로 알려 주세요.')
-    R = square(pts, up, found); q = pts @ R.T; box, real = find_box(q, unit)
+    R = square(pts, up, found, level); q = pts @ R.T; at = np.median(pts, axis=0); at[1] = floor or 0; box, real = find_box(q, unit, level, None if floor is None else float(R[1] @ at))
     size = np.ptp(box, axis=1)
     if ceiling and not real['ceiling']: notes.append('천장이 찍히지 않아서, 가장 높은 점을 천장으로 보고 크기를 맞췄어요.')
     k = ceiling / size[1] if ceiling else width / size[0] if width else 1.0; size = size * k
@@ -229,6 +252,7 @@ def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02):
     for name, (a, s) in SIDES.items(): inside &= (q[:, a] - box[a, int(s > 0)]) * s < 0.06
     p = cloud(q[inside], rgb[inside]).voxel_down_sample(voxel / 2); p, _ = p.remove_statistical_outlier(24, 2.0)
     near = np.asarray(p.compute_point_cloud_distance(cloud((pts @ R.T - move) * k, np.zeros_like(pts)))); p = p.select_by_index(np.flatnonzero(near < max(voxel, unit * k) * 2.5))
+    if level and real['floor']: p.points = o3d.utility.Vector3dVector(settle(np.asarray(p.points), box))
     flat, rough = flatten(np.asarray(p.points), box, real); p = cloud(flat, p.colors).voxel_down_sample(voxel)
     p, _ = p.remove_radius_outlier(7, voxel * 2.2)                              # 면에 붙지 않고 혼자 뜬 점을 마지막으로 지운다
     q, rgb = np.asarray(p.points), np.asarray(p.colors); x, z, gap = find_spot(q, box)
@@ -258,14 +282,14 @@ def save(q, rgb, info, box, out=OUT):
 
 def main(argv=None):
     a = argparse.ArgumentParser(description='폰으로 찍은 방 파일을 3D 방 화면에 맞게 다듬어요')
-    a.add_argument('file'); a.add_argument('--up', choices=UPS, help='파일에서 위쪽인 축. 빼면 짐작해요'); a.add_argument('--out', default=OUT)
+    a.add_argument('file'); a.add_argument('--up', choices=UPS, help='파일에서 위쪽인 축. 빼면 짐작해요'); a.add_argument('--level', action='store_true', help='위쪽이 중력으로 잰 정확한 방향일 때 (내 방 찍기 화면)'); a.add_argument('--floor', type=float, help='핸드폰이 잰 바닥 높이 (파일의 y, m). --level 과 함께 써요'); a.add_argument('--out', default=OUT)
     size = a.add_mutually_exclusive_group(); size.add_argument('--ceiling', type=float, help='줄자로 잰 천장 높이 (m)'); size.add_argument('--width', type=float, help='줄자로 잰 긴 벽 길이 (m)')
     a.add_argument('--voxel', type=float, default=0.02, help='점 간격 (m). 작을수록 또렷하고 무거워요'); o = a.parse_args(argv)
     sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8')
     for k in ('ceiling', 'width', 'voxel'):
         if getattr(o, k) is not None and not 0.004 < getattr(o, k) < 50: a.error(f'--{k} 는 미터로 적어 주세요 (예: 2.4)')
     try:
-        raw = load(o.file); print(f'읽었어요: 점 {len(raw.points):,}개'); q, rgb, info, box = tidy(raw, o.up, o.ceiling, o.width, o.voxel); save(q, rgb, info, box, o.out)
+        raw = load(o.file); print(f'읽었어요: 점 {len(raw.points):,}개'); q, rgb, info, box = tidy(raw, o.up, o.ceiling, o.width, o.voxel, o.level and bool(o.up), o.floor); save(q, rgb, info, box, o.out)
     except Trouble as e: print(f'멈췄어요: {e}', file=sys.stderr); return 1
     s, t = info['size'], info['spot']
     print(f"다듬었어요: 점 {info['points']:,}개\n방 크기: 가로 {s['w']:.2f}m, 세로 {s['d']:.2f}m, 높이 {s['h']:.2f}m\n캐릭터 자리: 둘레 {t['gap']:.2f}m 가 비어 있어요")
