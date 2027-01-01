@@ -19,6 +19,9 @@ export const headOfFound = ({ keypoints: k, boundingBox: b }, W, H) => ({ x: k[2
 /** 두 머리가 얼굴 너비의 몇 배만큼 떨어졌나. 나란히 앉으면 3쯤, 볼을 맞대면 1쯤이다 */
 export const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / ((a.size + b.size) / 2);
 
+/** 같은 얼굴이 두 번 잡힌 것은 하나로 하고, 큰 얼굴부터 늘어놓는다 */
+export function distinct(found) { const heads = []; for (const h of [...found].sort((p, q) => q.size - p.size)) if (!heads.some((o) => gap(o, h) < 0.6)) heads.push(h); return heads; }
+
 /** 얼굴을 크게 볼 네모 { x, y, side }. 자주 옮기면 점이 떨리므로, 가운데에서 많이 벗어났거나 얼굴 크기가 달라졌을 때만 옮긴다 */
 export function faceBox(head, was = null) {
   const side = head.size * 2.6, x = head.x - side / 2, y = head.y - side * 0.53, off = was && Math.max(Math.abs(x + side / 2 - was.x - was.side / 2), Math.abs(y + side / 2 - was.y - was.side / 2));

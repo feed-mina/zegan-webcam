@@ -2,7 +2,7 @@
  * 웹캠을 켜고 얼굴(그리고 원하면 몸)을 읽는다. 2026-12-06 시제품에서 돌아간 것과 같은 버전을 쓴다.
  * 인식 프로그램과 모델 파일만 인터넷에서 받아 온다. 영상은 이 페이지 밖으로 나가지 않는다.
  */
-import { faceOf, handsOf, poseOf } from './results.js'; import { solve, smooth, clamp } from './solve.js'; import { createApart } from './apart.js'; import { createCrowd, takeOut } from './people/crowd.js'; import { headOfBody, headOfFace } from './people/heads.js';
+import { faceOf, handsOf, poseOf } from './results.js'; import { solve, smooth, clamp, nodOf } from './solve.js'; import { createApart } from './apart.js'; import { createCrowd, takeOut } from './people/crowd.js'; import { gap, headOfBody, headOfFace } from './people/heads.js';
 
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
@@ -19,8 +19,8 @@ const FACE = { baseOptions: { modelAssetPath: MODELS.face }, numFaces: 1, output
 const ROOMY = 1.8;
 const FRAMES = { request: (f) => requestAnimationFrame(f), cancel: (id) => cancelAnimationFrame(id) };
 
-/** frames: 읽을 때를 알려 주는 시계 (방송 화면은 가려져도 멈추지 않는 시계를 넣는다). apart: 읽기를 따로 돌려서 그리기를 막지 않는다. onPeople(사람들): 두 사람 보기(setPeople)를 켰을 때 누가 어디 있는지. onFirst(): 1번이 다른 사람이 되었거나 읽는 방법이 바뀌어서 정면을 다시 잡아야 할 때. 나머지 on…은 늘 1번만 받는다 */
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, onPeople = () => {}, onFirst = () => {}, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = () => createImageBitmap(video) }) {
+/** frames: 읽을 때를 알려 주는 시계 (방송 화면은 가려져도 멈추지 않는 시계를 넣는다). apart: 읽기를 따로 돌려서 그리기를 막지 않는다. onPeople(사람들): 두 사람 보기(setPeople)를 켰을 때 누가 어디 있는지. onFirst(): 1번이 다른 사람이 되었거나 읽는 방법이 바뀌어서 정면을 다시 잡아야 할 때. onSecond({ face, pose, dt, fresh }, 시각): 2번을 읽을 때마다. 2번이 나가면 null. 나머지 on…은 늘 1번만 받는다 */
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, onPeople = () => {}, onFirst = () => {}, onSecond = () => {}, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = () => createImageBitmap(video) }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
   let far = null, busy = false, useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0, slips = 0;
@@ -106,6 +106,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     const dt = clamp((stamp - lastStamp) / 1000, 0.001, 0.25);
     lastTime = video.currentTime; lastStamp = stamp;
     if (info.people === '켜짐' && !useGnm) { together(stamp, dt); return; }
+    if (info.people === '기다림' && !useGnm && stamp - peeked > (twice ? 250 : 1000)) { peek(stamp); return; }
     // 이번에 읽을 것: 얼굴은 늘, 몸과 손은 번갈아
     let body = ''; if (info.arms) { if (pose && turn++ % 2 === 0) body = 'pose'; else if (hand && info.fingers && turn % info.pace === 0) body = 'hand'; }
     if (far && !useGnm) { if (face) lookFar(stamp, dt, body); else lastSeen = stamp; return; }
@@ -140,34 +141,47 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     if (next.found || (bodyAlone && lastPose)) { act = smooth(act, next, dt); lastSeen = stamp; misses = 0; } else misses++;
     // 화면이 잠깐 멈춘 시간은 얼굴이 없던 시간이 아니다. 연달아 못 봤을 때만 놓친 것으로 본다
     if (misses > 3 && stamp - lastSeen > 700) { act = null; onAct(null); report('lost'); return; }
-    onAct(act, next.found); onBody?.(lastPose, lastHands, dt); if (seen?.landmarks) lastFace = seen.landmarks; else if (lastPose) lastFace = null;      // 몸만 보이면 얼굴 자리는 지난 것이다
+    onAct(act, next.found); onBody?.(lastPose, lastHands, dt); if (pair) stay(seen, stamp);
     if (next.found && seen?.landmarks) onFace(seen.landmarks, stamp, seen.read || seen);
     report(next.calibrating || !act ? 'calibrating' : 'tracking');
   }
 
-  // ── 두 사람 보기 ── 읽는 도구를 한 벌 더 켜고, 번호표를 달아 한 번에 한 사람씩 번갈아 읽는다. 캐릭터는 1번만 따라 한다
-  let pair = false, crowd = null, gathering = null, lastFace = null, stuck = 0;
-  const shift = (state) => { info.people = state; onPeople(state === '켜짐' ? crowd.people : []); };
-  /** 둘째 사람 몫의 도구와, 전체 화면에서 얼굴만 찾는 작은 도구를 켠다. 이미 켠 것은 다시 켜지 않는다 */
-  async function gather() {
-    crowd ||= createCrowd({ video }); await load(); const two = crowd.tools[1]; two.face ||= await make('FaceLandmarker', FACE);
-    crowd.scout ||= await make('FaceDetector', { baseOptions: { modelAssetBuffer: takeOut(new Uint8Array(await (await fetch(MODELS.face)).arrayBuffer()), 'face_detector.tflite') } });
-    if (info.arms) two.pose ||= await make('PoseLandmarker', POSE);
+  // ── 두 사람 보기 ── 혼자일 때는 읽던 대로 읽으면서 1초에 한 번 얼굴이 둘인지만 본다(기다림). 둘째가 오면 읽는 도구를 한 벌 더 켜고(준비 중), 번호표를 달아 한 번에 한 사람씩 번갈아 읽는다(켜짐)
+  let pair = false, crowd = null, home = null, known = null, nod = null, carry = null, stuck = 0, second = null, peeked = 0, twice = 0, order = Promise.resolve();
+  const shift = (state) => { info.people = state; if (second && state !== '켜짐') { second = null; onSecond(null); } onPeople(state === '켜짐' ? crowd.people : []); };
+  /** 먼저 있던 사람의 자리(home)를 이어 간다. 친구가 와서 내가 돌아보면 얼굴 읽기가 친구에게 옮겨 가기 쉽다. 그래서 가까운 자리로 이어질 때만 따라가고, 3초 동안 이어지지 않으면 새로 잡는다 */
+  function stay(seen, t) {
+    if (seen?.matrix) nod = nodOf(seen.matrix); const W = video.videoWidth, H = video.videoHeight, heads = seen?.landmarks ? [headOfFace(seen.landmarks, W, H)] : []; if (lastPose !== known) { known = lastPose; const h = lastPose && headOfBody(lastPose.landmarks, W, H); if (h) heads.push(h); }
+    const same = home && heads.find((h) => gap(h, home) < 1); if (same) home = { ...same, t }; else if (!home || t - home.t > 3000) home = heads[0] ? { ...heads[0], t } : null;
   }
-  /** 다 켤 때까지는 한 사람을 읽던 대로 읽고, 다 켜지면 지금 읽던 사람을 1번으로 둔다. 읽기를 따로 돌리는 화면(방송)은 사진마다 일꾼에게 물어야 해서 아직 한 사람만 본다 */
-  async function join() {
-    const mine = session; if (useGnm || apart) { shift('쉼'); return; } shift('준비 중');
-    try { await (gathering ||= gather().finally(() => { gathering = null; })); }
-    catch (error) { info.error = String(error?.message || error); if (pair && mine === session) shift('못 켬'); return; }
-    if (!pair || !running || useGnm || mine !== session) return; const W = video.videoWidth, H = video.videoHeight;
-    crowd.start(act && ((lastFace && headOfFace(lastFace, W, H)) || (lastPose && headOfBody(lastPose.landmarks, W, H))), performance.now()); stuck = 0; shift('켜짐');
+  /** 전체 화면에서 얼굴만 찾는 작은 도구를 켠다. both 면 둘째 사람 몫의 도구도 켠다. 이미 켠 것은 다시 켜지 않는다 */
+  const gather = (both) => (order = order.catch(() => {}).then(async () => {
+    crowd ||= createCrowd({ video }); await load(); const two = crowd.tools[1];
+    crowd.scout ||= await make('FaceDetector', { baseOptions: { modelAssetBuffer: takeOut(new Uint8Array(await (await fetch(MODELS.face)).arrayBuffer()), 'face_detector.tflite') } }); if (!both) return;
+    two.face ||= await make('FaceLandmarker', FACE); if (info.arms) two.pose ||= await make('PoseLandmarker', POSE);
+  }));
+  /** 도구를 켠다. 그사이 그만두었거나 못 켰으면 false */
+  async function ready(both) {
+    const mine = session; try { await gather(both); } catch (error) { info.error = String(error?.message || error); if (pair && mine === session) shift('못 켬'); return false; }
+    return pair && running && !useGnm && mine === session;
+  }
+  /** 읽기를 따로 돌리는 화면(방송)은 사진마다 일꾼에게 물어야 해서 아직 한 사람만 본다 */
+  async function join() { if (useGnm || apart) { shift('쉼'); return; } shift('기다림'); peeked = Infinity; if (await ready(false)) peeked = twice = 0; }
+  /** 둘째가 왔나. 이어서 두 번 보여야 온 것으로 친다 */
+  function peek(stamp) { peeked = stamp; try { twice = crowd.count(stamp, home && stamp - home.t < 400 ? home : null) > 1 ? twice + 1 : 0; } catch (error) { info.error = String(error?.message || error); } if (twice > 1) invite(); }
+  /** 다 켤 때까지는 한 사람을 읽던 대로 읽고, 다 켜지면 지금 읽던 사람을 1번으로 둔다. 정면을 잡은 지 오래됐으면(얼굴을 60번 넘게 읽음) 그대로 이어 쓴다. 친구를 돌아보며 웃는 얼굴을 새 정면으로 삼지 않으려는 것이다 */
+  async function invite() {
+    shift('준비 중'); if (await ready(true)) { crowd.start(act && home, performance.now()); carry = memory.frames > 60 ? crowd.first : null; stuck = 0; shift('켜짐'); }
   }
   function together(stamp, dt) {
     let got; Object.assign(crowd.tools[0], { face, pose });
     try { got = crowd.look(stamp, { arms: info.arms, hand: info.fingers ? hand : null, pace: info.pace }); stuck = 0; } catch (error) { info.error = String(error?.message || error); if (++stuck > 5) alone('못 켬'); return; }      // 자꾸 안 되면 한 사람 읽기로 돌아간다
-    const first = crowd.first; onPeople(crowd.people);
-    if (first?.fresh) { first.fresh = false; memory = {}; lastPose = null; lastHands = []; onFirst(); }      // 1번이 다른 사람이 되었으니 정면을 다시 잡는다
-    if (!first) { lastPose = lastFace = null; lastHands = []; settle(null, stamp, dt, info.cost); return; }
+    const first = crowd.first, had = second; second = crowd.people.find((p) => p.id > 1) || null; if (had && !second) onSecond(null); onPeople(crowd.people);
+    if (first?.fresh && first !== carry) { first.fresh = false; memory = {}; lastPose = null; lastHands = []; onFirst(); }      // 1번이 다른 사람이 되었으니 정면을 다시 잡는다
+    // 얼굴만 잘라 읽으면 화면 가운데에 있는 것처럼 읽혀서 고개 각이 조금 달라진다. 이어 쓰는 정면도 그만큼 옮긴다
+    if (first?.fresh && got.person === carry && got.face?.matrix) { carry = null; first.fresh = false; memory.nod += nodOf(got.face.matrix) - nod; }
+    if (got.person && got.person === second) { onSecond({ face: got.face, pose: got.pose, dt: got.dt, fresh: second.fresh }, stamp); second.fresh = false; }
+    if (!first) { lastPose = null; lastHands = []; settle(null, stamp, dt, info.cost); return; }
     if (got.person !== first) return;
     turn++; if (got.pose !== undefined) lastPose = got.pose; if (got.hands) lastHands = got.hands;
     settle(got.face, stamp, got.dt, performance.now() - stamp);
@@ -175,7 +189,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
   /** 한 사람 보기로 돌아간다. 1번을 보던 도구가 그대로 이어서 읽되, 이제 전체 화면을 읽으니 정면은 다시 잡는다 */
   function alone(state = '') {
     if (crowd?.first?.slot === 1) { const two = crowd.tools[1]; [face, two.face] = [two.face, face]; if (two.pose) [pose, two.pose] = [two.pose, pose]; }
-    if (info.people === '켜짐') { memory = {}; onFirst(); } crowd?.clear(); shift(state);
+    if (info.people === '켜짐') { memory = {}; home = null; onFirst(); } crowd?.clear(); shift(state);
   }
 
   function closeCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
@@ -200,7 +214,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     try { await video.play(); if (!useGnm) await load(); }
     catch (error) { info.error = String(error?.message || error); if (mine === session) { closeCamera(); report('offline'); } throw error; }
     if (mine !== session) return;
-    running = true; memory = {}; act = null; lastPose = lastFace = null; lastHands = []; lastTime = -1; turn = 0; info.cost = info.fps = 0;
+    running = true; memory = {}; act = null; lastPose = home = null; lastHands = []; lastTime = -1; turn = 0; info.cost = info.fps = 0;
     lastSeen = lastStamp = performance.now();
     if (useGnm) gnm.start();
     gnmFace = null; gnmStamp = faceStamp = lastStamp;
@@ -218,6 +232,6 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     /** 1번과 2번을 맞바꾼다 */
     swapPeople() { crowd?.badges.swap(); },
     setGnm(on) { useGnm = info.gnm = on; wasLinked = false; gnmFace = null; memory = {}; act = null; if (on && running) gnm.start(); else gnm.stop(); if (pair && running) { crowd?.clear(); join(); } },
-    setArms(on) { info.arms = on; info.armsOff = ''; info.pace = 2; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose().then(() => { if (pair && crowd) return gather(); }).catch((error) => { info.error = String(error?.message || error); }); },
+    setArms(on) { info.arms = on; info.armsOff = ''; info.pace = 2; if (on && fingers) { info.fingers = true; info.fingersOff = ''; } info.cost = 0; turn = 0; if (on && running) loadPose().then(() => { if (pair && ['준비 중', '켜짐'].includes(info.people)) return gather(true); }).catch((error) => { info.error = String(error?.message || error); }); },
   };
 }

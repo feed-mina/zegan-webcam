@@ -3,7 +3,7 @@
  * 읽는 도구는 사람마다 한 벌씩(정원 1명짜리) 둔다. 한 도구에 두 명을 맡기면 점이 더 떨리고, 나란히 앉은 두 몸을 한 몸으로 읽는 일이 잦다.
  * 얼굴은 그 사람 얼굴만 잘라 크게 보고, 몸과 손은 옆 사람 자리를 가린 그림에서 읽는다. 그림은 이 안에서만 쓰고 어디에도 남기지 않는다.
  */
-import { faceOf, handsOf, poseOf } from '../results.js'; import { APART, createBadges, MOST } from './badges.js'; import { bodyArea, faceBox, gap, headOfBody, headOfFace, headOfFound, outOf, shareView } from './heads.js';
+import { faceOf, handsOf, poseOf } from '../results.js'; import { APART, createBadges, MOST } from './badges.js'; import { bodyArea, distinct, faceBox, gap, headOfBody, headOfFace, headOfFound, outOf, shareView } from './heads.js';
 
 const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), ZOOM = 384, GREY = '#808080';
 
@@ -48,14 +48,20 @@ export function takeOut(bytes, name) {
 }
 
 export function createCrowd({ video, sheet = createSheet(video), eye = createEye(video), clock = () => performance.now() }) {
-  const badges = createBadges({ eye }), info = { find: 0, parted: 0 }, tools = Array.from({ length: MOST }, () => ({ face: null, pose: null })); let scout = null, turn = 0, searched = -1e9;
+  const badges = createBadges({ eye }), info = { find: 0, parted: 0 }, tools = Array.from({ length: MOST }, () => ({ face: null, pose: null })); let scout = null, turn = 0, searched = -1e9, glance = 0;
 
   /** 얼마나 자주 읽나 (1초에 몇 번) */
   const beat = (p, k, t) => { const was = (p.last ||= {})[k], now = was ? 1000 / Math.max(1, t - was) : 0, rate = p.rate ||= { face: 0, body: 0 }; if (was) rate[k] = rate[k] ? rate[k] * 0.85 + now * 0.15 : now; p.last[k] = t; };
 
-  /** 전체 화면에서 사람 찾기 */
+  /** 얼굴들의 자리. 뒤에 선 사람은 얼굴이 작아서 전체를 한눈에 보면 놓친다. wide 면 위쪽의 세 곳을 돌아가며 한 곳씩 두 배로 크게도 본다 */
+  function faces(t, wide) {
+    const W = video.videoWidth, H = video.videoHeight, found = scout.detectForVideo(video, t).detections.map((d) => headOfFound(d, W, H)); if (!wide) return distinct(found);
+    const box = { x: glance * W / 4, y: 0, side: W / 2 }, k = box.side / ZOOM, big = scout.detectForVideo(sheet.zoom(box, { from: 0, to: W, hide: null }), t + 0.5).detections.map((d) => headOfFound(d, ZOOM, ZOOM));
+    const all = distinct([...found, ...big.map((h) => ({ x: box.x + h.x * k, y: box.y + h.y * k, size: h.size * k }))]); if (all.length < 2) glance = (glance + 1) % 3; return all;      // 둘이 보이는 곳이면 다음에도 그곳을 본다
+  }
+  /** 사람 찾기 */
   function search(t, arms) {
-    const W = video.videoWidth, H = video.videoHeight, people = badges.people, found = scout ? scout.detectForVideo(video, t).detections.map((d) => headOfFound(d, W, H)) : [], slot = tools.findIndex((_, s) => !people.some((p) => p.slot === s));
+    const W = video.videoWidth, H = video.videoHeight, people = badges.people, found = scout ? faces(t, people.length < MOST) : [], slot = tools.findIndex((_, s) => !people.some((p) => p.slot === s));
     // 얼굴이 작거나 옆을 보고 있으면 얼굴로는 못 찾는다. 그때는 빈자리의 몸 읽기에게, 이미 아는 사람을 지운 그림을 보여 준다
     if (arms && tools[slot]?.pose && !found.some((h) => people.every((p) => gap(badges.ahead(p, t), h) > 1.5))) {
       const got = poseOf(tools[slot].pose.detectForVideo(sheet.keep({ from: 0, to: W, hide: people[0] ? bodyArea(badges.ahead(people[0], t), H) : null }), t)), h = got && headOfBody(got.landmarks, W, H);
@@ -94,9 +100,11 @@ export function createCrowd({ video, sheet = createSheet(video), eye = createEye
     info, tools, badges, get people() { return badges.people; }, get first() { return badges.first; }, set scout(s) { scout = s; }, get scout() { return scout; },
     /** 시작할 수 있나. 몸 읽는 도구는 나중에 와도 된다 */
     get ready() { return !!scout && tools.every((s) => s.face); },
-    /** 시작: 지금 읽던 사람이 있으면 그 사람이 1번이다 */
-    start(head, t) { badges.clear(); searched = -1e9; if (head) badges.seed(head, t); },
+    /** 시작: 지금 읽던 사람이 있으면 그 사람이 1번이다. head.t 는 그 자리에서 본 시각 */
+    start(head, t) { badges.clear(); searched = -1e9; if (head) badges.seed(head, Math.max(head.t ?? t, t - 1000)); },
     clear() { badges.clear(); },
+    /** 사람이 몇인가. 혼자일 때 둘째가 왔는지 보는 데만 쓴다. known: 방금 읽은 사람의 머리. 옆을 보고 있어 얼굴로는 안 잡혀도 한 명으로 센다 */
+    count(t, known = null) { const at = glance, heads = faces(t, true), n = heads.length + (known && !heads.some((h) => gap(h, known) < 1.2) ? 1 : 0); if (n > 1) glance = at; return n; },
     /** 이번 차례에 할 일 하나. 사람을 찾거나 한 사람을 읽는다 → { person, face, pose, hands, dt }. pose 와 hands 는 이번에 읽었을 때만 있다 */
     look(t, { arms = true, hand = null, pace = 2 } = {}) {
       badges.sweep(t); const full = badges.people.length === MOST, due = !badges.people.length ? 100 : badges.tight || badges.people.some((p) => p.id && p.miss > 1) ? 330 : 1000;

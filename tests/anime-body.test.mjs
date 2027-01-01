@@ -40,6 +40,12 @@ test('온몸을 보이다가 책상에 앉아도, 앉아 있다가 물러나도 
   go({ ...DESK, far: 0.7 }, 3); near(go({ ...DESK, far: 0.7, bend: 0.3 }, 2).lean, 0.3, 0.08, '다시 앉은 뒤 기울기');
 });
 
+test('옆으로 옮겨 앉으면 곧 바로 서고, 기울인 채로 있으면 기운 채로 있다', () => {
+  const t = createTorso(), go = (who, seconds) => { let v; for (let i = 0; i < seconds * 20; i++) { t.see(person({ ...DESK, ...who }), 4 / 3, 0.05); v = t.step(0.05); } return v; };
+  go({}, 3); for (const shift of [0.3, -0.15, 0.1]) { assert.ok(Math.abs(go({ shift }, 0.8).lean) > 0.08, '옮기는 동안에는 기울어 보인다'); near(go({ shift }, 3.5).lean, 0, 0.02, `${shift}m 옮겨 앉음`); } const u = createTorso(); let v;
+  for (let i = 0; i < 180; i++) { u.see(person({ ...DESK, bend: i < 60 ? 0 : 0.35 }), 4 / 3, 0.05); v = u.step(0.05); } near(v.lean, 0.32, 0.08, '6초 동안 기울이고 있음');
+});
+
 /** 뼈만 있는 가짜 캐릭터 */
 function doll() {
   const T = { hips: [null, 0, 0.9, 0], spine: ['hips', 0, 0.1, 0], chest: ['spine', 0, 0.12, 0], upperChest: ['chest', 0, 0.12, 0], neck: ['upperChest', 0, 0.14, 0], head: ['neck', 0, 0.08, 0] }, scene = new Object3D(), b = {};

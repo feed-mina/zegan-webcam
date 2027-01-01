@@ -14,13 +14,16 @@ const unit = (v) => { const n = Math.hypot(...v) || 1e-6; return v.map((x) => x 
 const SIDES = { L: { shoulder: 12, elbow: 14, wrist: 16 }, R: { shoulder: 11, elbow: 13, wrist: 15 } };
 const SEEN = 0.5, CALIBRATE = 20;
 
+/** 얼굴 행렬에서 고개를 끄덕인 각만 (라디안) */
+export const nodOf = (m) => Math.asin(clamp(-unit([m[8], m[9], m[10]])[1], -1, 1));
+
 export function solve(face, pose, memory, dt = 0.05, aspect = 4 / 3) {
   const out = { head: null, face: null, arms: {}, torso: null, lift: 0, squash: 1, found: false, calibrating: false };
 
   if (face?.matrix) {
     const m = face.matrix, col = (i) => unit([m[i * 4], m[i * 4 + 1], m[i * 4 + 2]]);
     const cx = col(0), cy = col(1), cz = col(2);
-    const nod = Math.asin(clamp(-cz[1], -1, 1)), turn = Math.atan2(cz[0], cz[2]), tilt = Math.atan2(cx[1], cy[1]);
+    const nod = nodOf(m), turn = Math.atan2(cz[0], cz[2]), tilt = Math.atan2(cx[1], cy[1]);
     // 카메라 높이마다 고개 각도가 달라 보여서, 처음 1초쯤의 각도를 "정면"으로 삼는다
     memory.frames = (memory.frames || 0) + 1;
     if (memory.frames <= CALIBRATE) memory.nod = memory.frames === 1 ? nod : memory.nod + (nod - memory.nod) / memory.frames;

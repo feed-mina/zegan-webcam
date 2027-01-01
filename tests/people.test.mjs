@@ -49,6 +49,14 @@ test('화면이 멈춘 사이에 자리가 바뀌어도, 한 명이 나가고 �
   assert.deepEqual(play((t) => (t < 3 ? sitting() : [one('민', 200), one('준', 420, BLUE)]), { seconds: 8 }).last, { 1: '민', 2: '준' });
   const moved = (back) => (t) => (t < 3 ? sitting() : [one('준', 420, BLUE), ...(t > back ? [one('민', 200)] : [])]); assert.deepEqual(play(moved(99), { seconds: 9 }).last, { 2: '준' }, '민이 나가고 준이 민의 자리에 앉았다'); assert.deepEqual(play(moved(8), { seconds: 11 }).last, { 1: '민', 2: '준' }); assert.deepEqual(play(moved(4.7), { seconds: 8 }).last, { 1: '민', 2: '준' }, '바로잡기 전에 돌아와도');
 });
+test('빨리 움직여서 놓쳐도 같은 번호를 쓰고, 그사이 다른 사람이 왔으면 새 번호를 준다', () => {
+  const only = (log) => log.every((w) => !w[2] && (!w[1] || w[1] === '민' || w[1] === '?')); for (const tick of [85, 320]) { const jump = play((t) => [one('민', t < 3 ? 90 : 560)], { seconds: 8, tick }); assert.deepEqual(jump.last, { 1: '민' }, `${tick}ms`); assert.ok(only(jump.log), '혼자인데 2번이 생겼다'); }
+  const late = play(() => [one('민', 540)], { seconds: 4, seed: { x: 90, y: 200, size: 88 } }); assert.deepEqual(late.last, { 1: '민' }, '켜는 동안 자리를 옮겼다'); assert.ok(only(late.log));
+  assert.deepEqual(play((t) => [t < 3 ? one('민', 90) : one('준', 560, BLUE)], { seconds: 6 }).last, { 2: '준' }, '민이 나가면서 준이 들어왔다');
+});
+test('한 번 읽는 데 1초 가까이 걸려도, 앉아 있는 사람의 번호를 거두지 않는다', () => {
+  const { log, last } = play(sitting, { seconds: 40, tick: 900 }); assert.deepEqual(last, { 1: '민', 2: '준' }); assert.ok(log.slice(6).every((w) => w[1] === '민' && w[2] === '준'), JSON.stringify(log)); assert.deepEqual(play((t) => (t < 15 ? sitting() : [sitting()[0]]), { seconds: 40, tick: 900 }).last, { 1: '민' }, '나간 사람은 거둔다');
+});
 test('볼을 맞대고 있어도 서로의 얼굴과 몸을 가져가지 않는다. 한 명이 고개를 돌려도 번호는 제자리다', () => {
   for (const melt of [false, true]) for (const away of ['민', '준']) { world.melt = melt; const turned = (who, t) => who !== away || t < 3.5 || t > 4.3, { log, reads, last } = play((t) => [one('민', step(t, 1.5, 2.5, 430, 355), { face: turned('민', t) }), one('준', step(t, 1.5, 2.5, 190, 285), { ...BLUE, face: turned('준', t) })], { seconds: 6.5 });
     world.melt = false; assert.deepEqual(last, { 1: '민', 2: '준' }, `${melt} ${away}`); for (const w of log.slice(5)) { assert.ok(!w[1] || w[1] === '민', `1번이 ${w[1]} (${melt} ${away})`); assert.ok(!w[2] || w[2] === '준', `2번이 ${w[2]} (${melt} ${away})`); }
