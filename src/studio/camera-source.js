@@ -1,8 +1,9 @@
 // A: explicitly enabled, independent local camera, never uploaded.
+import {copyVideoFrame} from './calibration-helper.js';
 export function createCameraSource({ media, makeVideo, now = () => performance.now(), schedule = (fn) => setTimeout(fn, 80), cancel = clearTimeout, onFrame = () => {}, onChange = () => {} }) {
   let generation = 0, stream, video, ticket, last = -1, sequence = 0;
   let state = 'idle', lastAt = null;
-  const info = () => ({ state, frames: sequence, lastAt });
+  const info = () => ({ state, frames: sequence, lastAt, width:video?.videoWidth||0, height:video?.videoHeight||0 });
   const change = (next) => { state = next; onChange(info()); };
   const release = (s) => s?.getTracks().forEach(t => t.stop());
   function stop(next = 'idle') {
@@ -43,5 +44,5 @@ export function createCameraSource({ media, makeVideo, now = () => performance.n
       tick(); return true;
     } catch (error) { if (token !== generation) return false; stop('error'); throw error; }
   }
-  return { devices, start, stop, info };
+  return { devices, start, stop, info, copyFrame(canvas) { if(state!=='running')throw Error('보조 카메라를 먼저 켜세요.');return copyVideoFrame(video,canvas); } };
 }
