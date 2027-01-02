@@ -302,6 +302,14 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
   <div id="looks" class="seg" role="group" aria-label="보는 거리"><button id="far" type="button" aria-pressed="true">방 전체</button><button id="near" type="button" aria-pressed="false">가까이</button><button id="zoom" type="button" aria-pressed="false">얼굴</button></div>
   <div id="overview_row" hidden><button id="overview" type="button" class="btn" aria-pressed="false">3D 방 전체</button><p class="tip">끌어서 둘러보고 휠이나 두 손가락으로 확대하세요. 방송은 스튜디오 구도를 유지해요.</p></div>
   <div id="themes" class="cards" role="group" aria-label="방 고르기"></div>
+  <section id="wizard_controls" hidden aria-label="마법사 스튜디오 조명 및 소품">
+    <h3>마법사 스튜디오</h3>
+    <label for="wizard_light">조명 분위기</label><select id="wizard_light"></select>
+    <button class="sw" type="button" id="wizard_candles" aria-pressed="true"><span>떠다니는 촛불</span><i></i></button>
+    <button class="sw" type="button" id="wizard_books" aria-pressed="true"><span>떠다니는 마법책</span><i></i></button>
+    <button class="sw" type="button" id="wizard_orb" aria-pressed="false"><span>수정구 마법진</span><i></i></button>
+    <button class="btn" type="button" id="wizard_reset">기본 조명과 소품으로</button>
+  </section>
   <div id="roomtools" hidden>
     <button id="plan" class="btn" type="button">꾸미기 시작</button>
     <p class="tip">공간 고르기, 깔끔한 방으로 보기, 가구 놓기가 이 안에 있어요.</p>
