@@ -1,7 +1,7 @@
 // 컴퓨터에서 "내 방 찍기"를 열었을 때(src/phone/desk.js): 빨간 오류 글 대신 핸드폰으로 넘어갈 QR 그림과 안내 한 줄을 보이는지,
 // 그림에는 이 화면의 주소만 담기는지, 핸드폰에서는 전처럼 까닭을 보이는지, 파일 올리기와 지난 방 목록은 남는지 본다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { handOver, isPhone, showDesk } from '../src/phone/desk.js'; import { qrSvg } from '../src/qr.js'; import { make } from '../build.mjs';
+import { handOver, isPhone, showDesk, toChrome } from '../src/phone/desk.js'; import { qrSvg } from '../src/qr.js'; import { make } from '../build.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n');
 const NO_AR = '이 브라우저에서는 AR 촬영이 안 돼요. 갤럭시의 크롬으로 열어 주세요.', NO_HTTPS = 'https 주소로 열어야 카메라를 쓸 수 있어요.';
 /** 화면의 칸을 흉내 낸 것. 무엇이 바뀌었는지만 적어 둔다 */
@@ -15,6 +15,13 @@ test('핸드폰인지 컴퓨터인지 가른다', () => {
 test('찍을 수 있는 기기에서는 아무것도 더하지 않고, 못 찍는 핸드폰에서는 까닭을 그대로 보인다', () => {
   for (const mobile of [true, false]) assert.equal(handOver({ why: '', mobile, url: 'https://myroom.example.com/phone' }), null);
   for (const why of [NO_AR, NO_HTTPS]) assert.deepEqual(handOver({ why, mobile: true, url: 'https://myroom.example.com/phone' }), { kind: 'phone', text: why });
+});
+test('안드로이드에서 크롬이 아닌 브라우저로 열렸으면 크롬으로 바로 여는 주소를 준다', () => {
+  const galaxy = 'Mozilla/5.0 (Linux; Android 15; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko)', as = (userAgent, brand) => ({ userAgent, ...(brand && { userAgentData: { mobile: true, brands: [{ brand: 'Chromium' }, { brand }] } }) }), url = 'https://myroom.example.com/phone?a=1#b', to = 'intent://myroom.example.com/phone#Intent;scheme=https;package=com.android.chrome;end';
+  // 삼성 인터넷, 카카오톡 안의 화면, 파이어폭스. 앞의 둘은 이름표에 Chrome 이라고 적혀 있다
+  for (const nav of [as(`${galaxy} SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`, 'Samsung Internet'), as(`${galaxy} Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36 KAKAOTALK 25.1.0`, 'Android WebView'), as('Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0')]) assert.equal(toChrome(nav, url), to, nav.userAgent);
+  // 이미 크롬이거나, 크롬으로 옮겨도 소용없는 곳(아이폰, 컴퓨터, https 가 아닌 주소)에는 주지 않는다
+  const chrome = as(`${galaxy} Chrome/143.0.0.0 Mobile Safari/537.36`, 'Google Chrome'), samsung = as(`${galaxy} SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`, 'Samsung Internet'); assert.equal(toChrome(chrome, url), ''); assert.equal(toChrome(samsung, 'http://192.168.0.7:8080/phone'), ''); for (const ua of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)']) assert.equal(toChrome({ userAgent: ua }, url), '');
 });
 test('컴퓨터에서는 이 화면의 주소만 담은 그림을 준비한다', () => {
   const to = handOver({ why: NO_AR, mobile: false, url: 'https://myroom.example.com/phone' }); assert.deepEqual(to, { kind: 'desk', address: 'https://myroom.example.com/phone', text: '핸드폰 카메라로 이 그림을 비추면 핸드폰에서 열려요.' });

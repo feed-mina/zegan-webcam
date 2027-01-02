@@ -3,8 +3,8 @@
 // 손을 떼고 5초가 지나면 단추는 하나도 남지 않고, 웹캠이 켜져 있다는 표시만 남아 덮는 넓이가 1% 안팎이 된다. 움직이면 바로 돌아온다.
 // 브라우저를 찾지 못하면 이 시험은 건너뛴다 (서버처럼 브라우저가 없는 곳). 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 준다: CHROME_PATH="C:\...\chrome.exe" npm test
 // 웹캠은 켜지 않는다. 웹캠을 켰을 때의 겉모습(오른쪽 위 그림, 빨간 점, 단추 이름)만 화면이 내놓은 손잡이(__room.setCam)로 만든다.
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS } from '../src/room/ui.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path';
+import { browser, launch, nap } from './browser.mjs'; import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS } from '../src/room/ui.js';
 
 /**
  * 덮는 넓이를 재는 함수. "3D 방 UI·UX 고도화 가이드"의 기술 메모에 있는 것 그대로라서, 가이드의 숫자(고치기 전 13개 41.4%)와 바로 견줄 수 있다.
@@ -34,29 +34,6 @@ function pressable() {
 /** 화면의 그 자리에서 맨 위에 있는 것이 이 이름표의 것인가 (다른 것에 가려지지 않았나). 눌리지 않게 해 둔 것(말풍선, 빨간 점)도 찾도록 재는 동안만 눌리게 한다 */
 function onTop(id) { const e = document.getElementById(id), r = e.getBoundingClientRect(), was = e.style.pointerEvents; e.style.pointerEvents = 'auto'; const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); e.style.pointerEvents = was; return r.width > 0 && !!top && (top === e || e.contains(top)); }
 /* eslint-enable no-undef */
-
-/** 컴퓨터에 깔린 크롬, 엣지, 크로미움을 찾는다 */
-function browser() {
-  const named = process.env.CHROME_PATH || process.env.CHROME_BIN; if (named) return fs.existsSync(named) ? named : null;
-  const win = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).flatMap((d) => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe', 'Chromium/Application/chrome.exe'].map((f) => path.join(d, f)));
-  const mac = ['Google Chrome.app/Contents/MacOS/Google Chrome', 'Microsoft Edge.app/Contents/MacOS/Microsoft Edge', 'Chromium.app/Contents/MacOS/Chromium'].map((f) => '/Applications/' + f);
-  const linux = (process.env.PATH || '').split(path.delimiter).filter(Boolean).flatMap((d) => ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'].map((n) => path.join(d, n)));
-  return [...(process.platform === 'win32' ? win : process.platform === 'darwin' ? mac : linux)].find((f) => fs.existsSync(f)) || null;
-}
-/** 브라우저를 창 없이 띄우고, 브라우저가 열어 주는 통로(3번과 4번)로 말을 주고받는다. 깔아야 하는 것이 없다 */
-function launch(exe, folder) {
-  const root = typeof process.getuid === 'function' && process.getuid() === 0, more = (process.env.CHROME_FLAGS || '').split(' ').filter(Boolean);
-  const child = spawn(exe, ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + folder, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-component-update', '--disable-background-networking', '--disable-sync', '--disable-default-apps', '--no-pings', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=800,700', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', ...(root ? ['--no-sandbox'] : []), ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  const waits = new Map(), heard = []; let id = 0, rest = '', dead = null;
-  const fail = (why) => { dead ||= new Error(why); for (const w of waits.values()) w.no(dead); waits.clear(); };
-  child.on('error', (e) => fail('브라우저를 켜지 못했어요: ' + e.message)); child.on('exit', (code) => fail('브라우저가 꺼졌어요 (' + code + ')')); for (const s of [child.stdio[3], child.stdio[4]]) s.on('error', () => {});
-  child.stdio[4].setEncoding('utf8'); child.stdio[4].on('data', (d) => { rest += d; for (let i; (i = rest.indexOf('\0')) >= 0;) { const m = JSON.parse(rest.slice(0, i)); rest = rest.slice(i + 1); const w = m.id && waits.get(m.id); if (w) { waits.delete(m.id); if (m.error) w.no(new Error(m.error.message)); else w.ok(m.result); } else for (const f of heard) f(m); } });
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { if (dead) return no(dead); waits.set(++id, { ok, no }); child.stdio[3].write(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + '\0'); });
-  const gone = () => child.exitCode !== null || child.signalCode !== null, left = (ms) => new Promise((ok) => { if (gone()) return ok(); const timer = setTimeout(ok, ms); child.once('exit', () => { clearTimeout(timer); ok(); }); });
-  /** 브라우저에게 스스로 닫으라고 한 뒤 기다리고, 그래도 남아 있으면 끈다 */
-  return { send, hear: (f) => heard.push(f), async close() { send('Browser.close').catch(() => {}); await left(5000); fail('닫음'); if (!gone()) { child.kill(); await left(3000); } } };
-}
-const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다', { timeout: 480_000 }, async (t) => {
   const exe = browser(); if (!exe) return t.skip('크롬이나 엣지를 찾지 못해서 건너뛰어요. 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 주세요');

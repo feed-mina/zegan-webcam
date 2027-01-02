@@ -29,7 +29,7 @@ const READ = { load: '머리카락을 나눠 보는 도구를 받는 중이에�
 let which = 'chick', view = 'full', camOn = false, seen = null, acted = null, limbs = null, wave = -1e9, status = 'off', readText = '', note = '', noteUntil = 0, atRoom = false, cast = null, reframe = null, model = null, stage = null, stageError = '', turned = 0;
 const say = (text) => { note = text; noteUntil = now() + 6000; showHint(); };
 function showHint() {
-  const quiet = which === 'mine' ? (me.look ? '왼쪽에서 머리 길이와 색을 바꿔 볼 수 있어요' : atRoom ? '아직 읽지 않아서 보통 얼굴이에요. 방의 "나"에서 한 번 읽으면 여기서도 써요' : '아직 읽지 않아서 보통 얼굴이에요. "내 모습 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
+  const quiet = which === 'mine' ? (me.look ? '머리 길이와 색을 바꿔 볼 수 있어요' : atRoom ? '아직 읽지 않아서 보통 얼굴이에요. 방의 "나"에서 한 번 읽으면 여기서도 써요' : '아직 읽지 않아서 보통 얼굴이에요. "내 모습 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
   $('hint').textContent = (status !== 'lost' && readText) || (now() < noteUntil ? note : '') || HINTS[status] || quiet;
 }
 // gnm/server.py 로 열었을 때만 켜진다. 얼굴은 GNM 이, 팔과 손가락은 MediaPipe 가 맡는다

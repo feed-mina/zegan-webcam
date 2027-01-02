@@ -8,6 +8,14 @@ const HERE = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/;
 
 /** 핸드폰인지. 크롬 계열은 스스로 알려 주고(userAgentData.mobile), 나머지는 이름표(userAgent)로 가른다. 태블릿은 컴퓨터로 친다: 그림을 핸드폰으로 비출 수 있다 */
 export const isPhone = (nav) => nav.userAgentData?.mobile ?? /Android.+Mobile|iPhone|iPod/.test(nav.userAgent || '');
+/**
+ * 안드로이드인데 크롬이 아니면, 지금 화면을 크롬으로 바로 여는 주소. 아니면 빈 글. QR 그림을 비추면 핸드폰이 정해 둔 브라우저로 열려서 크롬이 아닐 때가 있다.
+ * 삼성 인터넷이나 다른 앱 안의 화면도 userAgent 에는 Chrome 이라고 적혀 있어서, 브라우저가 따로 알려 주는 이름(userAgentData)으로 본다
+ */
+export function toChrome(nav, url) {
+  const at = new URL(url); if (at.protocol !== 'https:' || !/Android/.test(nav.userAgent || '') || nav.userAgentData?.brands?.some((b) => b.brand === 'Google Chrome')) return '';
+  return `intent://${at.host}${at.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+}
 
 /**
  * 이 기기로 못 찍을 때 무엇을 보여 줄지 정한다. why: 못 찍는 까닭(찍을 수 있으면 빈 글), mobile: 핸드폰인지, url: 지금 주소.

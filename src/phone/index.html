@@ -19,13 +19,15 @@ label.tall{display:flex;align-items:center;justify-content:space-between;gap:12p
 #live p{margin:0 auto;padding:10px 16px;border-radius:12px;background:rgba(10,25,20,.78);text-align:center;font-weight:700}#num{font-variant-numeric:tabular-nums}#num:empty{visibility:hidden}.way{position:absolute;top:50%;width:88px;height:88px;margin-top:-44px;padding:20px;border-radius:50%;background:rgba(10,25,20,.78);fill:none;stroke:#ffd35c;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;animation:nudge 1s ease-in-out infinite alternate}#left{left:16px;--to:-10px}#right{right:16px;--to:10px}@keyframes nudge{to{transform:translateX(var(--to))}}@media(prefers-reduced-motion:reduce){.way{animation:none}}
 #foot{display:flex;margin-top:auto;flex-direction:column;align-items:center;gap:12px}#stop{--done:0%;position:relative;width:104px;height:104px;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:conic-gradient(#3ddc97 var(--done),rgba(10,25,20,.78) 0)}#stop::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#fff}#stop::after{content:"";position:absolute;inset:36px;border-radius:7px;background:#17634a}
 #start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:168px;height:168px;margin:20px auto 12px;border-radius:50%;font-size:20px;box-shadow:0 0 0 8px rgb(23 99 74/.16)}#start svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.lead{text-align:center}
+.back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 12px;padding:8px 16px;border:1px solid #1d2b26;border-radius:22px;background:#fff;color:inherit;font-weight:700;text-decoration:none}
 </style>
 </head>
 <body>
 <main>
+  <a class="back" href="/room">← 방으로</a>
   <h1>내 방 찍기</h1>
   <section id="tophone" hidden><div id="qr" role="img" hidden></div><p id="toline"></p></section>
-  <p id="no" hidden></p>
+  <p id="no" hidden></p><a id="chrome" class="button main" hidden>크롬으로 열기</a>
   <section id="ready">
     <button id="start" class="main" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></svg>찍기 시작</button>
     <p class="lead">옆으로 걸으며 천천히 한 바퀴 돌아요.</p>

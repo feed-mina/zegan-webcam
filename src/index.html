@@ -29,7 +29,7 @@
   .back { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-weight: 700; text-decoration: none; }
   .back:hover { border-color: var(--go); } .back:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; } header .back { margin-bottom: 8px; }
   footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
-  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  button { min-height: 44px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
   button:hover { border-color: var(--go); }
   button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
   button.main { background: #8a4f10; border-color: #8a4f10; color: #fff; font-weight: 700; }
@@ -37,16 +37,17 @@
   dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); }
   dialog::backdrop { background: rgb(75 58 36 / .45); }
   dialog h2 { margin: 0; font-size: 18px; } dialog p { margin: 8px 0; } dialog .small { font-size: 13px; opacity: .85; }
-  dialog input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; width: 12em; }
+  dialog input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 6px 10px; width: 12em; }
   dialog div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   #mold { position: absolute; left: 16px; top: 12px; width: 236px; max-height: calc(100% - 24px); overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
   #mold h2 { margin: 0 0 4px; font-size: 15px; } #mold p { margin: 0 0 8px; opacity: .85; }
   #mold label { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 6px; margin: 6px 0; }
-  #mold select, #mold input { font: inherit; color: inherit; width: 100%; accent-color: var(--go); } #mold select { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }
-  #mold input[type=color] { height: 28px; padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #mold select, #mold input { min-height: 44px; font: inherit; color: inherit; width: 100%; accent-color: var(--go); } #mold select { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }
+  #mold input[type=color] { padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   #mold .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } #mold button { padding: 5px 12px; }
   body.green #mold { visibility: hidden; }
-  @media (max-width: 640px) { #mold { left: 8px; width: 190px; padding: 8px; font-size: 12px; } #mold label { grid-template-columns: 1fr; gap: 1px; } #side { width: 128px; right: 8px; padding: 6px; } .m { grid-template-columns: 1fr; gap: 1px; } header { padding: 10px 12px 0; } }
+  /* 핸드폰: 고르는 칸은 얼굴을 가리지 않게 그림 아래에 둔다. 다 들어가지 않으면 화면을 아래로 민다. 안내 글은 두 줄 자리를 늘 비워 둬서, 글이 바뀔 때 그림의 크기가 달라지지 않게 한다 */
+  @media (max-width: 640px) { html, body { height: auto; } body { min-height: 100vh; min-height: 100dvh; } main { display: flex; flex-direction: column; flex: 1 0 auto; } #clay { flex: 1 0 220px; height: 0; min-height: 220px; } main:has(> section:not([hidden])) #clay { flex-basis: 300px; } #hint { position: static; order: 1; min-height: 3em; } #mold { position: static; order: 2; width: auto; max-height: none; margin: 8px 8px 0; } #knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } #mold label { grid-template-columns: 1fr; gap: 0; margin: 3px 0; } #side { width: 128px; right: 8px; padding: 6px; } .m { grid-template-columns: 1fr; gap: 1px; } header { padding: 10px 12px 0; } }
 </style>
 </head>
 <body>
