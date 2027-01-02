@@ -2,19 +2,21 @@ import { createCameraSource } from './camera-source.js';
 import { createAuxPose } from './aux-pose.js';
 import { createFrameSync } from './sync.js';
 import { calibratePair } from './calibration.js';
+import { createFusionView } from './fusion-view.js';
 
 export function connectStudioCameras({ primary, isSample, media = navigator.mediaDevices, onPair = () => {}, onReset = () => {} }) {
   const $ = id => document.getElementById(id);
   const list = $('studio_camera_select'), start = $('studio_camera_start'), refresh = $('studio_camera_refresh'), stop = $('studio_camera_stop'), recognize = $('studio_pose_start'), status = $('studio_camera_status');
   const stateName = { idle:'꺼짐', opening:'준비 중', running:'작동 중', error:'오류', lost:'연결 끊김' };
   let error = '', choicesFor = '', calibration = null, lastAux = null, primarySeq = 0, lastPair = null, note = '';
+  const fusion = createFusionView({canvas:$('studio_fusion_canvas'),status:$('studio_fusion_status')});
   const sync = createFrameSync(), input = $('studio_calibration_json'), apply = $('studio_calibration_apply'), clear = $('studio_calibration_clear'), syncStatus = $('studio_sync_status');
-  function resetCalibration() { calibration = null; lastAux = null; lastPair = null; sync.reset({primary:0,aux:0}); onReset(); note = ''; }
+  function resetCalibration() { calibration = null; lastAux = null; lastPair = null; sync.reset({primary:0,aux:0}); fusion.reset(); onReset(); note = ''; }
   function push(frame) {
     if (!calibration || !primaryId() || pose.info().state !== 'running') return;
     const expected = calibration.sizes[frame.sourceId];
     if (frame.width !== expected[0] || frame.height !== expected[1]) { resetCalibration(); note = '카메라 해상도가 변경되었습니다. 다시 보정하세요.'; render(); return; }
-    const pair = sync.push(frame); if (pair) { lastPair = pair; onPair(pair, calibration.cameras); } render();
+    const pair = sync.push(frame); if (pair) { lastPair = pair; fusion.pair(pair, calibration.cameras); onPair(pair, calibration.cameras); } render();
   }
   const primaryId = () => !isSample() && primary.srcObject?.getVideoTracks?.()[0]?.readyState === 'live' ? primary.srcObject.getVideoTracks()[0].getSettings().deviceId : '';
   const pose = createAuxPose({ onChange: () => { const f = pose.latest(); if (f && f !== lastAux) { lastAux = f; push(f); } if (pose.info().state !== 'running' && calibration) resetCalibration(); render(); } });
@@ -64,7 +66,7 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
   stop.onclick = end;
   recognize.onclick = async () => { error = ''; try { await pose.start(); } catch { error = '보조 자세 인식 모델을 시작하지 못했습니다.'; render(); } };
   // The primary tracker owns its stream; never stop it here.
-  const check = () => { if (!primaryId() || (choicesFor && choicesFor !== primaryId())) { if (camera.info().state !== 'idle') end(); choicesFor = ''; } render(); };
+  const check = () => { if (!primaryId() || (choicesFor && choicesFor !== primaryId())) { if (camera.info().state !== 'idle') end(); choicesFor = ''; } fusion.render(); render(); };
   // Primary stream start is asynchronous; do not depend on the camera button alone.
   let timer = setInterval(check, 1000);
   window.addEventListener('pagehide', () => { end(); clearInterval(timer); });
