@@ -298,7 +298,7 @@ def main(argv=None):
     print(f"다듬었어요: 점 {info['points']:,}개\n방 크기: 가로 {s['w']:.2f}m, 세로 {s['d']:.2f}m, 높이 {s['h']:.2f}m\n캐릭터 자리: 둘레 {t['gap']:.2f}m 가 비어 있어요")
     if found: print(f'찾은 가구: {len(found)}개')
     for n in info['notes']: print('확인해 주세요:', n)
-    print(f'그림으로 확인: {Path(o.out) / "room.png"}\n화면으로 보기: npm run room 을 켜고 "내 방"을 누르세요'); return 0
+    print(f'그림으로 확인: {Path(o.out) / "room.png"}\n화면으로 보기: npm run room 을 켜고 "방"을 누른 뒤 "내 방"을 고르세요'); return 0
 
 
 if __name__ == '__main__': sys.exit(main())
