@@ -7,7 +7,7 @@ import { demoAt } from './demo.js';
 import { createFaceId, SAMPLES } from './face-id.js';
 import { createGnm } from './gnm.js';
 import { createMe, SHOTS } from './me.js';
-import { showRoomLink } from './to-room.js';
+import { wayBack } from './door/back.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = {
@@ -73,7 +73,7 @@ const faceId = createFaceId({
 });
 
 // ── 나 닮은 캐릭터: 한 번 재서 빚고, 움직임은 병아리와 같은 길로 받는다 ──
-let readText = '', shown = 'chick', cast = null;
+let readText = '', shown = 'chick', cast = null, atRoom = false;
 const me = createMe({
   video: $('webcam'), loadSegmenter: tracker.loadSegmenter,
   onRead({ state, count, kept }) {
@@ -93,8 +93,10 @@ function show(who) {                         // 'chick' 또는 'person'. 사람�
 function showMold() {
   const busy = me.reading || !!readText;
   $('knobs').hidden = shown !== 'person' || busy;
-  $('read').textContent = busy ? '그만 읽기' : me.look ? '다시 읽기' : '내 모습 읽기';
-  $('moldText').textContent = busy ? '정면을 보면 저절로 재요. 모자와 마스크는 벗어 주세요.' : me.look ? '아래에서 바꾸면 바로 다시 빚어요.' : '정면 얼굴을 10번 재서 얼굴형, 눈, 머리 길이, 색을 숫자로 읽어요. 사진은 남기지 않아요.';
+  $('read').textContent = busy ? '그만 읽기' : me.look ? '내 모습 다시 읽기' : '내 모습 읽기';
+  // 나를 읽는 단추는 방의 "나"에 하나만 둔다. 읽은 숫자는 같은 브라우저에서 함께 쓴다. 파일로 내려받아 연 판에는 방이 없어서 여기서 읽는다
+  $('read').hidden = atRoom; $('go_read').hidden = !atRoom;
+  $('moldText').textContent = busy ? '정면을 보면 저절로 재요. 모자와 마스크는 벗어 주세요.' : me.look ? '아래에서 바꾸면 바로 다시 빚어요.' : atRoom ? '방의 "나"에서 내 모습을 한 번 읽으면 여기서도 나 닮은 캐릭터를 빚어요.' : '정면 얼굴을 10번 재서 얼굴형, 눈, 머리 길이, 색을 숫자로 읽어요. 사진은 남기지 않아요.';
   const wish = me.wish, cloth = me.look && '#' + person.plan(me.look, wish).color.cloth.toString(16).padStart(6, '0');
   for (const k of ['hair', 'bangs', 'amount', 'tone']) $('k_' + k).value = String(wish[k]);
   for (const k of ['wave', 'glasses']) $('k_' + k).value = wish[k] ? '1' : '';
@@ -129,7 +131,7 @@ function showWho() {
   $('who').hidden = !faceId.person;
   if (faceId.person) $('who').textContent = faceId.info.state === '못 켬' ? '얼굴 비교 도구를 못 켰어요' : faceId.verdict === 'me' ? `알아봤어요: ${faceId.person.name}` : faceId.verdict === 'other' ? '모르는 얼굴이에요' : '누구인지 보는 중';
 }
-function showMe() { $('me').textContent = faceId.learning || learnText ? '그만 익히기' : faceId.person ? `내 얼굴: ${faceId.person.name}` : '내 얼굴 알려 주기'; showWho(); }
+function showMe() { $('me').textContent = faceId.learning || learnText ? '그만 익히기' : faceId.person ? `부를 이름: ${faceId.person.name}` : '이름 불러 주기'; showWho(); }
 
 function hello(act, t) {           // 반기는 동안에는 화면 오른쪽 팔을 흔들고 귀를 까딱인다. 모르는 사람이면 고개만 갸웃한다
   if (puzzled) return { ...act, head: { ...act.head, tilt: 0.3 }, ears: 0.05 };
@@ -167,7 +169,7 @@ const scene = {
 function setCam(on) {
   mode = on ? 'cam' : 'idle';
   $('cam').textContent = on ? '웹캠 끄기' : '웹캠 켜기';
-  press('cam', on); $('side').hidden = !on; $('center').hidden = !on; $('me').hidden = !on; $('bars').hidden = !on;
+  press('cam', on); $('side').hidden = $('center').hidden = $('me').hidden = $('bars').hidden = !on;
   if (on) showMe(); else { stopReading(); faceId.cancel(); faceId.left(); learnText = ''; hintUntil = helloUntil = 0; who = null; owed = false; showHint(); }
   if (on) press('demo', false);
 }
@@ -210,11 +212,8 @@ $('center').onclick = () => tracker.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); tracker.setArms(on); };
 if (gnm) { $('gnm').hidden = false; tracker.setGnm(true); }
 $('gnm').onclick = () => { const on = $('gnm').getAttribute('aria-pressed') !== 'true'; press('gnm', on); tracker.setGnm(on); };
+$('bars').onclick = () => { const on = $('bars').getAttribute('aria-pressed') !== 'true'; press('bars', on); $('bars_box').hidden = !on; };      // 표정을 얼마나 읽었는지 보여 주는 막대. 켤 때만 나온다
 $('green').onclick = () => { const on = document.body.classList.toggle('green'); press('green', on); };
-// 표정 막대는 켤 때만 보인다. 꺼 두면 웹캠 그림과 빠르기 글만 남아서 병아리를 덜 가린다
-$('bars').onclick = () => { const on = $('bars').getAttribute('aria-pressed') !== 'true'; press('bars', on); $('side').dataset.bars = on ? '1' : '0'; };
-// 3D 방이 함께 있는 곳에서는 "방으로" 단추를 보여 준다 (방의 "나" 서랍에 있는 병아리 카드로 들어온 길을 되돌아간다)
-showRoomLink($('toroom'));
 
 // 문제가 생겼을 때 붙여 넣어 알려 줄 수 있는 짧은 상태 글. 영상이나 얼굴 정보는 들어가지 않는다
 export const report = () => [
@@ -244,6 +243,7 @@ setInterval(() => {
 }, 500);
 
 hint = HINTS.off; showHint(); if (me.on) show('person'); else showMold();
+wayBack($('back'), () => { atRoom = true; showMold(); });
 export const ready = mountStage({ scene, canvas: $('clay'), note: $('note'), clear: true, pixelRatio: 1.5, maxPixels: 9e5 })
   .then((s) => { stage = s; s.play(); return s; })
   .catch((error) => { stageError = String(error?.message || error); $('note').textContent = '3D 화면을 띄우지 못했어요. 브라우저 설정의 "그래픽 가속 사용"을 켜고 다시 열어 주세요'; });

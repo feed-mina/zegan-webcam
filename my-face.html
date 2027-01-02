@@ -1,28 +1,6 @@
 <!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%0A%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%233b2417%22%2F%3E%0A%3Cpath%20fill%3D%22%23f8c272%22%20d%3D%22M16%2016%204%2022V10l12-6z%22%2F%3E%0A%3Cpath%20fill%3D%22%23e2933b%22%20d%3D%22M16%2016V4l12%206v12z%22%2F%3E%0A%3Cpath%20fill%3D%22%23b9472f%22%20d%3D%22m16%2016%2012%206-12%206-12-6z%22%2F%3E%0A%3Ccircle%20cx%3D%2216%22%20cy%3D%2213.4%22%20r%3D%222.9%22%20fill%3D%22%23fff8ee%22%2F%3E%0A%3Cpath%20fill%3D%22%23fff8ee%22%20d%3D%22M13%2024.2v-4.4a3%203%200%200%201%206%200v4.4a3%201.5%200%200%201-6%200z%22%2F%3E%0A%3C%2Fsvg%3E">
-<title>내 3D 얼굴은 3D 방으로 옮겼어요</title>
-<style>
-  :root { --ink: #46331f; --card: #fffaf0; --line: #d9d3bf; --go: #8a4f10; }
-  * { box-sizing: border-box; } html, body { min-height: 100%; margin: 0; }
-  body { display: grid; place-items: center; padding: 24px; background: linear-gradient(#dfe7f3, #f6f1f5); color: var(--ink); font: 16px/1.6 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
-  main { max-width: 520px; padding: 24px 28px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); } h1 { margin: 0 0 8px; font-size: 22px; } p { margin: 0 0 14px; } .small { margin: 0; font-size: 14px; }
-  .go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--go); color: #fff; font-weight: 700; text-decoration: none; } .go:focus-visible { outline: 3px solid #d9860f; outline-offset: 2px; }
-</style>
-</head>
-<body>
-<main>
-  <h1>내 3D 얼굴은 3D 방으로 옮겼어요</h1>
-  <p>내 얼굴을 3D로 빚어 보던 이 화면은 <b>3D 방</b>의 <b>나</b> 서랍에 있는 <b>3D 나</b>로 합쳤어요. 점토와 그물로 보기, 돌려 보기, 얼굴 3D 파일 저장도 거기에 있어요.</p>
-  <p><a class="go" href="room.html#me">3D 방 열기</a></p>
-  <p class="small">열리지 않으면 이 파일과 같은 폴더에 <b>room.html</b>이 있는지 봐 주세요. 없으면 room.html을 내려받아 크롬이나 엣지로 열고 <b>나</b>를 눌러 주세요.</p>
-</main>
-<script>
-// 서버에 함께 올려 둔 곳에서는 room.html 이 곁에 있는지 보고 바로 넘어간다. 더블클릭으로 연 파일에서는 곁에 있는지 알 길이 없어서, 위의 단추를 눌러서 간다
-if (location.protocol !== 'file:') fetch('room.html', { method: 'HEAD' }).then((r) => { if (r.ok) location.replace('room.html#me'); }).catch(() => {});
-</script>
-</body>
-</html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%0A%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%233b2417%22%2F%3E%0A%3Cpath%20fill%3D%22%23f8c272%22%20d%3D%22M16%2016%204%2022V10l12-6z%22%2F%3E%0A%3Cpath%20fill%3D%22%23e2933b%22%20d%3D%22M16%2016V4l12%206v12z%22%2F%3E%0A%3Cpath%20fill%3D%22%23b9472f%22%20d%3D%22m16%2016%2012%206-12%206-12-6z%22%2F%3E%0A%3Ccircle%20cx%3D%2216%22%20cy%3D%2213.4%22%20r%3D%222.9%22%20fill%3D%22%23fff8ee%22%2F%3E%0A%3Cpath%20fill%3D%22%23fff8ee%22%20d%3D%22M13%2024.2v-4.4a3%203%200%200%201%206%200v4.4a3%201.5%200%200%201-6%200z%22%2F%3E%0A%3C%2Fsvg%3E">
+<title>방으로 합쳤어요</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eef2ee;color:#1d2b26;font:17px/1.6 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}main{max-width:520px;margin:0 auto;padding:32px 20px}h1{margin:0 0 16px;font-size:28px;line-height:1.2}p{margin:0 0 20px}a{color:inherit}.go{display:block;min-height:54px;padding:12px 16px;border-radius:14px;background:#17634a;color:#fff;font-weight:700;text-align:center;text-decoration:none}.small{margin-top:20px;font-size:15px}:focus-visible{outline:3px solid #e39a1d;outline-offset:2px}</style></head>
+<body><main><h1>“내 3D 얼굴” 화면은 3D 방으로 합쳤어요</h1><p>하던 일은 모두 3D 방의 “나” 안에 있어요.</p><a class="go" href="room.html#face">3D 방 열기</a><p class="small">이 파일만 내려받았다면, 방 파일도 같은 폴더에 내려받아 주세요: <a href="https://github.com/feed-mina/zegan-webcam/blob/main/room.html">room.html</a></p></main>
+<script>if (location.protocol.startsWith('http')) location.replace(document.querySelector('.go').href)</script></body></html>

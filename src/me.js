@@ -9,7 +9,7 @@ const KEY = 'clay-me-look', FACE_NEAR = 0.16;
 export const WISH = { amount: 1, hair: 'auto', bangs: 'auto', wave: false, glasses: false, tone: 0, cloth: '', dye: 'auto' };
 
 export function createMe({ video, loadSegmenter, onRead, makeCanvas = () => document.createElement('canvas') }) {
-  let segmenter = null, shots = null, started = 0, last = -1e9, canvas = null, state = '';
+  let segmenter = null, loading = null, shots = null, started = 0, last = -1e9, canvas = null, state = '';
   const info = { state: '꺼짐', error: '' };
   const stored = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.look?.eyeHigh ? s : null; } catch { return null; } };
   let mine = stored();
@@ -32,11 +32,12 @@ export function createMe({ video, loadSegmenter, onRead, makeCanvas = () => docu
     get wish() { return { ...WISH, ...mine?.wish }; },
     get on() { return !!mine?.on; },
     get reading() { return !!shots; },
+    /** 머리카락과 옷을 나눠 보는 도구를 받는다. 받는 중에 다시 불러도 한 번만 받는다 */
     async ready() {
       if (segmenter) return;
       info.state = '받는 중';
-      try { segmenter = await loadSegmenter(); info.state = '켜짐'; info.error = ''; }
-      catch (error) { info.state = '못 켬'; info.error = String(error?.message || error); throw error; }
+      try { segmenter = await (loading ||= loadSegmenter()); info.state = '켜짐'; info.error = ''; }
+      catch (error) { info.state = '못 켬'; info.error = String(error?.message || error); throw error; } finally { loading = null; }
     },
     start() { shots = []; started = 0; last = -1e9; tell('look'); },
     cancel() { shots = null; },

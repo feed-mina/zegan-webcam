@@ -32,7 +32,7 @@ py -3.12 -m venv .venv
 # 3. 웹캠 없이 방향과 속도 확인하기 (처음에는 모델을 받아요)
 .venv/Scripts/python gnm/server.py --check
 
-# 4. 켜기. 그다음 크롬에서 http://localhost:8000 (3D 병아리) 또는 http://localhost:8000/clay (찰흙 병아리) 또는 http://localhost:8000/anime (애니메이션 캐릭터, anime/README.md 먼저) 열기
+# 4. 켜기. 그다음 크롬에서 http://localhost:8000 (3D 병아리) 또는 http://localhost:8000/clay (찰흙 병아리) 또는 http://localhost:8000/room (3D 방. 캐릭터 파일은 anime/README.md 대로 먼저 만들기) 열기
 .venv/Scripts/python gnm/server.py
 ```
 
@@ -47,7 +47,7 @@ py -3.12 -m venv .venv
 | 3D 병아리의 표정 | 얼굴 점 70개가 무표정에서 몇 mm 움직였는지로 표정을 만들어요. 눈동자 방향은 못 읽어요 | 같은 점 70개를 써요 |
 | 속도 | 실시간을 노렸어요 | 그래픽 카드가 없으면 뚝뚝 끊길 수 있어요. `--gpu` 를 함께 붙여 볼 수 있어요 |
 
-화면 아래 **GNM으로 읽기** 단추를 끄면 원래 방법으로 바뀌어서, 둘을 바로 견줘 볼 수 있어요. 켜져 있는 동안에는 MediaPipe 얼굴 모델을 받지도 않아요. 서버가 꺼지면 저절로 원래 방법으로 이어 가요.
+**GNM으로 읽기**를 끄면 (병아리 둘은 화면 아래에, 3D 방은 **나** 안에 있어요) 원래 방법으로 바뀌어서, 둘을 바로 견줘 볼 수 있어요. 켜져 있는 동안에는 MediaPipe 얼굴 모델을 받지도 않아요. 서버가 꺼지면 저절로 원래 방법으로 이어 가요.
 
 ## 처음 받은 코드와 다르게 한 것
 

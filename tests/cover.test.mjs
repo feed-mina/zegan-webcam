@@ -58,7 +58,7 @@ function launch(exe, folder) {
 }
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다', { timeout: 420_000 }, async (t) => {
+test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다', { timeout: 480_000 }, async (t) => {
   const exe = browser(); if (!exe) return t.skip('크롬이나 엣지를 찾지 못해서 건너뛰어요. 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 주세요');
   // 화면을 내주는 작은 서버: 내 컴퓨터에서 켰을 때처럼 방송 프로그램은 있다고 답하고(방송 단추가 보인다), 캐릭터 파일과 찍어 둔 방은 없다
   const page = await make('src/room'), server = http.createServer((req, res) => { const at = req.url.split('?')[0]; if (at === '/room') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page); } if (at === '/live/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ready: false, where: 'home', hasKey: false, state: 'off' })); } res.writeHead(404); res.end(); });
@@ -156,6 +156,13 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     assert.notEqual(await run(`getComputedStyle(document.getElementById('open_me')).animationName`), 'none', '가리키는 단추는 깜박인다');
     await tap('open_room'); assert.equal(await run(`document.querySelectorAll('.nudge').length`), 0, '서랍을 열면 끼어들지 않는다'); await tap('theme-forest'); assert.equal(await run(`localStorage.getItem('room-steps')`), '001', '방을 바꾸면 세 번째 걸음을 마친 것이다'); await key('Escape', 27);
     await run(`localStorage.setItem('room-first', '2000-01-01')`); await say('Page.reload'); await nap(500); assert.ok(await arrive()); await nap(1500); assert.notEqual(await run(`document.getElementById('hint').textContent`), STEPS[0].solo, '다음 날에는 알려 주지 않는다'); assert.equal(await run(`document.querySelectorAll('.nudge').length`), 0);
+    // 8. 방으로 합친 옛 화면에서 넘어오면 새 자리가 열리고, 주소 끝의 이름은 지운다 (새로고침할 때마다 서랍이 열리지 않게). 나를 읽는 단추는 "나" 안에 하나뿐이다
+    for (const [name, drawers, word] of [['near', [], /"애니메이션 캐릭터" 화면은/], ['face', ['drawer_me'], /"내 3D 얼굴" 화면은/], ['me', ['drawer_me'], null]]) {
+      await say('Page.navigate', { url: 'about:blank' }); await nap(300); await say('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/room#${name}` }); assert.ok(await arrive(), name + ' 로 열리지 않았다'); await nap(1000);
+      assert.deepEqual(await open(), drawers, name); assert.equal(await run('location.pathname + location.hash'), '/room', name); const told = await run(`document.getElementById('hint').textContent`); if (word) assert.match(told, word); else assert.doesNotMatch(told, /합쳤어요/);
+    }
+    const mine = (await shown()).map((b) => b.id); for (const id of ['body3d', 'link_soft', 'link_clay', 'read']) assert.ok(mine.includes(id), id); for (const id of ['toon', 'like', 'big', 'turn', 'turn_side']) assert.ok(!mine.includes(id), id + ' 는 캐릭터 파일이 없고 방에 아무도 없으면 나오지 않는다');
+    assert.deepEqual(await run(`[...document.querySelectorAll('button, a')].filter((e) => /읽기/.test(e.textContent)).map((e) => e.id)`), ['go_me', 'read', 'gnm'], '나를 읽는 단추는 하나다 (메뉴의 설명 글과 GNM 으로 읽기 스위치는 읽는 방법일 뿐이다)'); assert.deepEqual(await run(`['link_soft', 'link_clay', 'go_lab'].map((id) => new URL(document.getElementById(id).href).pathname)`), ['/3d', '/clay', '/depth']);
     assert.deepEqual(wrong, [], '화면에서 오류가 났다');
     t.diagnostic(`덮는 넓이: 658×585 웹캠 끔 ${off.cover}%, 웹캠 켬 ${on.cover}%, 가장 긴 알림 ${long.cover}% / 390×844 ${phone.cover}% / 1440×810 ${wide.cover}% (늘 보이는 단추 ${on.buttons}개)`);
     t.diagnostic(`손을 떼고 5초 뒤: 658×585 ${calm.cover}% / 390×844 ${calmPhone.cover}% / 1440×810 ${calmWide.cover}% (단추 ${calm.buttons}개, 웹캠 켜짐 표시만 남음)`);

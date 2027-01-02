@@ -5,10 +5,10 @@
  * 글자와 단추는 모두 HTML 이다. 방송에는 그림판(#view)만 나가므로 여기 있는 것은 방송에 섞이지 않는다.
  */
 
-/** 서랍 이름 → 그 서랍이 열려 있다고 알려 줄 단추. 설정과 실험실은 메뉴에서 들어가므로 메뉴 단추가 맡는다 */
-export const DRAWERS = { menu: 'menu', set: 'menu', lab: 'menu', me: 'open_me', room: 'open_room' };
+/** 서랍 이름 → 그 서랍이 열려 있다고 알려 줄 단추. 설정은 메뉴에서 들어가므로 메뉴 단추가 맡는다 */
+export const DRAWERS = { menu: 'menu', set: 'menu', me: 'open_me', room: 'open_room' };
 /** 메뉴의 줄 → 여는 서랍 */
-const GO = { go_room: 'room', go_me: 'me', go_set: 'set', go_lab: 'lab', back_set: 'menu', back_lab: 'menu' };
+const GO = { go_room: 'room', go_me: 'me', go_set: 'set', back_set: 'menu' };
 
 /** 글을 쓰거나 고르는 칸 안에서는 자판을 가로채지 않는다 */
 export const typing = (el) => !!el && (!!el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName || '') || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit)$/.test(el.type || 'text')));
@@ -102,23 +102,16 @@ export function firstDay({ today, read = () => null, write = () => {} }) {
   return { get step() { return open() ? done.indexOf(false) : -1; }, pass(n) { if (!open() || done[n] !== false) return false; done[n] = true; write('room-steps', done.map((d) => (d ? '1' : '0')).join('')); return done.includes(false) ? true : 'done'; } };
 }
 
-/* ---------- 보는 거리와 돌려 보기 ---------- */
-/** 보는 거리: 방 전체, 가까이(윗몸), 얼굴. 옛 캐릭터 화면의 "얼굴 보기"와 내 3D 얼굴 화면의 크게 보기가 "얼굴"로 왔다 */
-export const VIEWS = ['far', 'near', 'face'];
-/** 돌려 보기 단추(front, side, back)를 눌렀을 때 갈 각도(도). 옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다. now 는 지금 각도 */
+/** 열린 칸이 화면의 왼쪽에 붙어 있는지. 좁은 창에서는 오른쪽에 붙은 칸도 절반을 넘게 차지하므로, 가운데가 아니라 양쪽에 남은 자리로 가른다 */
+export const onLeft = (side, W) => side.left < W - side.right;
+
+/* ---------- 돌려 보기 ---------- */
+/** 앞모습(front), 옆모습(side), 뒷모습(back) 단추를 눌렀을 때 갈 각도(도). 옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다. now 는 지금 각도 */
 export const turnBy = (name, now) => (name === 'front' ? 0 : name === 'back' ? 180 : now === 90 ? -90 : 90);
 /** 지금 각도(도)에 불이 들어올 단추: 앞(0), 옆(±90), 뒤(±180). 그 사이면 '' */
 export const turnName = (deg) => (deg === 0 ? 'front' : Math.abs(deg) === 90 ? 'side' : Math.abs(deg) === 180 ? 'back' : '');
-/** 얼굴 보기에서 얼굴이(둘이면 두 얼굴이) 가로로 다 들어오려면 카메라가 물러나야 하는 거리(m). fov: 세로 시야각(도), aspect: 그림의 가로세로 비 */
-export const faceFar = (fov, aspect, two = false) => (two ? 0.7 : 0.21) / (Math.tan(fov * Math.PI / 360) * aspect);
-/** 제자리에서 확대해 볼 때(서재) 같은 것이 다 들어오는 세로 시야각(도). far: 눈에서 캐릭터까지의 거리(m) */
-export const faceWide = (far, aspect, two = false) => 2 * Math.atan((two ? 0.7 : 0.21) / (far * aspect)) * 180 / Math.PI;
-/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 막대의 값 그대로 가므로 −180 에서 180 으로는 한 바퀴를 돈다.
- * 1초에 한 바퀴보다 빨리 돌지 않는다: 1초에 15번쯤 그리는 PC 에서 한 그림에 40~60도씩 성큼성큼 넘어가던 것을 24도 아래로 고르게 한다 */
+/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 1초에 한 바퀴보다 빨리 돌지 않는다: 1초에 15번쯤 그리는 PC 에서도 한 그림에 24도 아래로 고르게 돈다 */
 export const easeTurn = (now, want, dt, quick = false) => { const left = want - now; return quick || Math.abs(left) < 1e-3 ? want : now + Math.sign(left) * Math.min(Math.abs(left) * (1 - Math.exp(-dt * 8)), 2 * Math.PI * dt); };
-
-/** 열린 칸이 화면의 왼쪽에 붙어 있는지. 좁은 창에서는 오른쪽에 붙은 칸도 절반을 넘게 차지하므로, 가운데가 아니라 양쪽에 남은 자리로 가른다 */
-export const onLeft = (side, W) => side.left < W - side.right;
 
 /* ---------- 말풍선 ---------- */
 /**
@@ -126,16 +119,22 @@ export const onLeft = (side, W) => side.left < W - side.right;
  * head: 화면에서 머리 꼭대기의 자리(px). w, h: 말풍선 크기. free: 말풍선이 있어도 되는 범위 { left, right, top, bottom }. blocks: 피할 네모들.
  * 돌려주는 값: { x: 말풍선 가운데, y: 말풍선의 아래 끝, tail: 꼬리를 가운데에서 옮길 거리 }.
  * 피할 때는 꼬리가 머리에 닿을 만큼만 옆으로 비키고, 그럴 수 없을 때만 아래로 내려간다. 아래로 내려가면 얼굴을 가리기 때문이다.
+ * 그래도 이마보다 아래를 가리게 되면 턱 밑으로 옮긴다. 얼굴을 크게 볼 때나 서랍이 위쪽을 막을 때 그렇게 된다. chin: 화면에서 턱의 높이(px).
+ * under: 바로 전에 턱 밑에 있었는지. 고개를 끄덕일 때마다 위아래로 오가지 않게 한다. 턱 밑에 있으면 돌려주는 값에도 under 가 붙는다.
  * 자리가 모자라도 숨기지 않는다. 카메라를 쓸 수 없다는 알림도 이 말풍선으로 나오기 때문이다. 그럴 때는 범위의 왼쪽 위에 붙인다.
  */
-export function bubble({ head, w, h, free, blocks = [] }) {
+export function bubble({ head, w, h, free, blocks = [], chin = NaN, under = false }) {
   let x = Math.round(Math.max(free.left + w / 2, Math.min(free.right - w / 2, head.x))), y = Math.round(Math.max(free.top + h, Math.min(free.bottom, head.y - 10)));
   const hits = (b, at) => at - w / 2 < b.right + 6 && at + w / 2 > b.left - 6 && y - h < b.bottom + 6 && y > b.top - 6, clash = (at) => blocks.some((b) => hits(b, at));
   if (clash(x)) {
     const beside = blocks.flatMap((b) => [Math.floor(b.left - 6 - w / 2), Math.ceil(b.right + 6 + w / 2)]).filter((at) => at - w / 2 >= free.left && at + w / 2 <= free.right && Math.abs(at - head.x) <= w / 2 + 24 && !clash(at)).sort((p, q) => Math.abs(p - head.x) - Math.abs(q - head.x))[0];
     if (beside !== undefined) x = beside; else for (const b of blocks) if (hits(b, x)) y = Math.round(b.bottom + 6 + h);
   }
-  return { x, y, tail: Math.round(Math.max(20 - w / 2, Math.min(w / 2 - 20, head.x - x))) };
+  const tail = (at) => Math.round(Math.max(20 - w / 2, Math.min(w / 2 - 20, head.x - at)));
+  if (y > head.y + (chin - head.y) * (under ? 0.15 : 0.3) && chin + 14 + h <= free.bottom) {
+    const was = y, at = Math.round(Math.max(free.left + w / 2, Math.min(free.right - w / 2, head.x))); y = Math.round(chin + 14 + h); if (!clash(at)) return { x: at, y, tail: tail(at), under: true }; y = was;
+  }
+  return { x, y, tail: tail(x) };
 }
 
 /* ---------- 방 카드의 작은 그림 ---------- */

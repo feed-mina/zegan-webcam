@@ -119,7 +119,15 @@ test('둘이 나란히 서면, 카메라가 가장 많이 움직인 순간에도
     const { position, target, fov = 34 } = placeFor(kind, shot, { info, tall, two: true }), camera = new PerspectiveCamera(fov, 16 / 9, 0.1, 60), [sx, sz] = spots[kind], turn = Math.atan2(position.x - sx, position.z - sz); camera.position.copy(position); camera.lookAt(target); camera.updateMatrixWorld(); let wide = 0;
     for (let t = 0; t < 70; t += 0.5) swaying(camera, target, t, kind, shot, () => { for (const { x } of [one, two]) for (const edge of [-0.11, 0.11]) { const p = new Vector3((x + edge) * Math.cos(turn) + sx, 1.36 * tall, -(x + edge) * Math.sin(turn) + sz).project(camera); wide = Math.max(wide, Math.abs(p.x), Math.abs(p.y)); } }); assert.ok(wide < 1, `${kind} ${shot} ${tall} ${wide.toFixed(2)}`);
   }
-  const far = (two) => { const { position, target } = placeFor('home', 'face', { two }); return position.distanceTo(target); }; assert.ok(far(true) > far(false) * 1.3, '얼굴 구도는 둘일 때 물러난다'); for (const shot of ['bust', 'room']) assert.deepEqual(placeFor('home', shot, { two: true }), placeFor('home', shot));
+  const far = (two) => { const { position, target } = placeFor('home', 'face', { two }); return position.distanceTo(target); }; assert.ok(far(true) > far(false) * 1.3, '얼굴 구도는 둘일 때 물러난다'); assert.deepEqual(placeFor('home', 'face', { aspect: 16 / 9 }), placeFor('home', 'face'), '방송 그림의 비율이 처음 값이다'); for (const shot of ['bust', 'room']) assert.deepEqual(placeFor('home', shot, { two: true }), placeFor('home', shot));
+});
+test('방 화면의 얼굴 보기는 창이 좁고 길어도 얼굴이, 둘이면 두 얼굴이 옆으로 잘리지 않는다', async () => {
+  const { placeFor } = await load('../src/live/shots.js'), info = { size: { w: 3.2, d: 2.8, h: 2.4 }, spot: { x: 0.4, z: 0.3 } }, spots = { home: [0.35, 0.6], scan: [0.4, 0.3] };
+  for (const kind in spots) for (const aspect of [0.46, 0.75, 1.12, 1.78, 2.4]) for (const two of [false, true]) for (const tall of [1, 1.09, 1.2]) {
+    const { position, target } = placeFor(kind, 'face', { info, tall, two, aspect }), camera = new PerspectiveCamera(34, aspect, 0.1, 60), [sx, sz] = spots[kind], turn = Math.atan2(position.x - sx, position.z - sz); camera.position.copy(position); camera.lookAt(target); camera.updateMatrixWorld();
+    for (const x of two ? [-0.5, 0.5] : [0]) for (const edge of [-0.11, 0.11]) for (const y of [1.27, 1.56]) { const p = new Vector3((x + edge) * Math.cos(turn) + sx, y * tall, -(x + edge) * Math.sin(turn) + sz).project(camera); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${kind} ${aspect} ${two ? '둘' : '하나'} ${tall}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`); }
+  }
+  for (const two of [false, true]) for (const aspect of [0.46, 1.12, 1.78]) assert.ok(placeFor('seat', 'face', { two, aspect }).fov <= 34, '그려 둔 서재보다 넓게 보지 않는다');
 });
 test('방송 칸이 찾는 이름표는 모두 방 화면에 있다', () => { const html = fs.readFileSync(path.join(here, '../src/room/index.html'), 'utf8'), ids = new Set([...html.matchAll(/id="(\w+)"/g)].map((m) => m[1])), code = ['../src/live/live.js', '../src/room/app.js'].map((f) => fs.readFileSync(path.join(here, f), 'utf8')).join(''); for (const [, id] of code.matchAll(/\$\('(\w+)'\)/g)) assert.ok(ids.has(id), id); });
 

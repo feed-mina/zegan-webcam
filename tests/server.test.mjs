@@ -35,6 +35,14 @@ test('비밀번호를 넣으면 들어가려던 화면으로 가고, 우리 화�
   for (const bad of ['https://evil.example/', '//evil.example', '/x', 'constructor', '__proto__', '/room?x=1', '']) assert.equal((await enter({ password, next: bad })).headers.get('location'), '/room', bad);
   const wrong = await enter({ password: 'wrong', next: '/phone' }); assert.equal(wrong.status, 401); assert.match(await wrong.text(), /name="next" value="\/phone"/); const odd = await (await enter({ password: 'wrong', next: '"><script>' })).text(); assert.match(odd, /name="next" value="\/room"/); assert.doesNotMatch(odd, /<script>/);
 });
+test('방으로 합친 옛 주소는 방 안의 새 자리로 이어지고, 비밀번호를 넣기 전에 왔어도 그 자리로 간다', async () => {
+  const enter = (fields) => call('/login', { method: 'POST', body: new URLSearchParams(fields), headers: { 'X-Forwarded-For': '6.6.6.6' } }), h = { headers: { Cookie: (await login(password, '6.6.6.6')).headers.get('set-cookie').split(';')[0] } };
+  for (const [at, to] of [['/anime', '/room#near'], ['/me', '/room#face']]) {
+    const door = await call(at); assert.equal(door.status, 200); assert.equal((await door.text()).match(/name="next" value="([^"]*)"/)?.[1], at); assert.equal((await enter({ password, next: at })).headers.get('location'), at);
+    const r = await call(at, h); assert.deepEqual([r.status, r.headers.get('location'), await r.text()], [302, to, '']); assert.equal((await call(at + '?x=1', h)).headers.get('location'), to);
+  }
+  for (const [at, from] of [['/3d', 'src/soft'], ['/clay', 'src'], ['/depth', 'src/depth'], ['/phone', 'src/phone'], ['/live', 'src/room']]) assert.equal(await (await call(at, h)).text(), 'page ' + from, at + ' 는 그대로 열린다');
+});
 test('받은 방을 다듬어 바꾸고, 처음 파일은 지우고, 실패하면 지난 방을 남긴다', async () => {
   const h = { headers: { Cookie: (await login(password)).headers.get('set-cookie').split(';')[0] } }, post = (q, body) => call('/scan/upload?' + q, { ...h, method: 'POST', body });
   assert.equal((await post('kind=exe', 'x')).status, 400); assert.equal((await post('kind=ply', 'x'.repeat(1001))).status, 413); let open; gate = new Promise((ok) => { open = ok; });

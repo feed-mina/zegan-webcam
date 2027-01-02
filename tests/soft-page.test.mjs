@@ -44,7 +44,7 @@ test('웹캠을 켜면 표정과 든 손을 따라 한다', async () => {
   els.whole.onclick(); await live(900); picture('smile'); els.whole.onclick(); on.shot = calm; on.body = false;
 });
 test('내 얼굴로: 열 번 재서 숫자만 남기고, 지우면 사라진다', async () => {
-  els.mine.onclick(); assert.equal(els.read.hidden, false); on.parts = false; await els.read.onclick(); assert.match(els.hint.textContent, /인터넷/); on.parts = true;
+  els.mine.onclick(); assert.equal(els.read.hidden, false); assert.equal(els.read.textContent, '내 모습 읽기'); assert.equal(els.go_read.hidden, true, '파일로 연 판에는 방이 없어서 여기서 읽는다'); on.parts = false; await els.read.onclick(); assert.match(els.hint.textContent, /인터넷/); on.parts = true;
   await els.read.onclick(); await live(9500); assert.equal(on.cut, 10, els.hint.textContent); const text = kept.get('clay-me-look'); assert.ok(text.length < 1200); assert.doesNotMatch(text, /data:|landmarks|rgba/); assert.equal(els.knobs.hidden, false);
   els.k_hair.value = 'bob'; els.k_hair.onchange(); await live(300); picture('mine'); els.erase.onclick(); assert.equal(kept.size, 0); assert.equal(els.chick.attrs['aria-pressed'], 'true');
 });
