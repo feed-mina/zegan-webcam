@@ -1,15 +1,19 @@
 /* 화면: 핸드폰으로 방을 한 바퀴 찍어 점을 모으고, 서버로 보내 3D 방으로 다듬게 한다. 서버로는 점만 보낸다. 영상 저장을 켰을 때만 영상을 내 Cloudinary 로 바로 올린다. */
-import { handOver, isPhone, showDesk } from './desk.js'; import { able, shoot } from './eye.js'; import { ENOUGH } from './floor.js'; import { createFilm } from './film.js'; import { guide } from './round.js'; import { sendFile } from './send.js'; import { findThings, NAMES, note } from './spot.js';
+import { handOver, isPhone, showDesk, toChrome } from './desk.js'; import { able, shoot } from './eye.js'; import { ENOUGH } from './floor.js'; import { createFilm } from './film.js'; import { guide } from './round.js'; import { sendFile } from './send.js'; import { findThings, NAMES, note } from './spot.js';
 const $ = (id) => document.getElementById(id), LEAST = 20000;
 let shot = null, last = {}, file = null, sending = false, film = null, clips = null, pushing = false, places = [];
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 const say = (text, bad) => { $('say').textContent = text; $('say').classList.toggle('bad', !!bad); };
 const steps = (name) => { for (const id of ['ready', 'check', 'wait', 'done']) $(id).hidden = id !== name; };
+/** 찍기 단추 바로 위에 알린다. 핸드폰에서는 아래쪽 글(#say)이 화면 밖에 있을 때가 많다 */
+const warn = (text) => { $('no').textContent = text; $('no').hidden = false; };
+/** 크롬이 아닌 안드로이드 브라우저면 이 화면을 크롬으로 여는 단추를 보인다. 보였으면 true */
+const offer = () => { const link = toChrome(navigator, location.href); $('chrome').hidden = !link; if (link) $('chrome').href = link; return !!link; };
 
 $('start').onclick = async () => {
-  $('start').disabled = true; say('');
+  $('start').disabled = true; say(''); $('no').hidden = $('chrome').hidden = true;
   try { shown = {}; shownAt = 0; $('left').hidden = $('right').hidden = true; $('tip').hidden = false; $('tip').textContent = '시작하는 중이에요…'; $('num').textContent = ''; $('stop').style.setProperty('--done', '0%'); $('live').hidden = false; film = $('film').checked && !$('filmrow').hidden ? createFilm() : null; clips = null; $('clip').hidden = true; shot = await shoot({ overlay: $('live'), tell, ended, film }); }
-  catch (error) { $('live').hidden = true; last.wrong = String(error?.message || error); say(error?.name === 'NotAllowedError' ? '카메라와 AR 허용이 필요해요. 다시 누르고 허용을 골라 주세요.' : 'AR 촬영을 시작하지 못했어요. "상태 복사"를 눌러 알려 주세요.', true); }
+  catch (error) { $('live').hidden = true; last.wrong = String(error?.message || error); warn(error?.name === 'NotAllowedError' ? '카메라와 AR 허용이 필요해요. 다시 누르고 허용을 골라 주세요.' : offer() ? '이 브라우저에서는 찍기를 시작하지 못했어요. 크롬으로 열어 주세요.' : 'AR 촬영을 시작하지 못했어요. 맨 아래 "상태 복사"를 눌러 알려 주세요.'); }
   $('start').disabled = false;
 };
 $('stop').onclick = () => shot?.stop();
@@ -24,7 +28,7 @@ function tell(s) {
 async function ended({ cloud, colored, floor, ground, album }) {
   $('live').hidden = true; steps('wait'); $('work').textContent = '모은 점을 정리하는 중이에요…'; await new Promise((ok) => setTimeout(ok, 60)); const made = cloud.ply(2); last.kept = made.points; last.flip = cloud.flip;
   if (film) { const now = new Date(), two = (n) => String(n).padStart(2, '0'), when = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`, place = $('place').value; const files = await film.finish({ flip: cloud.flip, place: places.find((p) => p.id === place)?.name, when }).catch((e) => { last.filmWrong = String(e?.message || e); return []; }); last.filmWrong ||= film.wrong; clips = files.length ? { files, place, when, sent: 0, done: 0 } : null; }
-  if (made.points < LEAST) { file = null; steps('ready'); return say(`점이 ${made.points.toLocaleString()}개뿐이라 방을 만들기에 모자라요. 벽, 바닥, 가구를 1~2분 더 천천히 찍어 주세요.`, true); }
+  if (made.points < LEAST) { file = null; steps('ready'); return warn(`점이 ${made.points.toLocaleString()}개뿐이라 방을 만들기에 모자라요. 벽, 바닥, 가구를 1~2분 더 천천히 찍어 주세요.`); }
   $('work').textContent = '침대나 의자 같은 물건을 알아보는 중이에요…'; last.looked = album.shots.length; const things = await findThings(album, cloud.flip).catch((e) => { last.thingsWrong = String(e?.message || e); return []; }); last.things = things.map((t) => t.kind).join(); album.shots.length = 0; if (things.length) made.file = note(made.file, things);
   file = { body: new Blob([made.file]), kind: 'ply', floor }; last.floor = floor; last.ground = +ground.toFixed(1); $('low').hidden = ground >= ENOUGH; steps('check'); $('sum').textContent = `점 ${made.points.toLocaleString()}개를 모았어요 (${(made.file.length / 1e6).toFixed(1)}MB).${colored ? '' : ' 카메라 색을 받지 못해 회색 방이 돼요.'}${things.length ? ` 알아본 물건: ${[...new Set(things.map((t) => NAMES[t.kind]))].join(', ')}.` : ''}${clips ? ` 영상은 ${mb(size(clips))}MB예요.` : film ? ' 영상은 만들지 못했어요. "상태 복사"를 눌러 알려 주세요.' : ''}`; say('');
 }
@@ -90,6 +94,6 @@ async function shelf(pick) {
   $('rooms').replaceChildren(...places.flatMap((p) => [...head(p), ...rooms.filter((r) => r.place === p.id).map(row)]));
 }
 $('place').onchange = () => store('phone-place', $('place').value); $('film').onchange = () => store('phone-film', $('film').checked ? '1' : ''); shelf();
-$('copy').onclick = async () => { const text = JSON.stringify({ page: 'phone', agent: navigator.userAgent, xr: !!navigator.xr, blocked: $('no').textContent, ...last }); try { await navigator.clipboard.writeText(text); say('복사했어요. 대화에 붙여 넣어 주세요.'); } catch { say(text); } };
+$('copy').onclick = async () => { const text = JSON.stringify({ page: 'phone', agent: navigator.userAgent, xr: !!navigator.xr, blocked: $('no').textContent, ...last }); try { await navigator.clipboard.writeText(text); $('copy').textContent = '복사했어요. 대화에 붙여 넣어 주세요'; setTimeout(() => { $('copy').textContent = '상태 복사'; }, 2500); } catch { say(text); } };
 // 이 기기로 못 찍으면: 핸드폰에서는 까닭을 보이고, 컴퓨터에서는 그 대신 핸드폰으로 넘어갈 QR 그림과 안내 한 줄을 보인다 (desk.js). 파일 올리기와 지난 방 목록은 어디서나 쓴다
-able().then((why) => { const to = handOver({ why, mobile: isPhone(navigator), url: location.href }), desk = to?.kind === 'desk'; $('no').textContent = why; $('no').hidden = !why || desk; $('start').disabled = !!why; if (desk) last.qr = showDesk({ body: document.body, box: $('tophone'), picture: $('qr'), line: $('toline') }, to); });
+able().then((why) => { const to = handOver({ why, mobile: isPhone(navigator), url: location.href }), desk = to?.kind === 'desk'; $('no').textContent = why; $('no').hidden = !why || desk; $('start').disabled = !!why; if (desk) last.qr = showDesk({ body: document.body, box: $('tophone'), picture: $('qr'), line: $('toline') }, to); else if (why) offer(); });

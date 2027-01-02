@@ -78,7 +78,7 @@ const me = createMe({
   video: $('webcam'), loadSegmenter: tracker.loadSegmenter,
   onRead({ state, count, kept }) {
     readText = READ[state] ? `${READ[state]} (${count}/${SHOTS})` : '';
-    if (state === 'done') { show('person'); say(kept ? '다 읽었어요. 왼쪽에서 머리 모양과 옷 색을 바꿔 보세요' : '다 읽었어요. 저장이 막혀 있어서 창을 닫으면 잊어요'); }
+    if (state === 'done') { show('person'); say(kept ? '다 읽었어요. 머리 모양과 옷 색을 바꿔 보세요' : '다 읽었어요. 저장이 막혀 있어서 창을 닫으면 잊어요'); }
     if (state === 'stuck') say('정면 얼굴을 다 재지 못했어요. 밝은 곳에서 정면을 보고 다시 눌러 주세요');
     if (state === 'broken') say('모습을 재지 못했어요. "상태 복사"를 눌러 알려 주세요');
     showMold(); showHint();
