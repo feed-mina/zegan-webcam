@@ -1,3 +1,4 @@
+import { WIZARD_PRESETS } from './wizard-controls.js';
 import { connectStudioCameras } from '../studio/cameras-panel.js';
 /* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 3D 방 전체와 방송용 정면 구도를 함께 가진 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. 따로 있던 애니메이션 캐릭터 화면과 내 3D 얼굴 화면은 "나" 서랍(read.js, whole/panel.js)으로 합쳤다. 5초 동안 손을 떼면 그 단추들도 숨고, 웹캠이 켜져 있다는 표시만 남는다. 방 안의 모니터, 창문, 캐릭터도 단추라서 누르면 방송, 방, 나가 열린다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'; import { VRMUtils } from '@pixiv/three-vrm';
@@ -89,11 +90,17 @@ $('light').onclick = () => setLight(!light);
 
 /* ---------- 테마 ---------- */
 /** 지금 테마가 쓰는 장면: 코드로 만든 방, 앉아서 보는 자리, 폰으로 찍은 방 */
+const magicUi = () => { const s=seat.wizardState(); $('wizard_light').value=s.preset; for(const k of ['candles','books','orb'])press('wizard_'+k,s[k]); };
+for(const [id,label] of Object.entries(WIZARD_PRESETS))$('wizard_light').add(new Option(label,id));
+$('wizard_light').onchange=()=>{seat.setLighting($('wizard_light').value);renderer.shadowMap.needsUpdate=true;magicUi();};
+for(const k of ['candles','books','orb'])$('wizard_'+k).onclick=()=>{seat.toggleMagic(k);magicUi();};
+$('wizard_reset').onclick=()=>{seat.resetMagic();renderer.shadowMap.needsUpdate=true;magicUi();};
+magicUi();
 const place3d = () => (seated() ? seat : scanned() ? scan : home), dressLive = () => live?.dress(seated() ? 'seat' : scanned() ? 'scan' : 'home', place3d().scene, ALL[theme].page);
 /** 캐릭터를 불러오거나 서재를 짓는 동안 화면 가운데에 한 줄로 알린다. 짓는 동안에는 캐릭터를 어둠 속에 세워 두지 않는다 */
 function showWait() { const wait = building && seated(); stand.visible = !wait; $('hint').hidden = wait; if (!arrived) return; $('msg').hidden = !wait; $('msg').textContent = wait ? '서재를 짓는 중이에요…' : ''; }
 function setTheme(id, now) {
-  const was = place3d(); theme = id; const is = place3d(); if (shot === 'overview' && !seated()) { shot = 'room'; before = null; } else if (was !== is && seated() && !live && shot === 'room' && !before) shot = 'overview'; if (is === seat && !seat.study) building = true; showWait();
+  const was = place3d(); theme = id; const is = place3d(); $('wizard_controls').hidden = !seated(); if (shot === 'overview' && !seated()) { shot = 'room'; before = null; } else if (was !== is && seated() && !live && shot === 'room' && !before) shot = 'overview'; if (is === seat && !seat.study) building = true; showWait();
   if (is === home) home.setTheme(id, now || still || was !== home); else is.load(scanned() ? FOV : undefined).then(() => scanned() && tidyRoom()).catch((error) => { console.warn(error); problem = '배경을 띄우지 못함: ' + String(error?.message || error); }).finally(() => { if (is === seat) { building = false; showWait(); renderer.shadowMap.needsUpdate = true; } });
   if (now || was !== is) { stand.position.set(...(seated() ? [0, 0, 0] : scanned() ? [scan.info.spot.x, 0.01, scan.info.spot.z] : SPOT)); (is === home ? home.room : is.scene).add(stand); renderer.shadowMap.needsUpdate = true; resize(); nameNear(); showHint(); }
   dressLive(); whole.self = ALL[id].self ?? 1;
