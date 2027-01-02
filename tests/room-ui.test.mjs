@@ -1,7 +1,8 @@
 // 방 화면의 메뉴와 서랍: 서랍이 한 번에 하나만 열리는지, Esc 로 닫히고 열었던 단추로 돌아가는지, 말풍선이 서랍과 단추를 비켜 서는지,
+// 5초 동안 손을 떼면 단추가 숨고 움직이면 돌아오는지, 처음 온 날에만 세 걸음을 알려 주는지,
 // 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { DRAWERS, bubble, connectUi, picture, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js';
+import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, firstDay, picture, raised, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js';
 const here = import.meta.dirname, html = fs.readFileSync(path.join(here, '../src/room/index.html'), 'utf8'), app = fs.readFileSync(path.join(here, '../src/room/app.js'), 'utf8');
 
 /* ---------- 서랍 ---------- */
@@ -38,6 +39,96 @@ test('글을 쓰거나 고르는 칸을 알아본다', () => {
 });
 test('되돌릴 수 없는 일은 정한 시간 안에 두 번 눌러야 한다', () => {
   let t = 0; const sure = twice(8000, () => t); assert.equal(sure(), false); t = 7999; assert.equal(sure(), true); assert.equal(sure(), false, '한 번 하고 나면 처음부터'); t += 8001; assert.equal(sure(), false, '늦게 누르면 처음부터'); t += 10; assert.equal(sure(), true);
+});
+
+/* ---------- 손을 떼면 단추 숨기기 ---------- */
+/** 가짜 창과 가짜 시계. pass(ms): 시간을 보낸다. fire(이름, 값): 창에서 일이 일어난다. move(): 마우스를 새 자리로 옮긴다 */
+function idle({ ms = 5000, busy = () => false } = {}) {
+  const heard = {}, seen = []; let t = 0, timers = [], id = 0, n = 0;
+  const rest = connectRest({ ms, busy, onChange: (hidden, bare) => seen.push([hidden, bare]), listen: (name, f) => (heard[name] ||= []).push(f), set: (f, d) => { timers.push({ id: ++id, at: t + d, f }); return id; }, clear: (x) => { timers = timers.filter((w) => w.id !== x); }, now: () => t });
+  const pass = (d) => { const end = t + d; for (let next; (next = timers.filter((w) => w.at <= end).sort((a, b) => a.at - b.at)[0]);) { t = next.at; timers = timers.filter((w) => w !== next); next.f(); } t = end; };
+  const fire = (name, e = {}) => { const ev = { target: { tagName: 'BODY' }, stopped: false, kept: false, preventDefault() { this.stopped = true; }, stopPropagation() { this.kept = true; }, ...e }; for (const f of heard[name] || []) f(ev); return ev; };
+  return { rest, seen, pass, fire, heard, move: () => fire('pointermove', { screenX: ++n, screenY: 7 }), same: () => fire('pointermove', { screenX: n, screenY: 7 }), key: (key, code = '', more = {}) => fire('keydown', { key, code, ...more }) };
+}
+test('5초 동안 손을 떼면 단추가 숨고, 움직이거나 누르면 바로 돌아온다. 처음 건드리기 전에는 숨기지 않는다', () => {
+  const w = idle(); w.pass(600_000); assert.equal(w.rest.hidden, false, '막 들어온 사람의 단추는 숨기지 않는다'); assert.deepEqual(w.seen, []);
+  w.move(); w.pass(4999); assert.equal(w.rest.hidden, false); w.pass(1); assert.equal(w.rest.hidden, true); assert.deepEqual(w.seen, [[true, false]]);
+  w.move(); assert.equal(w.rest.hidden, false, '움직이면 바로'); assert.deepEqual(w.seen.at(-1), [false, false]);
+  // 움직일 때마다 처음부터 다시 센다
+  w.pass(3000); w.move(); w.pass(4999); assert.equal(w.rest.hidden, false); w.pass(1); assert.equal(w.rest.hidden, true);
+  // 단추가 사라지면서 브라우저가 알리는 "제자리 움직임"은 움직인 것이 아니다. 자리가 바뀌어야 돌아온다
+  w.same(); assert.equal(w.rest.hidden, true); w.move(); assert.equal(w.rest.hidden, false);
+  // 화면에서의 자리를 늘 0 으로만 알려 주는 브라우저에서도, 창 안의 자리가 바뀌면 움직인 것이다
+  const zero = idle(); zero.fire('pointermove', { screenX: 0, screenY: 0, clientX: 10, clientY: 10 }); zero.pass(5000); assert.equal(zero.rest.hidden, true); zero.fire('pointermove', { screenX: 0, screenY: 0, clientX: 10, clientY: 10 }); assert.equal(zero.rest.hidden, true); zero.fire('pointermove', { screenX: 0, screenY: 0, clientX: 11, clientY: 10 }); assert.equal(zero.rest.hidden, false);
+  // 누르기, 휠, 자판, 초점 옮기기도 모두 "건드린 것"이다
+  for (const [name, e] of [['pointerdown', {}], ['wheel', {}], ['keydown', { key: 'a', code: 'KeyA' }], ['keydown', { key: 'Tab', code: 'Tab' }], ['focusin', {}], ['click', {}]]) { w.pass(5000); assert.equal(w.rest.hidden, true, name); w.fire(name, e); assert.equal(w.rest.hidden, false, name + ' 로 돌아온다'); w.fire('pointerup'); w.pass(1000); }
+  assert.ok(['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'click', 'wheel', 'focusin', 'keydown'].every((name) => w.heard[name]?.length === 1), Object.keys(w.heard).join());
+  assert.equal(idle({ ms: 1200 }).rest.bare, false); const quick = idle({ ms: 1200 }); quick.move(); quick.pass(1200); assert.equal(quick.rest.hidden, true, '기다리는 시간을 바꿀 수 있다');
+});
+test('서랍이나 방송 칸이 열려 있으면 숨기지 않고, 닫히면 그때부터 다시 센다', () => {
+  let open = true; const w = idle({ busy: () => open }); w.move(); w.pass(60_000); assert.equal(w.rest.check(), false, '열려 있는 동안'); assert.deepEqual(w.seen, []);
+  open = false; assert.equal(w.rest.check(), false, '닫히자마자 숨기지 않는다'); w.pass(4999); assert.equal(w.rest.hidden, false); w.pass(1); assert.equal(w.rest.hidden, true);
+  // 숨어 있는데 무언가 열리면 바로 보여 준다
+  open = true; assert.equal(w.rest.check(), false); assert.deepEqual(w.seen.at(-1), [false, false]); w.key('h', 'KeyH'); assert.equal(w.rest.bare, false, '열려 있을 때는 H 로 숨기지 않는다'); open = false; w.rest.check(); w.pass(5000); assert.equal(w.rest.hidden, true);
+  // 한 번도 건드리지 않았으면, 방을 다 불러온 뒤에도 세지 않는다
+  let loading = true; const fresh = idle({ busy: () => loading }); fresh.rest.check(); loading = false; fresh.rest.check(); fresh.pass(60_000); assert.equal(fresh.rest.hidden, false);
+});
+test('숨어 있을 때 시작한 누르기는 단추를 보여 주기만 하고, 보이지 않던 단추를 누르지 않는다', () => {
+  const w = idle(); w.move(); w.pass(5000); assert.equal(w.rest.hidden, true);
+  w.fire('pointerdown'); assert.equal(w.rest.hidden, false); w.pass(150); w.fire('pointerup'); let click = w.fire('click'); assert.deepEqual([click.stopped, click.kept], [true, true], '그 누르기가 만든 click 은 버린다');
+  w.fire('pointerdown'); w.fire('pointerup'); click = w.fire('click'); assert.deepEqual([click.stopped, click.kept], [false, false], '보이는 단추는 평소처럼 눌린다');
+  // 숨어 있을 때 방을 끌어 돌렸다면(click 이 없다), 잠시 뒤 자판으로 누르는 것은 막지 않는다
+  w.pass(5000); w.fire('pointerdown'); w.pass(2000); w.fire('pointerup'); w.pass(401); click = w.fire('click'); assert.equal(click.kept, false);
+  // 손가락을 오래 대고 있다 떼도 버린다
+  w.pass(5000); assert.equal(w.rest.hidden, true); w.fire('pointerdown'); w.pass(3000); w.fire('pointercancel'); w.fire('pointerup'); click = w.fire('click'); assert.equal(click.kept, true);
+  // 자판: 숨어 있을 때의 Enter 와 스페이스는 보여 주기만 한다. 다른 글쇠는 막지 않는다
+  for (const key of ['Enter', ' ']) { w.pass(5000); assert.equal(w.rest.hidden, true); const e = w.key(key); assert.equal(e.stopped, true, key); assert.equal(w.rest.hidden, false); assert.equal(w.key(key).stopped, false, '보일 때는 막지 않는다'); }
+  w.pass(5000); assert.equal(w.key('Tab', 'Tab').stopped, false, 'Tab 은 단추를 보여 주고 다음 단추로 간다'); assert.equal(w.rest.hidden, false);
+});
+test('H 를 누르면 움직여도 단추를 숨긴 채로 두고, 다시 H 나 Esc, Tab, Enter, 스페이스를 누르면 돌아온다', () => {
+  const w = idle(); w.key('h', 'KeyH'); assert.deepEqual([w.rest.hidden, w.rest.bare], [true, true]); assert.deepEqual(w.seen, [[true, true]]);
+  w.move(); w.fire('pointerdown'); w.fire('wheel'); w.key('a', 'KeyA'); w.key('Shift', 'ShiftLeft'); w.pass(60_000); assert.equal(w.rest.bare, true, '움직이거나 다른 글쇠를 눌러도 그대로');
+  w.key('ㅗ', 'KeyH'); assert.deepEqual([w.rest.hidden, w.rest.bare], [false, false], '한글 자판이어도 같은 글쇠다'); assert.deepEqual(w.seen.at(-1), [false, false]);
+  for (const [key, stopped] of [['Escape', false], ['Tab', false], ['Enter', true], [' ', true]]) { w.key('H', 'KeyH'); assert.equal(w.rest.bare, true, key); const e = w.key(key); assert.equal(w.rest.hidden, false, key + ' 로 돌아온다'); assert.equal(e.stopped, stopped, key); }
+  // 다른 일에 쓰는 글쇠와 함께 누르거나, 누르고 있어 되풀이되는 것, 글을 쓰거나 고르는 칸 안에서는 가로채지 않는다
+  for (const more of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { repeat: true }, { target: { tagName: 'INPUT', type: 'text' } }, { target: { tagName: 'SELECT' } }, { target: { tagName: 'TEXTAREA' } }]) { w.key('h', 'KeyH', more); assert.equal(w.rest.bare, false, JSON.stringify(more)); }
+  // 저절로 숨은 뒤에 H 를 누르면 화면만 보기로 바뀐다. 서랍을 열 때(show)는 화면만 보기를 끝낸다
+  w.move(); w.pass(5000); assert.deepEqual([w.rest.hidden, w.rest.bare], [true, false]); w.key('h', 'KeyH'); assert.deepEqual([w.rest.hidden, w.rest.bare], [true, true]); assert.deepEqual(w.seen.slice(-2), [[true, false], [true, true]]);
+  w.rest.show(); assert.deepEqual([w.rest.hidden, w.rest.bare], [false, false]); w.pass(5000); assert.deepEqual([w.rest.hidden, w.rest.bare], [true, false], '그 뒤로는 다시 5초를 센다');
+});
+test('새 안내가 단추를 가리키면 숨은 단추를 다시 보여 주고, 그때부터 다시 센다', () => {
+  const w = idle(); w.rest.stir(); w.pass(60_000); assert.equal(w.rest.hidden, false, '한 번도 건드리지 않았으면 세지 않는다');
+  w.move(); w.pass(5000); assert.equal(w.rest.hidden, true); w.rest.stir(); assert.equal(w.rest.hidden, false); w.pass(4999); assert.equal(w.rest.hidden, false); w.pass(1); assert.equal(w.rest.hidden, true);
+  w.move(); w.pass(4900); w.rest.stir(); w.pass(4900); assert.equal(w.rest.hidden, false, '보이는 중에 안내가 나오면 그때부터 5초'); w.pass(100); assert.equal(w.rest.hidden, true);
+  w.key('h', 'KeyH'); w.rest.stir(); assert.equal(w.rest.bare, true, '화면만 보기에서는 나오지 않는다');
+});
+
+/* ---------- 처음 온 날의 세 걸음 ---------- */
+test('처음 온 날에만 세 걸음을 알려 주고, 순서를 바꿔 해도 마친 것으로 친다', () => {
+  const store = {}, memo = { read: (k) => store[k] ?? null, write: (k, v) => { store[k] = v; } };
+  const first = firstDay({ today: '2027-01-02', ...memo }); assert.equal(first.step, 0); assert.equal(store['room-first'], '2027-01-02', '처음 온 날을 적어 둔다');
+  assert.equal(first.pass(2), true, '방부터 바꿔도 된다'); assert.equal(first.step, 0); assert.equal(store['room-steps'], '001'); assert.equal(first.pass(2), false, '이미 마친 걸음');
+  assert.equal(first.pass(0), true); assert.equal(first.step, 1);
+  // 같은 날 다시 열면 남은 걸음부터 이어진다
+  const again = firstDay({ today: '2027-01-02', ...memo }); assert.equal(again.step, 1); assert.equal(again.pass(1), 'done', '셋을 다 마쳤다'); assert.equal(again.step, -1); assert.equal(store['room-steps'], '111'); assert.equal(again.pass(0), false);
+  assert.equal(firstDay({ today: '2027-01-02', ...memo }).step, -1, '다 마친 날에는 다시 알려 주지 않는다');
+  // 다음 날부터는 마치지 않았어도 알려 주지 않는다
+  const half = { 'room-first': '2027-01-02', 'room-steps': '100' }, next = firstDay({ today: '2027-01-03', read: (k) => half[k] ?? null, write: (k, v) => { half[k] = v; } }); assert.equal(next.step, -1); assert.equal(next.pass(1), false); assert.deepEqual(half, { 'room-first': '2027-01-02', 'room-steps': '100' });
+  // 적어 둘 수 없는 브라우저에서도 그대로 쓴다
+  const blind = firstDay({ today: '2027-01-02' }); assert.equal(blind.step, 0); assert.equal(blind.pass(0), true); assert.equal(blind.pass(1), true); assert.equal(blind.pass(2), 'done'); assert.equal(blind.step, -1);
+});
+test('손 흔들기 걸음: 아래팔이 위를 향하면 손을 든 것이고, 팔을 못 읽어도 8초 뒤에는 넘어간다', () => {
+  const down = { up: [0.30, -0.95, 0.06], fore: [0.10, -0.97, 0.22] }, wave = { up: [0.55, -0.70, 0.45], fore: [0.12, 0.95, 0.28] };
+  assert.equal(raised({ armL: down, armR: down }), false, '두 팔을 내리고 있다'); assert.equal(raised({ armL: wave, armR: down }), true); assert.equal(raised({ armL: down, armR: wave }), true, '어느 팔이든');
+  assert.equal(raised({ armL: { up: [1, 0, 0], fore: [0.98, 0.2, 0] }, armR: down }), false, '옆으로 뻗은 팔은 든 것이 아니다');
+  assert.equal(raised({}), false, '팔을 읽지 못했다'); assert.equal(raised(null), false); assert.equal(raised({ armL: {} }), false);
+  assert.match(app, /waved > 8 \|\| \(waved > 1\.5 && raised\(value\)\)/);
+});
+test('세 걸음은 웹캠 켜기, 손 흔들기, 방 바꾸기이고, 가리키는 단추가 화면에 있다', () => {
+  assert.equal(STEPS.length, 3); assert.match(STEPS[0].text, /웹캠 켜기/); assert.match(STEPS[1].text, /손을 흔들어/); assert.match(STEPS[2].text, /방/); assert.match(STEPS_DONE, /5초/);
+  assert.deepEqual(STEPS.map((s) => s.at), ['cam', '', 'open_room']); assert.equal(STEPS[0].soloAt, 'open_me'); for (const id of ['cam', 'open_me', 'open_room']) assert.ok(buttons(block('dock')).includes(id), id);
+  for (const text of [...STEPS.flatMap((s) => [s.text, s.solo].filter(Boolean)), STEPS_DONE]) assert.ok(text.length <= 36, '말풍선 두세 줄 안에 들어가는 길이: ' + text);
+  assert.match(html, /#dock button\.nudge\{[^}]*animation:nudge/); assert.match(app, /const coach = firstDay\(\{ today: new Date\(\)\.toLocaleDateString\('sv'\), \.\.\.memo \}\)/);
 });
 
 /* ---------- 말풍선 ---------- */
@@ -103,4 +194,18 @@ test('방송 칸이 옮겨 가는 것들은 서랍 밖의 제자리에 있고, �
   assert.match(html, /<video id="webcam"[^>]*hidden><\/video><i id="camdot"/, '빨간 점은 웹캠 그림 바로 뒤에 있어야 함께 보이고 함께 숨는다'); assert.match(html, /#webcam\[hidden\]\+#camdot\{display:none\}/);
   // 예시 인물은 카메라가 아니다. 빨간 점을 끄고 "예시"라고 적는다
   assert.match(html, /body\.sample #camdot::before\{display:none\}/); assert.match(app, /classList\.toggle\('sample', show\); \$\('cam_mark'\)\.textContent = show \? '예시' : ''/);
+});
+test('손을 떼면 숨는 것과 남는 것: 단추와 웹캠 그림은 숨고, 웹캠이 켜져 있다는 표시와 오류 안내는 남는다', () => {
+  const rule = /\nbody\.rest ([^{]*)\{opacity:0;pointer-events:none;transition:opacity \.45s\}/.exec(html); assert.ok(rule, '숨기는 규칙'); const hidden = rule[1].split(',body.rest ');
+  assert.deepEqual(hidden, ['#menu', '#dock', '#webcam', '#camdot', '#tags', '#pair', '#hint:not(.keep)']);      // 방 이름(#mood), 불러오는 중(#msg), 물건 이름(#tag), 서랍, 방송 칸은 숨기지 않는다
+  assert.doesNotMatch(html, /body\.rest[^{]*\{[^}]*(visibility:hidden|display:none)/, '자리는 남겨 둔다. 그래야 Tab 으로 다음 단추에 갈 수 있고, 웹캠 그림이 숨어도 얼굴 읽기가 이어진다');
+  // 웹캠 그림이 숨으면 "웹캠 켜짐" 표시가 대신 남는다. 웹캠이 꺼져 있거나 예시 인물일 때는 없다
+  assert.match(html, /<video id="webcam"[^>]*hidden><\/video><i id="camdot" aria-hidden="true"><b id="cam_mark"><\/b><\/i><i id="camrest" aria-hidden="true">웹캠 켜짐<\/i>/);
+  assert.match(html, /\n#camrest\{[^}]*opacity:0;visibility:hidden\}/); assert.match(html, /body\.rest #camrest\{opacity:1;visibility:visible;transition:opacity \.45s\}/); assert.match(html, /#webcam\[hidden\]~#camrest,body\.sample #camrest\{display:none\}/);
+  // 움직임 줄이기: 스르르 없이 바로 바꾸고, 깜박이지 않는다
+  const still = /@media\(prefers-reduced-motion:reduce\)\{([^{]*)\{transition:none\}#dock button\.nudge\{animation:none\}\}/.exec(html); assert.ok(still, '움직임 줄이기 규칙'); for (const what of [...hidden, '#camrest']) assert.ok(still[1].includes('body.rest ' + what), what);
+  // 숨기지 않을 때: 서랍, 가구 놓기, 방송 칸이 열려 있거나 방을 불러오는 중. 오류 안내와 막 바뀐 글은 말풍선을 남긴다
+  assert.match(app, /connectRest\(\{ busy: \(\) => !!live \|\| !!ui\.open \|\| planning \|\| !\$\('msg'\)\.hidden,/); assert.match(app, /function draw\(dt, t\) \{\n  rest\.check\(\);/);
+  assert.match(app, /const keep = rest\.bare \? grave\(\) : loud\(\) \|\| now < fresh;/); assert.match(app, /const BAD = new Set\(\['denied', 'nocamera', 'busy', 'offline', 'unsupported'\]\)/);
+  assert.match(block('drawer_menu'), /5초 동안 건드리지 않으면 단추가 숨고, 움직이면 돌아와요\.<span class="keys"> 자판의 H 를 누르면/);
 });

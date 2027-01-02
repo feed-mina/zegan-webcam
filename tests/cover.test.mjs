@@ -1,9 +1,10 @@
 // 방 화면에서 단추와 글이 방을 얼마나 덮는지 진짜 크롬(또는 엣지)으로 잰다. 가짜 브라우저로는 크기와 자리를 알 수 없어서, 컴퓨터에 깔린 브라우저를 창 없이 띄워 쓴다.
 // 기준: 658×585 창에서 웹캠을 켰을 때 늘 보이는 단추는 다섯 개(메뉴, 웹캠, 나, 방, 방송)이고, 단추와 글이 덮는 넓이는 15% 아래다.
+// 손을 떼고 5초가 지나면 단추는 하나도 남지 않고, 웹캠이 켜져 있다는 표시만 남아 덮는 넓이가 1% 안팎이 된다. 움직이면 바로 돌아온다.
 // 브라우저를 찾지 못하면 이 시험은 건너뛴다 (서버처럼 브라우저가 없는 곳). 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 준다: CHROME_PATH="C:\...\chrome.exe" npm test
 // 웹캠은 켜지 않는다. 웹캠을 켰을 때의 겉모습(오른쪽 위 그림, 빨간 점, 단추 이름)만 화면이 내놓은 손잡이(__room.setCam)로 만든다.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js';
+import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { STEPS } from '../src/room/ui.js';
 
 /**
  * 덮는 넓이를 재는 함수. "3D 방 UI·UX 고도화 가이드"의 기술 메모에 있는 것 그대로라서, 가이드의 숫자(고치기 전 13개 41.4%)와 바로 견줄 수 있다.
@@ -57,7 +58,7 @@ function launch(exe, folder) {
 }
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다', { timeout: 300_000 }, async (t) => {
+test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다', { timeout: 420_000 }, async (t) => {
   const exe = browser(); if (!exe) return t.skip('크롬이나 엣지를 찾지 못해서 건너뛰어요. 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 주세요');
   // 화면을 내주는 작은 서버: 내 컴퓨터에서 켰을 때처럼 방송 프로그램은 있다고 답하고(방송 단추가 보인다), 캐릭터 파일과 찍어 둔 방은 없다
   const page = await make('src/room'), server = http.createServer((req, res) => { const at = req.url.split('?')[0]; if (at === '/room') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page); } if (at === '/live/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ready: false, where: 'home', hasKey: false, state: 'off' })); } res.writeHead(404); res.end(); });
@@ -73,8 +74,16 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     /** 진짜로 누른다: 그 자리에 다른 것이 덮여 있으면 눌리지 않는다 */
     const tapAt = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await say('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await nap(350); };
     const tap = async (id) => { const r = await run(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })()`); assert.ok(r.w > 0, id + ' 가 보이지 않는다'); await tapAt(r.x, r.y); };
-    const key = async (name, code) => { for (const type of ['keyDown', 'keyUp']) await say('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code }); await nap(350); };
-    await say('Runtime.enable'); await say('Page.enable'); await size(658, 585); await say('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/room` });
+    const key = async (name, code, at = name) => { for (const type of ['keyDown', 'keyUp']) await say('Input.dispatchKeyEvent', { type, key: name, code: at, windowsVirtualKeyCode: code }); await nap(350); };
+    /** 마우스를 움직인다: 단추가 숨어 있었으면 돌아오고, 5초를 처음부터 다시 센다. 부를 때마다 자리를 조금 바꾼다 */
+    let moved = 0; const stir = async (x = 300, y = 240) => { moved++; await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + moved % 5, y }); await nap(120); };
+    const resting = () => run(`document.body.classList.contains('rest')`), look = (id) => run(`(() => { const s = getComputedStyle(document.getElementById(${JSON.stringify(id)})); return { opacity: +s.opacity, visibility: s.visibility, display: s.display, time: s.transitionDuration }; })()`);
+    /** 단추가 숨고 스르르가 끝날 때까지 기다린 뒤 잰다 */
+    const settle = async (most) => { let m = null; for (let i = 0; i < 80; i++) { await nap(250); if (await resting()) { m = await measure(); if (m.buttons === 0 && m.cover <= most) break; } } return m; };
+    // 처음 온 날에만 나오는 세 걸음 안내는 맨 끝에서 따로 본다. 그 앞에서는 다녀간 적이 있는 브라우저로 잰다
+    await say('Runtime.enable'); await say('Page.enable'); const old = await say('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.getItem('room-first') || localStorage.setItem('room-first', '2000-01-01'); } catch {}` });
+    const arrive = async () => { let ok = false; for (let i = 0; i < 480 && !ok; i++) { await nap(250); ok = await run(`!!globalThis.__room && !!document.getElementById('msg') && document.getElementById('msg').hidden`).catch(() => false); } return ok; };
+    await size(658, 585); await say('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/room` });
     // 방이 다 열릴 때까지 기다린다. 이 브라우저가 3D 를 그리지 못하면(그래픽 기능이 꺼진 곳) 잴 수 없으므로 건너뛴다
     let ready = false; for (let i = 0; i < 480 && !ready; i++) { await nap(250); ready = await run(`!!globalThis.__room && !!document.getElementById('msg') && document.getElementById('msg').hidden`).catch(() => false); if (!ready && wrong.some((w) => /WebGL/i.test(w))) return t.skip('이 브라우저는 3D 를 그리지 못해서 건너뛰어요: ' + wrong[0].split('\n')[0]); }
     assert.ok(ready, '방 화면이 열리지 않았다. ' + wrong.join(' / ')); await nap(800);
@@ -103,10 +112,40 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     // 방 이름은 2초 뒤에 사라진다. 사라진 뒤에 다음 것을 잰다
     for (let i = 0; i < 40 && await run(`getComputedStyle(document.getElementById('mood')).visibility`) !== 'hidden'; i++) await nap(250); assert.equal(await run(`getComputedStyle(document.getElementById('mood')).visibility`), 'hidden', '방 이름이 사라지지 않는다');
     // 5. 핸드폰 크기: 서랍은 아래에서 화면 반까지만 올라오고, 웹캠 표시는 그대로 보인다. 넓은 화면에서는 훨씬 덜 덮는다
-    await size(390, 844); const phone = await measure(); assert.equal(phone.buttons, 5); assert.ok(phone.cover < 17, '390×844: ' + JSON.stringify(phone)); await small('핸드폰 크기');
+    await size(390, 844); await stir(200, 300); const phone = await measure(); assert.equal(phone.buttons, 5); assert.ok(phone.cover < 17, '390×844: ' + JSON.stringify(phone)); await small('핸드폰 크기');
     await tap('open_room'); const sheet = await run(`(() => { const r = document.getElementById('drawer_room').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`); assert.ok(sheet.top >= 844 / 2 - 1 && sheet.bottom <= 844 && sheet.left >= 0 && sheet.right <= 390, JSON.stringify(sheet)); for (const id of ['webcam', 'menu']) assert.ok(await top(id), id); await tap('x_room');
-    await size(1440, 810); const wide = await measure(); assert.equal(wide.buttons, 5); assert.ok(wide.cover < 6, '1440×810: ' + JSON.stringify(wide));
+    await size(1440, 810); await stir(); const wide = await measure(); assert.equal(wide.buttons, 5); assert.ok(wide.cover < 6, '1440×810: ' + JSON.stringify(wide));
+    // 6. 손을 떼고 5초 뒤 (가이드 2단계의 기준): 단추는 하나도 남지 않고, 웹캠이 켜져 있다는 표시만 남는다. 움직이면 바로 돌아온다
+    await size(658, 585); await run(`globalThis.__room.note('', 0)`); await stir(); assert.equal(await resting(), false); const began = Date.now(), calm = await settle(1.5);
+    assert.ok(calm && calm.buttons === 0 && calm.cover <= 1.5, '658×585, 손을 뗀 뒤: ' + JSON.stringify(calm)); assert.ok(Date.now() - began >= 4500, '5초가 되기 전에 숨었다');
+    const mark = await look('camrest'); assert.deepEqual([mark.opacity, mark.visibility, mark.display], [1, 'visible', 'flex'], '웹캠이 켜져 있다는 표시는 남는다'); assert.equal(await run(`document.getElementById('camrest').textContent`), '웹캠 켜짐'); assert.ok(await top('camrest'), '웹캠 켜짐 표시가 가려졌다');
+    for (const id of ['menu', 'dock', 'webcam', 'camdot']) { const l = await look(id); assert.equal(l.opacity, 0, id + ' 가 숨지 않았다'); assert.equal(l.time, '0.45s', id + ' 는 스르르 숨는다'); assert.notEqual(l.display, 'none', id); }
+    await stir(); const back = await measure(); assert.equal(back.buttons, 5, '움직이면 바로 돌아온다'); assert.equal((await look('menu')).opacity, 1); assert.equal((await look('camrest')).opacity, 0);
+    // 숨은 단추는 눌리지 않는다: 마우스를 "방" 단추 위에 둔 채 숨은 뒤 제자리에서 누르면 단추만 돌아오고, 한 번 더 눌러야 서랍이 열린다
+    const spot = await run(`(() => { const r = document.getElementById('open_room').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x, y: spot.y });
+    assert.ok(await settle(1.5), '단추 위에 마우스를 두어도 5초 뒤에는 숨는다'); await tapAt(spot.x, spot.y); assert.deepEqual(await open(), [], '보이지 않던 단추가 눌렸다'); assert.equal(await resting(), false);
+    await tapAt(spot.x, spot.y); assert.deepEqual(await open(), ['drawer_room']);
+    // 서랍이 열려 있는 동안에는 숨기지 않는다
+    await nap(5600); assert.equal(await resting(), false, '서랍이 열려 있는데 숨었다'); assert.equal((await measure()).buttons > 0, true); await key('Escape', 27); assert.deepEqual(await open(), []);
+    // 자판: Tab 을 누르면 돌아오고 다음 단추로 간다. H 는 움직여도 숨긴 채로 두고(화면만 보기), 다시 H 를 누르면 돌아온다
+    assert.ok(await settle(1.5)); await key('Tab', 9); assert.equal(await resting(), false, 'Tab 으로 돌아오지 않는다'); assert.equal(await run(`document.activeElement.id`), 'golive');
+    await key('h', 72, 'KeyH'); assert.deepEqual(await run(`[document.body.classList.contains('rest'), globalThis.__room.rest.bare]`), [true, true]); assert.match(await run(`document.getElementById('mood').textContent`), /H 를 누르면/, '돌아오는 법을 알려 준다');
+    await stir(); await stir(); assert.equal(await resting(), true, '화면만 보기에서는 움직여도 나오지 않는다');
+    // 움직임 줄이기를 켠 사람에게는 스르르 없이 바로 바뀐다
+    await say('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); for (const id of ['menu', 'dock', 'webcam', 'camrest']) assert.equal((await look(id)).time, '0s', id); await say('Emulation.setEmulatedMedia', { features: [] });
+    // 핸드폰 크기와 넓은 화면에서도 남는 것은 표시 하나뿐이다 (방 이름 자리에 뜬 안내가 사라진 뒤에 잰다)
+    await size(390, 844); await nap(1400); const calmPhone = await measure(); await size(1440, 810); const calmWide = await measure(); assert.ok(calmPhone.buttons === 0 && calmPhone.cover <= 1.5, '390×844, 손을 뗀 뒤: ' + JSON.stringify(calmPhone)); assert.ok(calmWide.buttons === 0 && calmWide.cover <= 0.6, '1440×810, 손을 뗀 뒤: ' + JSON.stringify(calmWide));
+    await size(658, 585); await key('h', 72, 'KeyH'); assert.deepEqual(await run(`[document.body.classList.contains('rest'), globalThis.__room.rest.bare]`), [false, false], 'H 를 다시 누르면 돌아온다'); assert.equal((await measure()).buttons, 5);
+    // 웹캠을 끄면 표시도 남지 않는다
+    await run(`globalThis.__room.setCam(false)`); await key('h', 72, 'KeyH'); await nap(2400); const dark = await measure(); assert.deepEqual([dark.buttons, dark.cover], [0, 0], '웹캠을 껐는데 남은 것이 있다: ' + JSON.stringify(dark)); await key('h', 72, 'KeyH');
+    // 7. 처음 온 날: 세 걸음을 말풍선으로 알려 주고, 눌러야 할 단추를 가리킨다. 캐릭터 파일이 없는 곳이라 첫 걸음은 "나"이다. 다음 날부터는 알려 주지 않는다
+    await say('Page.removeScriptToEvaluateOnNewDocument', { identifier: old.identifier }); await run(`localStorage.clear()`); await say('Page.reload'); await nap(500); assert.ok(await arrive(), '다시 열리지 않았다'); await nap(1500);
+    assert.equal(await run(`document.getElementById('hint').textContent`), STEPS[0].solo); assert.deepEqual(await run(`[...document.querySelectorAll('.nudge')].map((e) => e.id)`), [STEPS[0].soloAt]); assert.match(await run(`localStorage.getItem('room-first')`), /^\d{4}-\d{2}-\d{2}$/); assert.equal((await measure()).buttons, 5);
+    assert.notEqual(await run(`getComputedStyle(document.getElementById('open_me')).animationName`), 'none', '가리키는 단추는 깜박인다');
+    await tap('open_room'); assert.equal(await run(`document.querySelectorAll('.nudge').length`), 0, '서랍을 열면 끼어들지 않는다'); await tap('theme-forest'); assert.equal(await run(`localStorage.getItem('room-steps')`), '001', '방을 바꾸면 세 번째 걸음을 마친 것이다'); await key('Escape', 27);
+    await run(`localStorage.setItem('room-first', '2000-01-01')`); await say('Page.reload'); await nap(500); assert.ok(await arrive()); await nap(1500); assert.notEqual(await run(`document.getElementById('hint').textContent`), STEPS[0].solo, '다음 날에는 알려 주지 않는다'); assert.equal(await run(`document.querySelectorAll('.nudge').length`), 0);
     assert.deepEqual(wrong, [], '화면에서 오류가 났다');
     t.diagnostic(`덮는 넓이: 658×585 웹캠 끔 ${off.cover}%, 웹캠 켬 ${on.cover}%, 가장 긴 알림 ${long.cover}% / 390×844 ${phone.cover}% / 1440×810 ${wide.cover}% (늘 보이는 단추 ${on.buttons}개)`);
+    t.diagnostic(`손을 떼고 5초 뒤: 658×585 ${calm.cover}% / 390×844 ${calmPhone.cover}% / 1440×810 ${calmWide.cover}% (단추 ${calm.buttons}개, 웹캠 켜짐 표시만 남음)`);
   } finally { await chrome.close(); server.close(); server.closeAllConnections?.(); try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* 브라우저가 늦게 닫혀 임시 폴더가 남아도 시험 결과와는 상관없다 */ } }
 });

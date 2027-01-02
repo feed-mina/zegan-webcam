@@ -1,11 +1,13 @@
-/* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
+/* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. 5초 동안 손을 떼면 그 단추들도 숨고, 웹캠이 켜져 있다는 표시만 남는다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
-import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair } from '../people/panel.js'; import { createMate } from './mate.js'; import { bubble, connectUi, picture, twice } from './ui.js';
+import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair } from '../people/panel.js'; import { createMate } from './mate.js'; import { bubble, connectRest, connectUi, firstDay, picture, raised, STEPS, STEPS_DONE, twice } from './ui.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
 /** 말풍선의 크기와 자리. w 가 0 이면 다음에 그릴 때 크기를 다시 잰다. head 는 화면에서 머리 꼭대기의 높이 */
-const talk = { w: 0, h: 0, x: NaN, y: NaN, tail: NaN, head: NaN }, ui = connectUi({ $, onChange() { talk.w = 0; } });
+const talk = { w: 0, h: 0, x: NaN, y: NaN, tail: NaN, head: NaN }, ui = connectUi({ $, onChange(open) { talk.w = 0; if (open) rest.show(); } });
+/** 5초 동안 손을 떼면 단추를 숨긴다 (ui.js 의 connectRest). 서랍, 가구 놓기, 방송 칸이 열려 있거나 방을 짓는 중이면 숨기지 않는다. H 를 누르면 움직여도 숨긴 채로 둔다 */
+let lone = false; const rest = connectRest({ busy: () => !!live || !!ui.open || planning || !$('msg').hidden, onChange(hidden, bare) { document.body.classList.toggle('rest', hidden); if (bare === lone) return; lone = bare; if (bare) tell('단추를 숨겼어요. H 를 누르면 돌아와요'); else untell(); } });
 /** 핸드폰처럼 좁은 화면인지. index.html 의 640px 와 같은 기준이다. 방을 크게 보여 주는 배율: 핸드폰은 방의 양옆이 조금 잘려도 캐릭터가 크게 보이는 쪽을 고른다 */
 const slim = () => innerWidth <= 640, grow = () => (slim() ? 1.55 : 1.2);
 /** 가구 놓기 칸이 열려 있는지, 그리고 지금 그림을 옮겨 둔 만큼(px) */
@@ -84,6 +86,8 @@ function setTheme(id, now) {
 }
 /** 방 이름을 2초만 보여 준다 */
 let told = 0; function tell(text) { const m = $('mood'); m.textContent = text; m.classList.add('show'); clearTimeout(told); told = setTimeout(() => m.classList.remove('show'), 2000); }
+/** 화면만 보기를 끝내면 그 안내도 바로 거둔다 */
+function untell() { clearTimeout(told); $('mood').classList.remove('show'); }
 /** 안내 글을 잠깐(ms) 그대로 둔다 */
 function note(text, ms) { say(text); hold = performance.now() + ms; }
 /** 테마 단추를 눌렀을 때. 방송 화면에서는 진짜 내 방이면 한 번 더 묻고, 아직 안 지은 서재면 다 지을 때까지 지금 방을 그대로 내보낸다. 바로 바꾸면 그동안 방송이 까맣게 나간다 */
@@ -95,7 +99,7 @@ async function choose(id) {
     try { await seat.load(); } catch (error) { console.warn(error); problem = '배경을 띄우지 못함: ' + String(error?.message || error); note('서재를 열지 못했어요. 다른 방을 골라 주세요', 8000); return; }
     hold = 0; showHint(); if (wanted !== id) return;
   }
-  setTheme(id);
+  const old = theme; setTheme(id); if (old !== id) stepDone(2);
 }
 /** 방 고르는 카드: 테마의 색으로 그린 작은 방과 이름 */
 function addTheme(id) { const b = document.createElement('button'), pic = document.createElement('i'), name = document.createElement('span'); b.type = 'button'; b.id = 'theme-' + id; b.className = 'card'; pic.className = 'pic'; pic.style.background = picture(id, ALL[id]); name.textContent = ALL[id].name; b.append(pic, name); b.onclick = () => choose(id); $('themes').append(b); }
@@ -106,6 +110,7 @@ const ray = new THREE.Raycaster(); function hideTag() { $('tag').style.opacity =
 $('view').addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; move = null; });
 $('view').addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; if (ui.open) { ui.close(false); return; }      // 끌지 않고 방을 누르면 열린 서랍이 닫힌다
+  if (rest.bare) tell('H 를 누르면 단추가 돌아와요');      // 화면만 보기에서는 움직여도 단추가 나오지 않으므로, 방을 누른 사람에게 돌아오는 법을 알려 준다
   if (live || place3d() !== home) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, things = []; home.room.traverse((o) => { if (o.userData.part && shown(o)) things.push(o); });
@@ -123,29 +128,50 @@ $('plan').onclick = () => { if (plan.open_) plan.close(); else if (scan.parts.le
 
 /* ---------- 웹캠 ---------- */
 /* 안내 글은 캐릭터의 말풍선이다 (방송 칸에서는 그림 아래의 한 줄). 글이 바뀔 때만 크기를 다시 잰다 */
-let faceText = '', hold = 0, said = null; const crown = new THREE.Vector3();
-function say(text) { if (text === said) return; said = text; $('hint').textContent = text; talk.w = 0; }
-const showHint = () => { if (performance.now() < hold) return; say(solo && !whole.on && status === 'off' && !faceText ? '"나"를 누르면 3D 나를 만들거나 예시 인물을 볼 수 있어요' : (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (live ? '그림을 끌어서 돌리면 방송에도 돌린 대로 나가요' : '웹캠을 켜면 제가 따라 할게요')); };
+let faceText = '', faceAt = 0, failed = false, hold = 0, said = null, fresh = 0, kept = false; const crown = new THREE.Vector3();
+function say(text) { if (text === said) return; said = text; fresh = performance.now() + 5000; $('hint').textContent = text; talk.w = 0; }
+/** 단추가 숨어도 말풍선은 남겨야 할 때. grave: 카메라를 쓸 수 없다는 것 같은 오류 안내 (화면만 보기에서도 남긴다). loud: 거기에 더해 기다리라는 안내와 잠깐 붙들어 둔 글. 새로 바뀐 글도 5초는 보여 준다 */
+const BAD = new Set(['denied', 'nocamera', 'busy', 'offline', 'unsupported']), WAIT = new Set(['asking', 'loading', 'calibrating']), RUN = new Set(['calibrating', 'tracking', 'lost']);
+const grave = () => failed || BAD.has(status), loud = () => grave() || WAIT.has(status) || performance.now() < hold;
+const showHint = () => { if (performance.now() < hold) return; say(stepText() || (solo && !whole.on && status === 'off' && !faceText ? '"나"를 누르면 3D 나를 만들거나 예시 인물을 볼 수 있어요' : (faceText && (!face.learning || status === 'tracking' || status === 'calibrating') ? faceText : HINTS[status]) || (live ? '그림을 끌어서 돌리면 방송에도 돌린 대로 나가요' : '웹캠을 켜면 제가 따라 할게요'))); };
+/* 처음 온 날의 세 걸음 (ui.js 의 firstDay): 웹캠 켜기, 손 흔들기, 방 바꾸기. 말풍선이 걸음을 알려 주고, 눌러야 할 단추에는 테두리가 깜박인다 */
+const memo = { read(name) { try { return localStorage.getItem(name); } catch { return null; } }, write(name, value) { try { localStorage.setItem(name, value); } catch { /* 적지 못해도 화면은 그대로 쓴다 */ } } };
+const coach = firstDay({ today: new Date().toLocaleDateString('sv'), ...memo }); let nudged = '', waved = 0;
+/** 눌러야 할 단추(id)를 가리킨다. 단추가 숨어 있었으면 다시 보여 준다 */
+function nudge(id) { if (id === nudged) return; if (nudged) $(nudged).classList.remove('nudge'); nudged = id; if (id) { $(id).classList.add('nudge'); rest.stir(); } }
+/** 지금 알려 줄 걸음의 글. 없으면 ''. 서랍이나 방송 칸이 열려 있을 때, 3D 나를 만드는 중이라 다른 글이 막 나왔을 때는 끼어들지 않는다. 캐릭터 파일이 없는 곳(solo)에서는 3D 나를 만들어야 따라 할 사람이 생긴다 */
+function stepText() {
+  const n = live || ui.open || planning || !arrived ? -1 : coach.step, talking = faceText && (failed || performance.now() - faceAt < 8000), made = !solo || whole.shown; let step = null;
+  if (talking) step = null; else if (n === 0 && (status === 'off' || (!made && status === 'tracking'))) step = STEPS[0]; else if (n === 1 && status === 'tracking' && made) step = STEPS[1]; else if (n === 2 && (status === 'off' || status === 'tracking')) step = STEPS[2];
+  nudge(step ? (solo && step.soloAt) || step.at : ''); return step ? (solo && step.solo) || step.text : '';
+}
+/** 걸음 하나를 마쳤다. 셋을 다 마치면 손을 떼면 단추가 숨는다는 것을 알려 준다 */
+function stepDone(n) { const r = coach.pass(n); if (!r) return; waved = 0; if (r === 'done') { nudge(''); note(STEPS_DONE, 6000); } else showHint(); }
 /** 화면에 보이는 것의 자리. 숨어 있으면 null */
 const seen = (el) => { if (el.hidden) return null; const r = el.getBoundingClientRect(); return r.width && getComputedStyle(el).visibility !== 'hidden' ? r : null; };
 /** 말풍선을 1번 캐릭터의 머리 위에 둔다. 화면 밖, 열린 서랍, 아래 단추 줄로는 나가지 않고, 꼬리는 머리 쪽을 가리킨다 */
+/** 3D 나의 머리 꼭대기 높이(m). 사람마다 키가 달라서, 만들어진 몸에서 가장 높은 점을 찾고 머리카락만큼 더한다. 3D 나가 없으면 0 이고 캐릭터의 키를 쓴다 */
+let headTop = 0; function sizeUp() { const v = whole.shown ? whole.body?.bindVertices : null; let top = 0; if (v) for (let i = 1; i < v.length; i += 3) if (v[i] > top) top = v[i]; headTop = top ? top + 0.04 : 0; }
+let blocks = [], blocksAt = -1e9;
 function aim(side) {
-  if (!said) return; const el = $('hint'), W = innerWidth, H = innerHeight;
+  if (!said) return; const el = $('hint'), W = innerWidth, H = innerHeight, now = performance.now();
+  const keep = rest.bare ? grave() : loud() || now < fresh; if (keep !== kept) { kept = keep; el.classList.toggle('keep', keep); }      // 단추가 숨어도 오류 안내와 막 바뀐 글은 남긴다
+  if (!talk.w || now - blocksAt > 250) { blocksAt = now; blocks = [$('menu'), $('webcam'), $('pair')].map(seen).filter(Boolean); }      // 메뉴 단추, 웹캠 그림, 그 아래의 두 사람 안내와는 겹치지 않는다. 자리를 그릴 때마다 재면 느려서 가끔만 다시 잰다
   if (!talk.w) { talk.w = el.offsetWidth; talk.h = el.offsetHeight; talk.x = NaN; if (!talk.w) return; }
   const free = { left: 8, right: W - 8, top: 14, bottom: H - 104 };
   if (side) { if (side.width > W * 0.8) free.bottom = Math.min(free.bottom, side.top - 14); else if (side.left < W / 2) free.left = side.right + 8; else free.right = side.left - 8; }      // 핸드폰에서는 서랍이 아래에서 올라오고, 넓은 화면에서는 옆에 선다
-  crown.set(0, 1.62 * tall(), 0).applyMatrix4(stand.matrixWorld).project(camera); talk.head = crown.z > 1 ? NaN : (1 - crown.y) / 2 * H;
-  const at = bubble({ head: crown.z > 1 ? { x: W / 2, y: H * 0.3 } : { x: (crown.x + 1) / 2 * W, y: talk.head }, w: talk.w, h: talk.h, free, blocks: [$('menu'), $('webcam'), $('pair')].map(seen).filter(Boolean) });      // 메뉴 단추, 웹캠 그림, 그 아래의 두 사람 안내와는 겹치지 않는다
+  crown.set(0, headTop || 1.62 * tall(), 0).applyMatrix4(stand.matrixWorld).project(camera); talk.head = crown.z > 1 ? NaN : (1 - crown.y) / 2 * H;
+  const at = bubble({ head: crown.z > 1 ? { x: W / 2, y: H * 0.3 } : { x: (crown.x + 1) / 2 * W, y: talk.head }, w: talk.w, h: talk.h, free, blocks });
   if (at.x !== talk.x || at.y !== talk.y) { talk.x = at.x; talk.y = at.y; el.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-100%)`; } if (at.tail !== talk.tail) { talk.tail = at.tail; el.style.setProperty('--tail', at.tail + 'px'); }
 }
-let sampling = false; const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), whole = createWhole({ face, onText });
+let sampling = false; const onText = (text, bad = false) => { faceText = text; faceAt = performance.now(); failed = bad; showHint(); }, face = createMyFace({ video: $('webcam') }), whole = createWhole({ face, onText });
 const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow; if (live) tracker.move(live.camera); tall = () => (whole.shown ? 1.09 : 1);      // 3D 나는 캐릭터보다 키가 크다
 const nameCam = () => { const show = sampling && follow.on; $('cam_name').textContent = !follow.on ? '웹캠 켜기' : sampling ? '예시 끄기' : '웹캠 끄기'; document.body.classList.toggle('sample', show); $('cam_mark').textContent = show ? '예시' : ''; };      // 예시 인물을 볼 때는 카메라가 켜진 것이 아니므로 빨간 점을 보이지 않는다
 function setCam(on) { follow.set(on); nameCam(); press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; talk.w = 0; showHint(); }
 $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => follow.recenter();
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
-setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);
+setInterval(() => { sizeUp(); if (coach.step === 0 && follow.on && RUN.has(status) && (!solo || whole.shown)) stepDone(0); showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);      // 웹캠이 켜져 캐릭터가 따라 하기 시작하면 첫 걸음을 마친 것이다
 // 두 사람 보기: 옆에 한 사람이 더 오면 미리보기에 1번, 2번을 달고, 방에 2번 캐릭터를 세운다. 방송 칸이 열려 있어도 그대로 이어진다
 const pair = connectPair({ $, press, follow, usual: true, friend: () => (mate.person ? '옴' : person ? '오는 중' : '') }); follow.onPeople((people) => { if (['준비 중', '켜짐'].includes(tracker.info.people)) mate.call(); mate.see(people, $('webcam').videoWidth); });
 
@@ -158,10 +184,10 @@ function endSample() { if (!sampling) return; sampling = false; nameSample(); me
 /** 예시에서 내 모습으로: 예시 사진을 내리고 진짜 웹캠을 켠 뒤 3D 나를 내 얼굴로 새로 만든다. 웹캠을 못 켜면 예시만 끈다 */
 async function toMe() {
   sampling = false; nameSample(); tracker.stop(); whole.stop(); face.forget(); press('arms', true); follow.setArms(true); setCam(true);
-  try { await tracker.start(); } catch (error) { console.warn(error); setCam(false); me.show(); onText('웹캠을 켤 수 없어서 내 모습으로 바꾸지 못했어요'); return; }
+  try { await tracker.start(); } catch (error) { console.warn(error); setCam(false); me.show(); onText('웹캠을 켤 수 없어서 내 모습으로 바꾸지 못했어요', true); return; }
   await whole.start(true);
 }
-const me = connectMe({ $, press, whole, face, follow, sample: { start: useSample, get on() { return sampling; }, toMe }, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); } });
+const me = connectMe({ $, press, whole, face, follow, sample: { start: useSample, get on() { return sampling; }, toMe }, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요', true); } });
 // 캐릭터 카드 둘 가운데 지금 쓰는 쪽에 테두리가 간다. "만화 캐릭터"를 누르면 3D 나를 끈다
 $('toon').onclick = () => { if (whole.on) $('body3d').onclick(); }; new MutationObserver(() => press('toon', $('body3d').getAttribute('aria-pressed') !== 'true')).observe($('body3d'), { attributes: true, attributeFilter: ['aria-pressed'] });
 
@@ -171,7 +197,7 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText(repo
 /* ---------- 그리기: 그래픽 카드가 약한 노트북을 생각해 1초에 24번까지만 그린다 ---------- */
 const toCam = new THREE.Vector3();
 function draw(dt, t) {
-  const side = live ? null : aside(); if (!live) frame(side);
+  rest.check(); const side = live ? null : aside(); if (!live) frame(side);
   const { scene } = place3d(); if (!still) { if (seated()) seat.float(t); else if (!scanned()) { home.step(dt); home.float(t); } }
   if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); const wide = move.fov || FOV, zoom = Math.abs(wide - camera.fov); if (zoom) { camera.fov = zoom < 0.05 ? wide : camera.fov + (wide - camera.fov) * k; camera.updateProjectionMatrix(); } if (camera.position.distanceTo(move.position) < 0.01 && camera.fov === wide) move = null; }
   controls.update(); if (scanned()) { scan.hideNear(camera); clean.hideNear(camera); } else if (!seated()) { home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); } if (performance.now() >= pickedUntil) $('tag').style.opacity = 0;
@@ -179,6 +205,8 @@ function draw(dt, t) {
     toCam.copy(camera.position).sub(stand.position); stand.rotation.y = Math.atan2(toCam.x, toCam.z);      // 거울처럼 늘 보는 사람을 향한다
     const two = mate.shown; mate.step(dt, follow.friend, camera, toCam.length()); if (two !== mate.shown && (live ? live.shot === 'face' : near && !seated())) move = place();      // 거리가 달라지는 구도에서만 옮긴다. 끌어서 돌려 둔 각도를 괜히 되돌리지 않는다
     const { value, gaze } = follow.act(dt); if (person) person.vrm.scene.visible = !whole.shown; if (whole.shown) whole.step(value, dt); else if (person) { pose(person.vrm, value, { gaze, camera, extras: person.extras }); person.vrm.update(dt); }
+    // 처음 온 날의 두 번째 걸음: 손을 들어 흔들면(아래팔이 위를 향하면) 마친 것으로 친다. 팔을 읽지 못하는 곳에서도 넘어가도록 8초가 지나면 마친다
+    if (!live && status === 'tracking' && coach.step === 1 && (!solo || whole.shown)) { waved += dt; if (waved > 8 || (waved > 1.5 && raised(value))) stepDone(1); }
   }
   const shoot = () => { if (seated()) seat.paint(renderer, camera, close(), !move); renderer.render(scene, camera); }; if (live) live.show(shoot, camera, controls.target, t); else { shoot(); aim(side); }
 }
@@ -213,13 +241,13 @@ function standAlone(why) { solo = true; problem = why; lead.add(whole.group); dr
 export const ready = (async () => {
   const answer = await fetch('model/person.vrm').catch(() => null);
   if (!answer?.ok) { standAlone(''); return; }
-  try { const bytes = await answer.arrayBuffer(); person = await loadPerson(bytes); lead.add(person.vrm.scene); whole.lend(person.vrm); lead.add(whole.group); dress(lead); dress(pal); mate.lend(bytes, person); arrived = true; showWait(); }
+  try { const bytes = await answer.arrayBuffer(); person = await loadPerson(bytes); lead.add(person.vrm.scene); whole.lend(person.vrm); lead.add(whole.group); dress(lead); dress(pal); mate.lend(bytes, person); arrived = true; showWait(); showHint(); }
   catch (error) { console.warn(error); standAlone('캐릭터 파일을 읽지 못함'); }
 })();
 
 /* ---------- 유튜브로 방송하기: 이 자리에서 칸을 열고 닫는다. 켜 둔 웹캠, 3D 나, 고른 방이 그대로 이어진다 ---------- */
 function openLive() {
-  if (live) return; ui.close(false); if (plan.open_) plan.close(); hideTag(); enter(); dressLive(); resize(); pair.again(); live.run(beat); showHint(); $('live_close').focus({ preventScroll: true });
+  if (live) return; ui.close(false); if (plan.open_) plan.close(); hideTag(); rest.show(); enter(); dressLive(); resize(); pair.again(); live.run(beat); showHint(); $('live_close').focus({ preventScroll: true });
   // 얼굴 읽기를 뒤에서 따로 돌려, 읽는 동안에도 방송 그림이 멈추지 않게 한다. 느려서 저절로 꺼졌던 몸 따라 하기도 다시 켜 본다
   tracker.move(live.camera).then(() => { if (follow.on && tracker.info.armsOff && tracker.info.apart === '켜짐') { press('arms', true); follow.setArms(true); } });
 }
@@ -234,4 +262,4 @@ $('wipe').onclick = async () => {
   const told = $('wipe_say'); clearTimeout(asked); if (!sure()) { $('wipe').textContent = '한 번 더 누르면 모두 지워요'; told.textContent = '지난 방까지 모두 지워져요. 되돌릴 수 없어요.'; asked = setTimeout(() => { $('wipe').textContent = WIPE; told.textContent = ''; }, 8000); return; }
   $('wipe').textContent = WIPE; try { const r = await fetch('/scan/room', { method: 'DELETE' }); told.textContent = r.ok ? '지웠어요.' : await r.text(); if (r.ok) { if (scanned()) setTheme('cozy'); document.getElementById('theme-myroom')?.remove(); } } catch { told.textContent = '지우지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
 };
-globalThis.__room = { get live() { return live; }, ui, setCam, note, home, seat, scan, clean, plan, renderer, controls, report, camera, follow, pair, mate, face, whole, get person() { return person; }, get solo() { return solo; } };
+globalThis.__room = { get live() { return live; }, ui, rest, coach, setCam, note, home, seat, scan, clean, plan, renderer, controls, report, camera, follow, pair, mate, face, whole, get person() { return person; }, get solo() { return solo; } };

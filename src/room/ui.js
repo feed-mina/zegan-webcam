@@ -1,6 +1,7 @@
 /*
  * 방 화면의 메뉴와 서랍. 늘 보이는 것은 왼쪽 위 "메뉴"와 아래 단추 네 개(웹캠, 나, 방, 방송)뿐이고, 나머지는 서랍 안에 있다.
  * 서랍은 한 번에 하나만 열린다. Esc 나 닫기 단추, 방을 누르면 닫히고, 닫히면 열었던 단추로 돌아간다.
+ * 5초 동안 손을 떼면 단추가 숨고, 움직이면 바로 돌아온다(connectRest). 처음 온 날에는 세 걸음을 알려 준다(firstDay).
  * 글자와 단추는 모두 HTML 이다. 방송에는 그림판(#view)만 나가므로 여기 있는 것은 방송에 섞이지 않는다.
  */
 
@@ -35,6 +36,70 @@ export function connectUi({ $, body = document.body, listen = (f) => addEventLis
   listen((e) => { if (e.key === 'Escape' && open && !typing(e.target)) { e.preventDefault?.(); close(); } });
   mark();
   return { show, close, toggle, get open() { return open; } };
+}
+
+/* ---------- 손을 떼면 단추 숨기기 ---------- */
+/**
+ * ms 동안 마우스도 손가락도 자판도 움직이지 않으면 단추를 숨기고, 움직이거나 누르면 바로 다시 보여 준다.
+ * - 숨겨도 되는지는 busy() 에 묻는다. 서랍이나 방송 칸이 열려 있으면 숨기지 않고, 그런 일이 끝나면 그때부터 다시 센다.
+ * - 처음 한 번 건드리기 전에는 숨기지 않는다. 막 들어온 사람이 단추를 보기도 전에 사라지면 찾지 못한다.
+ * - 숨어 있을 때 시작한 누르기는 단추를 보여 주기만 한다. 보이지 않던 단추가 그 손가락에 눌리면 안 된다. 자판의 Enter 와 스페이스도 같다.
+ * - H 를 누르면 움직여도 숨긴 채로 둔다(화면만 보기). 다시 H 나 Esc, Tab, Enter, 스페이스를 누르면 돌아온다. 글을 쓰거나 고르는 칸 안에서는 자판을 가로채지 않는다.
+ * onChange(hidden, bare): 숨기거나 보일 때. bare 는 화면만 보기로 숨겼는지. listen(이름, f): 창에서 일어나는 일을 듣는다. set, clear: 시계. now: 지금 시각(ms).
+ */
+export function connectRest({ ms = 5000, busy = () => false, onChange = () => {}, listen = (name, f) => addEventListener(name, f, { capture: true, passive: name !== 'keydown' && name !== 'click' }), set = (f, t) => setTimeout(f, t), clear = (id) => clearTimeout(id), now = () => performance.now() } = {}) {
+  /** mode: 0 보임, 1 저절로 숨음, 2 화면만 보기. guard: 숨어 있을 때 시작한 누르기가 끝날 때까지, 그 누르기가 만든 click 을 버린다 */
+  let idle = false, bare = false, mode = 0, held = false, touched = false, spot = '', timer = null, guard = 0;
+  const wait = () => { clear(timer); timer = set(() => { idle = true; check(); }, ms); };
+  function check() {
+    const b = !!busy(); if (held && !b) { idle = false; if (touched) wait(); } held = b;      // 바쁜 일이 막 끝났으면 그때부터 다시 센다
+    const m = b ? 0 : bare ? 2 : idle ? 1 : 0; if (m !== mode) { mode = m; onChange(m > 0, m === 2); } return m > 0;
+  }
+  const wake = () => { touched = true; idle = false; wait(); check(); };
+  listen('pointermove', (e) => { const at = [e.screenX, e.screenY, e.clientX, e.clientY].join(); if (at === spot) return; spot = at; wake(); });      // 단추가 사라지면 브라우저가 제자리에 있는 마우스에도 "움직였다"고 알릴 때가 있다. 자리가 같으면 움직인 것이 아니다. 화면 자리를 늘 0 으로 주는 브라우저도 있어서 창 안의 자리도 함께 본다
+  listen('pointerdown', () => { guard = mode ? Infinity : 0; wake(); });
+  for (const name of ['pointerup', 'pointercancel']) listen(name, () => { if (guard) guard = now() + 400; });
+  listen('click', (e) => { if (now() < guard) { guard = 0; e.preventDefault?.(); e.stopPropagation?.(); } wake(); });
+  listen('wheel', wake); listen('focusin', wake);
+  listen('keydown', (e) => {
+    if (!typing(e.target)) {
+      if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat && (bare || !busy())) bare = !bare; }
+      else if (mode && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault?.(); bare = false; }
+      else if (e.key === 'Escape' || e.key === 'Tab') bare = false;
+    }
+    wake();
+  });
+  return {
+    check, wake,
+    /** 새 안내가 단추를 가리킬 때: 숨어 있으면 보여 주고 그때부터 다시 센다. 아직 한 번도 건드리지 않았으면 세지 않는다 */
+    stir() { idle = false; if (touched) wait(); check(); },
+    /** 서랍이나 방송 칸을 열 때: 화면만 보기를 끝내고 모두 보여 준다 */
+    show() { bare = false; wake(); },
+    get hidden() { return mode > 0; }, get bare() { return mode === 2; },
+  };
+}
+
+/* ---------- 처음 온 날의 세 걸음 ---------- */
+/** 걸음마다 말풍선에 띄울 글과 가리킬 단추. solo: 만화 캐릭터 파일이 없는 곳에서는 "나"에서 3D 나를 먼저 만든다 */
+export const STEPS = [
+  { text: '첫걸음 ① 아래의 "웹캠 켜기"를 눌러 보세요', at: 'cam', solo: '첫걸음 ① "나"를 눌러 3D 나를 만들어 보세요', soloAt: 'open_me' },
+  { text: '② 손을 흔들어 보세요. 제가 따라 해요', at: '' },
+  { text: '③ 이제 "방"을 눌러 방을 바꿔 보세요', at: 'open_room' },
+];
+export const STEPS_DONE = '잘했어요! 손을 떼면 5초 뒤 단추가 숨고, 움직이면 다시 나와요';
+/** 손을 들었는지: 어느 한 팔의 아래팔이 위를 향한다. 팔 방향(fore)은 몸 기준이고, 내린 팔은 y 가 -0.97 쯤, 들어서 흔드는 팔은 0.95 쯤이다. 팔을 읽지 못했으면 false */
+export const raised = (limbs) => [limbs?.armL, limbs?.armR].some((arm) => arm?.fore?.[1] > 0.3);
+/**
+ * 처음 온 날에만 세 걸음(웹캠 켜기, 손 흔들기, 방 바꾸기)을 알려 준다. 처음 온 날짜와 마친 걸음을 이 브라우저에만 적어 둔다.
+ * 다음 날부터는, 또는 셋을 모두 마치면 아무것도 알려 주지 않는다. 순서를 바꿔 해도 마친 것으로 친다.
+ * today: 오늘 날짜 글. read(이름), write(이름, 값): 적어 두는 곳 (못 적어도 화면은 그대로 쓴다).
+ * step: 지금 알려 줄 걸음(0~2). 없으면 -1. pass(n): n 번 걸음을 마쳤다. 이번에 셋을 다 마쳤으면 'done', 하나를 마쳤으면 true.
+ */
+export function firstDay({ today, read = () => null, write = () => {} }) {
+  let first = read('room-first'); const done = [0, 1, 2].map((i) => String(read('room-steps') || '')[i] === '1');
+  if (!first) { first = today; write('room-first', today); }
+  const open = () => first === today && done.includes(false);
+  return { get step() { return open() ? done.indexOf(false) : -1; }, pass(n) { if (!open() || done[n] !== false) return false; done[n] = true; write('room-steps', done.map((d) => (d ? '1' : '0')).join('')); return done.includes(false) ? true : 'done'; } };
 }
 
 /* ---------- 말풍선 ---------- */
