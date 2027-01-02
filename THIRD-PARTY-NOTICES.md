@@ -187,3 +187,9 @@ CC0 1.0(https://creativecommons.org/publicdomain/zero/1.0/)이에요. 자세한 
 - `fireplace.jpg`: Fireplace, Greg Zaal, Poly Haven (크기를 줄여 둘레 빛으로만 써요)
 
 `docs/wizard-library.webp`는 이 서재와 anime-body 캐릭터를 함께 그린 그림이에요. 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+
+## QR 그림 (src/qr.js)
+
+컴퓨터에서 **내 방 찍기**를 열면 나오는 QR 그림은 규격(ISO/IEC 18004)을 보고 이 저장소에서 직접 쓴 코드로 만들어요. 다른 라이브러리의 코드는 들어 있지 않아요. 시험(`tests/qr.test.mjs`)에는 qrcode-generator 2.0.4 (Kazuhiko Arase, MIT, https://github.com/kazuhikoarase/qrcode-generator)가 같은 글로 만든 무늬를 견줄 값으로 적어 두었어요.
+
+"QR 코드"는 (주)덴소웨이브의 등록상표예요.

@@ -1,5 +1,5 @@
 /* 화면: 핸드폰으로 방을 한 바퀴 찍어 점을 모으고, 서버로 보내 3D 방으로 다듬게 한다. 서버로는 점만 보낸다. 영상 저장을 켰을 때만 영상을 내 Cloudinary 로 바로 올린다. */
-import { able, shoot } from './eye.js'; import { ENOUGH } from './floor.js'; import { createFilm } from './film.js'; import { guide } from './round.js'; import { sendFile } from './send.js'; import { findThings, NAMES, note } from './spot.js';
+import { handOver, isPhone, showDesk } from './desk.js'; import { able, shoot } from './eye.js'; import { ENOUGH } from './floor.js'; import { createFilm } from './film.js'; import { guide } from './round.js'; import { sendFile } from './send.js'; import { findThings, NAMES, note } from './spot.js';
 const $ = (id) => document.getElementById(id), LEAST = 20000;
 let shot = null, last = {}, file = null, sending = false, film = null, clips = null, pushing = false, places = [];
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -91,4 +91,5 @@ async function shelf(pick) {
 }
 $('place').onchange = () => store('phone-place', $('place').value); $('film').onchange = () => store('phone-film', $('film').checked ? '1' : ''); shelf();
 $('copy').onclick = async () => { const text = JSON.stringify({ page: 'phone', agent: navigator.userAgent, xr: !!navigator.xr, blocked: $('no').textContent, ...last }); try { await navigator.clipboard.writeText(text); say('복사했어요. 대화에 붙여 넣어 주세요.'); } catch { say(text); } };
-able().then((why) => { $('no').textContent = why; $('no').hidden = !why; $('start').disabled = !!why; });
+// 이 기기로 못 찍으면: 핸드폰에서는 까닭을 보이고, 컴퓨터에서는 그 대신 핸드폰으로 넘어갈 QR 그림과 안내 한 줄을 보인다 (desk.js). 파일 올리기와 지난 방 목록은 어디서나 쓴다
+able().then((why) => { const to = handOver({ why, mobile: isPhone(navigator), url: location.href }), desk = to?.kind === 'desk'; $('no').textContent = why; $('no').hidden = !why || desk; $('start').disabled = !!why; if (desk) last.qr = showDesk({ body: document.body, box: $('tophone'), picture: $('qr'), line: $('toline') }, to); });

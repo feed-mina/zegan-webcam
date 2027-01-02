@@ -1,5 +1,5 @@
 // 페이지 전체를 가짜 브라우저 + 진짜 3D 그리기로 돌려 단추, 카메라 오류, 표정 전달을 확인한다 (진짜 크롬은 아니다)
-import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 const SIZE = 200, here = import.meta.dirname, gl = createRequire(import.meta.url)('gl')(SIZE, SIZE, { preserveDrawingBuffer: true });
 export const S = JSON.parse(fs.readFileSync(path.join(here, 'samples.json')));
@@ -56,7 +56,7 @@ assert.match(code, call); code = code.replace(call, 'globalThis.__vision()');
 const call2 = /import\(\s*(?:\/\*.*?\*\/\s*)?LIBRARY\d? \+ "\/dist\/face-api\.esm\.js"\s*\)/s;
 assert.match(code, call2); code = code.replace(call2, 'globalThis.__faces()');
 const tmp = path.join(here, `.page.${process.pid}.mjs`); fs.writeFileSync(tmp, code);
-const app = await import(tmp).finally(() => fs.rmSync(tmp)); await wait(); 
+const app = await import(pathToFileURL(tmp).href).finally(() => fs.rmSync(tmp)); await wait(); 
 export const stage = await app.ready;
 export const pixels = () => { stage.redraw(); const px = new Uint8Array(SIZE * SIZE * 4); gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
 export const mean = () => { stage.redraw(); const px = new Uint8Array(SIZE * SIZE * 4); gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 3; i < px.length; i += 4) n += px[i] > 128; return n / SIZE ** 2; };

@@ -196,6 +196,12 @@ npm run room
 
 안드로이드 핸드폰이면 앱 없이 크롬만으로도 찍을 수 있어요. 내 서버(VPS)에 올려 핸드폰으로 들어가는 방법은 [deploy/private/README.md](deploy/private/README.md)에 있어요.
 
+내 서버를 컴퓨터로 열어 **메뉴 > 내 방 찍기**를 누르면 핸드폰으로 넘어갈 QR 그림이 나와요. 핸드폰 카메라로 그 그림을 비추면 핸드폰에서 같은 화면이 열리고, 큰 **찍기 시작** 단추가 맨 먼저 나와요. 찍는 동안에는 둥근 단추와 몇 % 찍었는지만 보이고, 덜 찍힌 쪽을 화살표가 알려 줘요. QR 그림에는 화면의 주소만 들어 있어요.
+
+![왼쪽부터: 컴퓨터에서 연 내 방 찍기의 QR 그림과 한 줄 안내, 핸드폰에서 맨 먼저 나오는 큰 찍기 시작 단추, 찍는 동안의 둥근 단추와 "71% 찍었어요"와 왼쪽 화살표, 100%가 되어 둥근 단추를 누르라고 알리는 모습](docs/phone-capture.webp)
+
+그림의 방은 시험용으로 그린 가짜 방이고, QR 그림에는 예시 주소가 들어 있어요.
+
 - 표정, 고개, 몸통, 팔, 손가락을 따라 하고, 온몸이 보이게 물러서면 다리도 따라 해요. 방 안을 걸어 다니는 것은 아직이에요.
 - 방 크기, 이름표, 테마 색은 `src/room/themes.js`에 있어요. 가구 자리는 `src/room/room.js`에서 바꿔요.
 - 마법사 서재의 빛은 `src/room/themes.js`의 `SEATS`에, 떠다니는 것의 자리는 `src/room/seat.js`의 `PLACES`에, 방과 가구는 `src/room/study.js`에, 돌과 나무의 무늬는 `src/room/grain.js`에 있어요. 받은 재료는 CC0 사진 한 장이고 [출처](src/room/assets/SOURCES.md)를 적어 두었어요.
@@ -302,7 +308,7 @@ npm run room     # 캐릭터 파일까지 챙겨서 3D 방 켜기 (http://localh
 npm run live     # 방을 유튜브로 보내는 방송 화면 켜기 (http://localhost:5173/live)
 npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # room.html, soft-chick.html, clay-chick.html, depth.html 다시 만들기 (anime.html, my-face.html 은 방으로 잇는 안내 글)
-npm test         # 시험 346개 돌리기 (7분쯤)
+npm test         # 시험 362개 돌리기 (7분쯤)
 ```
 
 브라우저 탭에 보이는 작은 그림은 `src/icon.svg` 하나예요. 방 안에 사람이 서 있는 모양으로 직접 그렸어요. `npm run build`와 서버가 이 그림을 모든 화면의 머리글에 넣어 주기 때문에 그림 파일을 따로 올리거나 서버에 주소를 더 만들지 않아도 돼요. 그림을 바꾼 뒤에는 `npm run build`를 다시 돌려 주세요.

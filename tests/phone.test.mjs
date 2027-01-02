@@ -46,7 +46,7 @@ test('영상을 조각으로 나눠 올리고, 끊기면 그 조각만 다시, �
   let calls = 0; await assert.rejects(sendFile({ name: 'a', file: 'a', body }, ask, undefined, { pause: 0, get: async (u, o) => { calls++; assert.deepEqual(o.headers, {}); return { ok: false, status: 400, json: async () => ({ error: { message: 'File size too large' } }) }; } }), /too large/); assert.equal(calls, 1);
 });
 test('영상을 못 만드는 브라우저에서는 까닭만 남기고 방 찍기를 막지 않는다', async () => { assert.equal(even(481), 480); const f = createFilm(); assert.equal(f.due(0, 480, 640), false); assert.match(f.wrong, /영상/); f.depth(new Float32Array(4).fill(1), 2, 2, 0, new Float32Array(16), new Float32Array(16)); assert.deepEqual(await f.finish(), []); });
-test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 70_000, String(p.length)); });
+test('촬영 화면을 한 파일로 만들 수 있다', async () => { const p = await make('src/phone'); assert.match(p, /<script type="module">/); assert.ok(p.length < 80_000, String(p.length)); });      // 핸드폰 데이터로 받는 화면이라 가볍게 지킨다. QR 그림과 찍는 동안의 안내가 들어와 7만에서 8만으로 올렸다
 
 test('그림 속 네모와 거리로 물건의 가운데를 구하고, 뒤쪽 벽은 섞지 않는다', () => {
   const W = 120, H = 160, cam = new PerspectiveCamera(60, W / H, 0.1, 10), depth = new Float32Array(W * H).fill(4); cam.position.set(0.5, 1.4, 1); cam.updateMatrixWorld(); for (let r = 60; r < 100; r++) for (let c = 40; c < 80; c++) depth[r * W + c] = 2;
