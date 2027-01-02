@@ -9,7 +9,7 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
   const list = $('studio_camera_select'), start = $('studio_camera_start'), refresh = $('studio_camera_refresh'), stop = $('studio_camera_stop'), recognize = $('studio_pose_start'), status = $('studio_camera_status');
   const stateName = { idle:'꺼짐', opening:'준비 중', running:'작동 중', error:'오류', lost:'연결 끊김' };
   let error = '', choicesFor = '', calibration = null, lastAux = null, primarySeq = 0, lastPair = null, note = '';
-  const fusion = createFusionView({canvas:$('studio_fusion_canvas'),status:$('studio_fusion_status')});
+  const fusion = createFusionView({canvas:$('studio_fusion_canvas'),status:$('studio_fusion_status'),physicsStatus:$('studio_physics_status')});
   const sync = createFrameSync(), input = $('studio_calibration_json'), apply = $('studio_calibration_apply'), clear = $('studio_calibration_clear'), syncStatus = $('studio_sync_status');
   function resetCalibration() { calibration = null; lastAux = null; lastPair = null; sync.reset({primary:0,aux:0}); fusion.reset(); onReset(); note = ''; }
   function push(frame) {
@@ -28,7 +28,7 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
     start.disabled = !live || choicesFor !== primaryId() || !list.value || a.state === 'opening' || a.state === 'running';
     stop.disabled = a.state === 'idle';
     recognize.disabled = a.state !== 'running' || b.state === 'opening' || b.state === 'running';
-    apply.disabled = !live || b.state !== 'running'; clear.disabled = !calibration;
+    apply.disabled = !live || b.state !== 'running'; clear.disabled = !calibration; $('studio_physics_apply').disabled = !calibration;
     syncStatus.textContent = note || (calibration ? '보정 적용: ' + sync.info().paired + '쌍, 시간차 ' + (lastPair ? lastPair.skewMs.toFixed(1) + 'ms' + (performance.now()-lastPair.stamp>1200?' (오래된 결과)':'') : '대기') : '실제 보정점 입력 전에는 통합하지 않습니다.');
   }
   function end() { error = ''; camera.stop(); render(); }
@@ -62,6 +62,8 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
     render();
   };
   clear.onclick = () => { resetCalibration(); input.value = ''; render(); };
+  $('studio_physics_apply').onclick = () => { try { if (!calibration) return; fusion.setRoom(JSON.parse($('studio_physics_json').value)); $('studio_physics_json').value=''; } catch(e) { fusion.setRoom(null); $('studio_physics_status').textContent=e.message; } };
+  $('studio_physics_clear').onclick = () => { fusion.setRoom(null); $('studio_physics_json').value=''; };
   start.onclick = async () => { error = ''; try { await camera.start(list.value, primaryId()); } catch { error = '보조 카메라 연결 실패. 장치 또는 권한을 확인하세요.'; render(); } };
   stop.onclick = end;
   recognize.onclick = async () => { error = ''; try { await pose.start(); } catch { error = '보조 자세 인식 모델을 시작하지 못했습니다.'; render(); } };

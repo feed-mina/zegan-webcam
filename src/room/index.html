@@ -226,6 +226,14 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
       <h3>3D 통합 관절 미리보기 (D)</h3>
       <canvas id="studio_fusion_canvas" width="320" height="230" style="width:100%;max-width:320px" aria-label="통합 관절 정면 및 위쪽 투영"></canvas>
       <p id="studio_fusion_status" class="tip" role="status">동기화된 보정 결과 대기</p>
+      <details class="more"><summary>충돌 및 자세 보정 (E)</summary>
+        <p class="tip">실측 방 범위와 가구의 최소·최대 XYZ 좌표를 m 단위로 입력하세요. 보정된 관절 미리보기에서만 적용합니다. 가구 충돌 또는 큰 움직임이 발생하면 그림을 숨깁니다.</p>
+        <label for="studio_physics_json">실측 방 범위·가구 JSON</label>
+        <textarea id="studio_physics_json" rows="4" spellcheck="false" autocomplete="off" style="width:100%;box-sizing:border-box" placeholder='{"min":[-2,0,-2],"max":[2,3,2],"obstacles":[]}'></textarea>
+        <button class="btn" type="button" id="studio_physics_apply">방 충돌 보정 적용</button>
+        <button class="btn" type="button" id="studio_physics_clear">충돌 보정 해제</button>
+        <p class="tip" id="studio_physics_status" role="status">물리 보정 미적용</p>
+      </details>
       <p class="tip">같은 인물이 양쪽 카메라에 보여야 합니다. 불확실한 관절은 표시하지 않습니다. 기존 캐릭터는 아직 통합 결과로 움직이지 않습니다.</p>
     </details>
   </details>
