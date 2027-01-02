@@ -34,6 +34,7 @@ export function createStill({ scene, turn, eye }) {
     if (job.at === list.length) { U.dark.value = big[0].texture; U.bright.value = big[1].texture; U.area.value.set(l, r, b, t); ready = true; drop(); }
   }
   return {
+    invalidate() { ready = false; drop(); show.visible = false; },
     show, get ready() { return ready; }, get busy() { return !!job; }, get size() { return big ? [big[0].width, big[0].height] : null; },
     /** 그림이 지금 화면에 맞는지 보고, 안 맞으면 새로 그리기 시작한다. 쓸 수 있으면 true */
     step(renderer, camera, near, resting, alone, count = 1) {
