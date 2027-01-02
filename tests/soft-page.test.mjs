@@ -1,5 +1,5 @@
 // 3D 병아리 화면 전체를 가짜 브라우저 + 진짜 3D 그리기로 돌린다 (진짜 크롬은 아니다). SHOTS=폴더 를 주면 그림도 남긴다
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild'; import { shot } from './shot.mjs';
 const SIZE = 160, WIDE = 480, here = import.meta.dirname, require = createRequire(import.meta.url), GL = require('gl');
 for (const k of ['WebGLRenderingContext', 'WebGL2RenderingContext']) if (GL[k]) globalThis[k] = GL[k];
@@ -25,7 +25,7 @@ globalThis.__vision = async () => ({
 const out = await build({ entryPoints: [path.join(here, '../src/soft/app.js')], bundle: true, format: 'esm', write: false, loader: { '.glb': 'binary' }, target: 'chrome110', logLevel: 'error' });
 let code = out.outputFiles[0].text; const call = /import\(\s*(?:\/\*.*?\*\/\s*)?LIBRARY\d? \+ "\/vision_bundle\.mjs"\s*\)/s; assert.match(code, call); code = code.replace(call, 'globalThis.__vision()');
 const tmp = path.join(here, `.soft.${process.pid}.mjs`); fs.writeFileSync(tmp, code); console.warn = () => {};
-const app = await import(tmp).finally(() => fs.rmSync(tmp)); for (let i = 0; i < 5; i++) { frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 1)); }
+const app = await import(pathToFileURL(tmp).href).finally(() => fs.rmSync(tmp)); for (let i = 0; i < 5; i++) { frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 1)); }
 const stage = await app.ready; assert.ok(stage, els.note.textContent);
 const live = async (ms, step = 270) => { for (let t = 0; t < ms; t += step) { now += step; els.webcam.currentTime = now; frames.splice(0).forEach((f) => f(now)); await new Promise((r) => setTimeout(r, 0)); } };
 const picture = (name) => { stage.redraw(); const px = new Uint8Array(WIDE * SIZE * 4); gl.readPixels(0, 0, WIDE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px); if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${name}.raw`), px); return px; };
