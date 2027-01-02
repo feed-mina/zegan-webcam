@@ -25,6 +25,8 @@ export function createSeat() {
   const hemi = new THREE.HemisphereLight(...look.hemi), front = new THREE.DirectionalLight(...look.key), fire = new THREE.PointLight(...look.fire, 9, 1.7), moon = new THREE.DirectionalLight(...look.moon), desk = new THREE.PointLight(...look.candle, 4, 1.8), rim = new THREE.PointLight(...look.rim, 3.2, 1.6);
   front.position.set(-0.9, 1.6, 2.4); fire.position.set(HEARTH.x - 0.05, 0.62, STUDY.back + HEARTH.deep + 0.55); moon.position.set(WINDOW.x - 1.1, 4.3, STUDY.back - 2.6); moon.target.position.set(WINDOW.x + 0.55, 0.5, STUDY.back + 1.6); desk.position.set(-1.75, 1.15, -1.45); rim.position.set(0.95, 1.1, -0.55);
   for (const l of [fire, moon]) { l.castShadow = true; l.shadow.mapSize.setScalar(l === moon ? 2048 : 1024); l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; } Object.assign(moon.shadow.camera, { left: -4.6, right: 4.6, top: 4, bottom: -4, near: 0.2, far: 13 }); fire.shadow.camera.near = 0.08; fire.shadow.radius = 5; moon.shadow.radius = 3; scene.add(hemi, front, fire, moon, moon.target, desk, rim);
+  // 넓은 방을 바깥에서 볼 때만 약한 무대 조명을 더한다. 기존 방송의 조명은 그대로다.
+  const overviewFill = new THREE.HemisphereLight('#ead6b6', '#46352b', 1.05); overviewFill.visible = false; scene.add(overviewFill);
 
   /* ---------- 금가루 ---------- */
   const goldGeo = new THREE.BufferGeometry(); goldGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GOLD * 3), 3));
@@ -42,7 +44,9 @@ export function createSeat() {
   /** 방만 남기고 모두 숨긴 채, 벽난로가 어두울 때(0)와 밝을 때(1)로 그린다 */
   function alone(which, render) { const on = scene.children.filter((o) => o.visible && !o.isLight && o !== study.group), was = fire.intensity, shown = study.group.visible; for (const o of on) o.visible = false; study.group.visible = true; fire.intensity = look.fire[1] * (which ? 1 + SWAY : 1 - SWAY); render(); fire.intensity = was; study.group.visible = shown; for (const o of on) o.visible = true; }
   /** 그리기 바로 앞에서 부른다. 카메라가 제자리에 있으면 그려 둔 방을 쓰고, 옮겨 가는 동안에는 방을 그대로 그린다 */
-  function paint(renderer, camera, near, resting) { if (!study || !scene.environment) return; camera.updateMatrixWorld(); const was = still.busy; study.group.visible = !still.step(renderer, camera, near, resting, alone); study.veil.visible = !study.group.visible; if (was && !still.busy) renderer.shadowMap.needsUpdate = true; /* 사람을 빼고 구운 그림자를 되돌린다 */ still.mixed = (fire.intensity / look.fire[1] - 1 + SWAY) / SWAY / 2; }
+  function paint(renderer, camera, near, resting, overview = false) { if (!study) return; camera.updateMatrixWorld(); const changed = study.cutaway(camera, overview); if (overviewFill.visible !== overview || changed) renderer.shadowMap.needsUpdate = true; overviewFill.visible = overview;
+    // 고개만 도는 화면의 캐시는 시점 이동과 맞지 않는다. 둘러보기는 매 프레임 진짜 3D 깊이로 그린다.
+    if (overview) { still.show.visible = false; study.group.visible = true; study.veil.visible = false; return; } if (!scene.environment) return; const was = still.busy; study.group.visible = !still.step(renderer, camera, near, resting, alone); study.veil.visible = !study.group.visible; if (was && !still.busy) renderer.shadowMap.needsUpdate = true; /* 사람을 빼고 구운 그림자를 되돌린다 */ still.mixed = (fire.intensity / look.fire[1] - 1 + SWAY) / SWAY / 2; }
   /** 불을 흔들고, 초와 책을 위아래로 천천히 띄운다 */
   function float(t) {
     props.forEach((o, i) => { const { x, y, z, turn, long, wick } = o.userData; o.position.set(x * spread, y + Math.sin(t * 0.7 + i * 1.9) * 0.035, z); o.rotation.z = turn[2] + Math.sin(t * 0.5 + i) * (wick < 0 ? 0.05 : 0.02); if (wick >= 0) flames.set(wick, o.position.x - Math.sin(o.rotation.z) * long * 0.45, o.position.y + long * 0.45, z); });
