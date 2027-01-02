@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
 import { icon, make, mine, person } from './build.mjs'; import { createRelay } from './live/relay.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
-const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
+const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' }, HOME = '/room';      // HOME 은 비밀번호를 넣으면 열리는 첫 화면
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
 
 /** 파이썬으로 방을 다듬는다. 잘되면 마지막 안내 글을, 안 되면 까닭을 던진다 */
@@ -38,14 +38,16 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
   const relay = createRelay({ server: true, from: ours, folder: path.join(here, 'live/out'), ...live });
   const who = (req) => (req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
 
+  /** 비밀번호 화면. at: 비밀번호를 넣으면 열어 줄 주소. 없는 주소면 3D 방을 연다 */
+  const ask = (at, why = '') => door('login.html').replace('<!--WHY-->', why).replace('<!--TO-->', Object.hasOwn(PAGES, at) ? `<input type="hidden" name="to" value="${at}">` : '');
   async function login(req, res) {
-    const ip = who(req), t = now(), m = misses.get(ip); if (m && m.until > t) return html(res, 429, door('login.html').replace('<!--WHY-->', `여러 번 틀려서 잠시 잠갔어요. ${Math.ceil((m.until - t) / 60_000)}분 뒤에 다시 해 주세요.`));
-    let body = ''; for await (const d of req) { body += d; if (body.length > 2000) return text(res, 413, '너무 길어요'); }
-    if (!timingSafeEqual(hash(new URLSearchParams(body).get('password') || ''), right)) {
-      if (misses.size > 5000) misses.clear(); const n = (m && t - m.at < DAY ? m.n : 0) + 1; misses.set(ip, { n, at: t, until: n % 5 === 0 ? t + Math.min(60, n) * 60_000 : 0 }); return html(res, 401, door('login.html').replace('<!--WHY-->', '비밀번호가 달라요.'));
+    let body = ''; for await (const d of req) { body += d; if (body.length > 2000) return text(res, 413, '너무 길어요'); } const form = new URLSearchParams(body), to = form.get('to');
+    const ip = who(req), t = now(), m = misses.get(ip); if (m && m.until > t) return html(res, 429, ask(to, `여러 번 틀려서 잠시 잠갔어요. ${Math.ceil((m.until - t) / 60_000)}분 뒤에 다시 해 주세요.`));
+    if (!timingSafeEqual(hash(form.get('password') || ''), right)) {
+      if (misses.size > 5000) misses.clear(); const n = (m && t - m.at < DAY ? m.n : 0) + 1; misses.set(ip, { n, at: t, until: n % 5 === 0 ? t + Math.min(60, n) * 60_000 : 0 }); return html(res, 401, ask(to, '비밀번호가 달라요.'));
     }
     misses.delete(ip); for (const [k, v] of inside) if (v < t) inside.delete(k); const key = randomBytes(32).toString('base64url'); inside.set(key, t + STAY);
-    text(res, 303, '', { Location: '/', 'Set-Cookie': `pass=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAY / 1000}` });
+    text(res, 303, '', { Location: Object.hasOwn(PAGES, to) ? to : HOME, 'Set-Cookie': `pass=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAY / 1000}` });
   }
 
   const store = createStore(rooms, hold), read = async (req, long = 2000) => { let t = ''; for await (const d of req) { t += d; if (t.length > long) throw new Error('너무 길어요'); } return JSON.parse(t || '{}'); }, json = (res, body) => send(res, 200, TYPES.json, JSON.stringify(body));
@@ -68,7 +70,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       const url = new URL(req.url, 'http://x'), at = url.pathname, get = req.method === 'GET';
       if (at === '/health') return text(res, 200, 'ok'); if (at === '/robots.txt') return text(res, 200, 'User-agent: *\nDisallow: /\n');
       if (!get && !ours(req)) return text(res, 403, '이 화면에서만 할 수 있어요'); if (at === '/login' && req.method === 'POST') return await login(req, res);
-      if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, door('login.html')) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
+      if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, ask(at)) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
       if (at === '/logout' && req.method === 'POST') { inside.delete(ticket(req)); return text(res, 303, '', { Location: '/', 'Set-Cookie': 'pass=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
       if (at.startsWith('/live/')) { for (const k in safe) res.setHeader(k, safe[k]); return await relay.handle(req, res); }
       if (at === '/scan/upload' && req.method === 'POST') return await upload(req, res, url.searchParams);
@@ -96,7 +98,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
         if (!cloud) return text(res, 404, '영상 저장이 꺼져 있어요'); const q = await read(req).catch(() => ({})), place = store.places().find((p) => p.id === q.place), t = place && permit(cloud, { place, when: String(q.when), name: String(q.name), time: now() }); return t ? json(res, t) : text(res, 400, '잘못된 부탁이에요');
       }
       if (at === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res, [req.headers.origin]);
-      if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return html(res, 200, door('home.html')); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
+      if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return text(res, 303, '', { Location: HOME }); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));
       const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at] || (one?.[2] && [store.picture(one[1])]);
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
       const from = PAGES[at]; if (!from) return text(res, 404, '없는 주소예요'); if (!pages.has(from)) pages.set(from, page(from).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(from); throw e; })); const [plain, small] = await pages.get(from), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });

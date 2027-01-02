@@ -11,7 +11,7 @@ const done = async (h) => { for (let i = 0; i < 100; i++) { const s = await (awa
 test('짧은 비밀번호로는 켜지지 않는다', () => { assert.throws(() => createServer({ password: 'short' })); assert.throws(() => createServer({})); });
 test('비밀번호 없이는 화면, 캐릭터, 방 파일, 보내기가 모두 막힌다', async () => {
   for (const at of ['/scan/room.json', '/scan/room.ply', '/scan/room.png', '/scan/status', '/model/person.vrm', '/model/me.vrm', '/x']) assert.equal((await call(at)).status, 401, at);
-  for (const at of ['/', '/room', '/phone']) { const t = await (await call(at)).text(); assert.match(t, /type="password"/); assert.doesNotMatch(t, /page src|내 방 찍기/); }
+  for (const at of ['/', '/room', '/phone']) { const t = await (await call(at)).text(); assert.match(t, /type="password"/); assert.doesNotMatch(t, /page src|<!--/); }
   assert.equal((await call('/scan/upload?kind=ply', { method: 'POST', body: 'x' })).status, 401); assert.equal((await call('/scan/room', { method: 'DELETE' })).status, 401); assert.equal((await call('/scan/status', { headers: { Cookie: 'pass=abc' } })).status, 401);
 });
 test('방송은 비밀번호를 넣은 사람만, 이 화면에서만 켤 수 있고, 키 없이는 켜지지 않는다', async () => {
@@ -25,8 +25,14 @@ test('다섯 번 틀리면 그 사람만 잠그고, 시간이 지나면 풀린�
 });
 test('로그인하면 열리고, 다른 사이트의 부탁은 막고, 나가면 다시 잠긴다', async () => {
   const r = await login(password), c = r.headers.get('set-cookie'); assert.match(c, /HttpOnly; Secure; SameSite=Strict/); const h = { headers: { Cookie: c.split(';')[0] } };
-  assert.match(await (await call('/', h)).text(), /내 방 찍기/); assert.equal(await (await call('/room?x=1', h)).text(), 'page src/room'); assert.equal((await call('/model/person.vrm', h)).status, 404); assert.equal((await call('/../package.json', h)).status, 404);
+  const first = await call('/', h); assert.deepEqual([first.status, first.headers.get('location')], [303, '/room'], '첫 주소는 목록 없이 3D 방으로 간다'); assert.equal(await (await call('/room?x=1', h)).text(), 'page src/room'); assert.equal((await call('/model/person.vrm', h)).status, 404); assert.equal((await call('/../package.json', h)).status, 404);
   assert.equal((await call('/scan/room', { method: 'DELETE', headers: { ...h.headers, Origin: 'https://evil.example' } })).status, 403); assert.equal((await call('/logout', { ...h, method: 'POST' })).status, 303); assert.equal((await call('/scan/status', h)).status, 401);
+});
+test('비밀번호를 넣으면 바로 3D 방이 열리고, 다른 화면 주소로 들어왔으면 그 화면이 열린다', async () => {
+  const enter = (o, word = password) => call('/login', { method: 'POST', body: new URLSearchParams({ password: word, ...o }), headers: { 'X-Forwarded-For': '3.3.3.3' } }), to = async (o) => (await enter(o)).headers.get('location');
+  assert.equal(await to({}), '/room'); assert.equal(await to({ to: '/phone' }), '/phone'); for (const bad of ['https://evil.example', '//evil.example', '/x', '__proto__', 'constructor', '']) assert.equal(await to({ to: bad }), '/room', bad);
+  assert.match(await (await call('/phone')).text(), /name="to" value="\/phone"/); assert.doesNotMatch(await (await call('/')).text(), /name="to"/); const wrong = await enter({ to: '/phone' }, 'wrong'); assert.equal(wrong.status, 401); const again = await wrong.text(); assert.match(again, /비밀번호가 달라요/); assert.match(again, /name="to" value="\/phone"/, '틀려도 가려던 곳을 기억한다');
+  const odd = await (await enter({ to: '"><script>' }, 'wrong')).text(); assert.doesNotMatch(odd, /<script>/);
 });
 test('받은 방을 다듬어 바꾸고, 처음 파일은 지우고, 실패하면 지난 방을 남긴다', async () => {
   const h = { headers: { Cookie: (await login(password)).headers.get('set-cookie').split(';')[0] } }, post = (q, body) => call('/scan/upload?' + q, { ...h, method: 'POST', body });
