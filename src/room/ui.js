@@ -102,6 +102,20 @@ export function firstDay({ today, read = () => null, write = () => {} }) {
   return { get step() { return open() ? done.indexOf(false) : -1; }, pass(n) { if (!open() || done[n] !== false) return false; done[n] = true; write('room-steps', done.map((d) => (d ? '1' : '0')).join('')); return done.includes(false) ? true : 'done'; } };
 }
 
+/* ---------- 보는 거리와 돌려 보기 ---------- */
+/** 보는 거리: 방 전체, 가까이(윗몸), 얼굴. 옛 캐릭터 화면의 "얼굴 보기"와 내 3D 얼굴 화면의 크게 보기가 "얼굴"로 왔다 */
+export const VIEWS = ['far', 'near', 'face'];
+/** 돌려 보기 단추(front, side, back)를 눌렀을 때 갈 각도(도). 옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다. now 는 지금 각도 */
+export const turnBy = (name, now) => (name === 'front' ? 0 : name === 'back' ? 180 : now === 90 ? -90 : 90);
+/** 지금 각도(도)에 불이 들어올 단추: 앞(0), 옆(±90), 뒤(±180). 그 사이면 '' */
+export const turnName = (deg) => (deg === 0 ? 'front' : Math.abs(deg) === 90 ? 'side' : Math.abs(deg) === 180 ? 'back' : '');
+/** 얼굴 보기에서 얼굴이(둘이면 두 얼굴이) 가로로 다 들어오려면 카메라가 물러나야 하는 거리(m). fov: 세로 시야각(도), aspect: 그림의 가로세로 비 */
+export const faceFar = (fov, aspect, two = false) => (two ? 0.7 : 0.21) / (Math.tan(fov * Math.PI / 360) * aspect);
+/** 제자리에서 확대해 볼 때(서재) 같은 것이 다 들어오는 세로 시야각(도). far: 눈에서 캐릭터까지의 거리(m) */
+export const faceWide = (far, aspect, two = false) => 2 * Math.atan((two ? 0.7 : 0.21) / (far * aspect)) * 180 / Math.PI;
+/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 막대의 값 그대로 가므로 −180 에서 180 으로는 한 바퀴를 돈다 */
+export const easeTurn = (now, want, dt, quick = false) => (quick || Math.abs(want - now) < 1e-3 ? want : now + (want - now) * (1 - Math.exp(-dt * 8)));
+
 /** 열린 칸이 화면의 왼쪽에 붙어 있는지. 좁은 창에서는 오른쪽에 붙은 칸도 절반을 넘게 차지하므로, 가운데가 아니라 양쪽에 남은 자리로 가른다 */
 export const onLeft = (side, W) => side.left < W - side.right;
 
