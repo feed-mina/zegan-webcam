@@ -87,8 +87,15 @@ function step(vrm, bone, put, hips, legs, twist) {
 /**
  * 얼굴만 크게 잡히면 MediaPipe 가 안 보이는 팔을 "들었다"고 지어낼 때가 있다. 그런 팔은 버리고 쉬는 자세로 둔다.
  * 표시: 팔꿈치는 어깨보다 위인데, 화면 안에 있어야 할 손목이 안 보이고, 손도 안 잡혔다. 거울이라 armL 이 12, 14, 16 번이다.
+ * 늘어뜨린 팔은 손목이 안 보이면 몸 바깥쪽과 앞쪽에만 둔다. 옆 사람 쪽 팔꿈치는 가려져서 몸 안쪽이나 등 뒤에 있다고 읽힐 때가 있는데, 그대로 두면 손이 다리 속에 묻힌다.
  */
+const CHAIN = { armL: [12, 14, 16, 1], armR: [11, 13, 15, -1] };
 export function sure(limbs, points) {
-  const made = ([shoulder, elbow, wrist], arm) => arm && !arm.touch && points[elbow].y < points[shoulder].y && points[wrist].visibility < 0.5 && points[wrist].y > 0 && points[wrist].x > 0 && points[wrist].x < 1;
-  return { ...limbs, armL: made([12, 14, 16], limbs.armL) ? null : limbs.armL, armR: made([11, 13, 15], limbs.armR) ? null : limbs.armR };
+  const keep = (side) => {
+    const arm = limbs[side], [shoulder, elbow, wrist, s] = CHAIN[side]; if (!arm || arm.touch || points[wrist].visibility >= 0.5) return arm;
+    if (points[elbow].y < points[shoulder].y && points[wrist].y > 0 && points[wrist].x > 0 && points[wrist].x < 1) return null;
+    const clear = (v, least) => { if (!v) return v; const hang = ss(0.7, 0.9, -v[1]), out = Math.max(0, least - s * v[0]) * hang, front = Math.max(0, -v[2]) * hang; return out || front ? [v[0] + s * out, v[1], v[2] + front] : v; };
+    const up = clear(arm.up, 0.2), fore = clear(arm.fore, 0.05); return up === arm.up && fore === arm.fore ? arm : { ...arm, up, fore };
+  };
+  return { ...limbs, armL: keep('armL'), armR: keep('armR') };
 }

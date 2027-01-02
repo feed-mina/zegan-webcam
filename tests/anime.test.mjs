@@ -34,3 +34,11 @@ test('지어낸 팔만 버린다: 손목이 화면 안인데 안 보이면 버�
   assert.equal(sure({ armL: arm, armR: arm }, points(0.22, 0.3)).armL, null); assert.equal(sure({ armL: arm, armR: arm }, points(0.22, 0.3)).armR, arm);
   assert.equal(sure({ armL: arm }, points(-0.2, 0.1)).armL, arm); assert.equal(sure({ armL: arm }, points(0.22, 0.9)).armL, arm); const held = { ...arm, touch: [1, 0, 1, 1] }; assert.equal(sure({ armL: held }, points(0.22, 0.3)).armL, held);
 });
+test('옆 사람에게 가려 몸 안쪽으로 읽힌 팔은 바깥으로 내려 둔다. 손목이 보이거나 앞으로 모은 팔은 읽은 대로 둔다', () => {
+  const points = (v) => Array.from({ length: 33 }, (_, i) => ({ x: 0.4, y: [11, 12].includes(i) ? 0.6 : 0.95, visibility: [15, 16].includes(i) ? v : 0.4 })), inward = (s) => ({ up: [-s * 0.15, -0.95, -0.3], fore: [-s * 0.2, -0.97, -0.1] });
+  for (const [side, s] of [['armL', 1], ['armR', -1]]) {
+    const hidden = sure({ [side]: inward(s) }, points(0.06))[side]; assert.ok(s * hidden.up[0] >= 0.199 && hidden.up[2] >= 0, `${side} 위팔`); assert.ok(s * hidden.fore[0] >= 0.049 && hidden.fore[2] >= 0, `${side} 아래팔`);
+    const shown = inward(s); assert.equal(sure({ [side]: shown }, points(0.9))[side], shown); const wide = { up: [s * 0.3, -0.95, 0.06], fore: [s * 0.1, -0.97, 0.22] }; assert.equal(sure({ [side]: wide }, points(0.06))[side], wide);
+    const folded = { up: [-s * 0.1, -0.6, 0.8], fore: [-s * 0.7, 0.1, 0.7] }; assert.equal(sure({ [side]: folded }, points(0.06))[side], folded);
+  }
+});
