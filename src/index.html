@@ -12,7 +12,7 @@
   body { display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 15px/1.5 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
   body.green { background: #00b140; }
   body.green header, body.green #side, body.green #hint { visibility: hidden; }
-  header { padding: 14px 20px 0; }
+  header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 20px 0; } .back { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-weight: 700; text-decoration: none; } .back:hover { border-color: var(--go); } .back:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
   h1 { margin: 0; font-size: 20px; }
   header p { margin: 2px 0 0; font-size: 13px; opacity: .8; }
   main { flex: 1; min-height: 0; position: relative; }
@@ -23,7 +23,7 @@
   #side { position: absolute; right: 16px; top: 12px; width: 190px; padding: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
   #side video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #2d2418; margin-bottom: 8px; }
   #side p { margin: 0 0 8px; opacity: .8; }
-  .m { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; }
+  .m { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; } #side:not(.bars) .m { display: none; } #side:not(.bars) video { margin-bottom: 0; } #side:not(.bars) p:not([hidden]) { margin: 8px 0 0; }
   .m span { height: 6px; border-radius: 3px; background: #efe4cb; overflow: hidden; }
   .m i { display: block; height: 100%; width: 0; background: var(--go); }
   footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
@@ -49,8 +49,9 @@
 </head>
 <body>
 <header>
-  <h1>나를 따라 하는 찰흙 병아리</h1>
-  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요. 얼굴을 알려 주거나 내 모습을 읽으면, 사진이 아니라 숫자만 이 브라우저에 남겨요.</p>
+  <a id="toroom" class="back" href="/room" hidden>방으로</a>
+  <div><h1>나를 따라 하는 찰흙 병아리</h1>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요. 얼굴을 알려 주거나 내 모습을 읽으면, 사진이 아니라 숫자만 이 브라우저에 남겨요.</p></div>
 </header>
 <main>
   <canvas id="clay" role="img" aria-label="토끼 귀 후드를 쓴 노란 찰흙 병아리"></canvas>
@@ -90,6 +91,7 @@
   <button id="me" hidden>내 얼굴 알려 주기</button>
   <button id="center" hidden>지금을 정면으로</button>
   <button id="arms" aria-pressed="true">팔도 따라 하기</button>
+  <button id="bars" aria-pressed="false" hidden>표정 막대</button>
   <button id="gnm" aria-pressed="true" hidden>GNM으로 읽기</button>
   <button id="green" aria-pressed="false">초록 배경</button>
   <button id="copy">상태 복사</button>

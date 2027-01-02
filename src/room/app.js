@@ -201,11 +201,11 @@ const nameSample = () => { $('sample').textContent = sampling ? '내 모습으�
 async function useSample() { if (follow.on) tracker.stop(); sampling = true; setCam(true); nameSample(); press('arms', false); follow.setArms(false); await tracker.start(await sampleStream()); }
 /** 예시를 껐을 때: 예시 얼굴을 잊고, 꺼 두었던 몸 따라 하기를 되돌린다 */
 function endSample() { if (!sampling) return; sampling = false; nameSample(); me.endSample(); press('arms', true); follow.setArms(true); }
-/** 예시에서 내 모습으로: 예시 사진을 내리고 진짜 웹캠을 켠 뒤 3D 나를 내 얼굴로 새로 만든다. 웹캠을 못 켜면 예시만 끈다 */
-async function toMe() {
+/** 예시에서 내 모습으로: 예시 사진을 내리고 진짜 웹캠을 켠 뒤 3D 나를 내 얼굴로 새로 만든다. 웹캠을 못 켜면 예시만 끈다. read: 웹캠이 켜진 뒤 나를 읽는 방법 ("내 모습 읽기"로 들어오면 몸 비율까지 잰다) */
+async function toMe(read = () => whole.start(true)) {
   sampling = false; nameSample(); tracker.stop(); whole.stop(); face.forget(); press('arms', true); follow.setArms(true); setCam(true);
   try { await tracker.start(); } catch (error) { console.warn(error); setCam(false); me.show(); onText('웹캠을 켤 수 없어서 내 모습으로 바꾸지 못했어요', true); return; }
-  await whole.start(true);
+  await read();
 }
 const me = connectMe({ $, press, whole, face, follow, sample: { start: useSample, get on() { return sampling; }, toMe }, fail(error) { problem = String(error?.message || error); onText('3D 모델을 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요', true); } });
 // 얼굴 3D 파일 저장: 다른 3D 프로그램에서 열 수 있는 OBJ 파일 (옛 "내 3D 얼굴" 화면에서 왔다). 지금 표정 그대로 담고, 얼굴을 다 잰 뒤에만 된다
@@ -254,6 +254,8 @@ let saved = null; try { saved = localStorage.getItem('room-theme'); if (localSto
 // 핸드폰은 처음부터 가볍게 그린다. 단추로 언제든 되돌릴 수 있다
 if (!light && globalThis.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches) setLight(true);
 home.float(0); setTheme(ALL[saved] && !(saved in SCANS) ? saved : 'cozy', true); begun = true; showHint(); if (live) live.run(beat); else spin();
+// 옛 "내 3D 얼굴" 주소(/me, my-face.html)로 들어오면 주소 끝에 #me 가 붙어 온다. 그 화면이 옮겨 간 "나" 서랍을 열고, 옮겼다는 글을 보여 준다. 웹캠은 스스로 켜지 않는다
+const openMe = () => { if (globalThis.location?.hash !== '#me' || live) return; $('me_moved').hidden = false; ui.show('me', $('open_me')); }; openMe(); addEventListener('hashchange', openMe);
 // 내 컴퓨터에 다듬어 둔 방이 있을 때만 "내 방"을 보여 준다. 지난번에 골라 두었으면 바로 연다
 export const scanReady = scan.find().then(async (ok) => { if (ok) { await spaces(); addTheme('myroom'); if (saved === 'myroom' && !live) setTheme('myroom'); } return ok; });
 /** 찍은 공간이 둘이 넘으면 고르는 칸을 보여준다 */
@@ -280,8 +282,8 @@ function openLive() {
 function closeLive() { live.leave(); live = null; ui.close(false); tracker.move({ frames: FRAMES }); resize(); pair.again(); nameNear(); renderer.shadowMap.needsUpdate = true; showHint(); spin(); $('golive').focus({ preventScroll: true }); }
 // 방송 칸에서는 안내 글과 단추 줄이 그림 바로 아래에 붙는다. 그림의 높이는 방송 칸(live.fit)이 정하므로, 그 아래 끝을 CSS 에 알려 준다
 new ResizeObserver(() => document.body.style.setProperty('--under', Math.round(renderer.domElement.getBoundingClientRect().bottom) + 'px')).observe(renderer.domElement);
-// 보내는 프로그램이 있는 곳(내 컴퓨터, 비밀번호로 들어온 내 서버)에서만 방송 단추를 보여 준다. 다른 화면으로 가는 길, 나가기, 내 방 지우기는 내 서버에서만 보여 준다. 파일 하나로 올린 누구나 보는 판에는 모두 없다
-fetch('/live/status').then((r) => (r.ok ? r.json() : null)).then((s) => { if (!s?.where) return; for (const id of ['golive', 'go_live']) { $(id).hidden = false; $(id).onclick = openLive; } if (s.where === 'server') for (const id of ['link_phone', 'go_lab', 'link_soft', 'link_clay', 'leave', 'danger']) $(id).hidden = false; }).catch(() => {});
+// 보내는 프로그램과 다른 화면이 함께 있는 곳(내 컴퓨터, 비밀번호로 들어온 내 서버)에서만 방송 단추, 실험실, 병아리 카드를 보여 준다. 핸드폰으로 내 방 찍기, 나가기, 내 방 지우기는 내 서버에서만 보여 준다. 파일 하나로 올린 누구나 보는 판에는 모두 없다
+fetch('/live/status').then((r) => (r.ok ? r.json() : null)).then((s) => { if (!s?.where) return; for (const id of ['golive', 'go_live']) { $(id).hidden = false; $(id).onclick = openLive; } for (const id of ['go_lab', 'link_soft', 'link_clay']) $(id).hidden = false; if (s.where === 'server') for (const id of ['link_phone', 'leave', 'danger']) $(id).hidden = false; }).catch(() => {});
 /* ---------- 설정: 서버에 있는 내 방 모두 지우기. 되돌릴 수 없어서 두 번 눌러야 지운다 ---------- */
 const WIPE = '서버에 있는 내 방 모두 지우기', sure = twice(8000); let asked = 0;
 $('wipe').onclick = async () => {

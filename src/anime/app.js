@@ -3,7 +3,7 @@
  * 읽은 값을 연기 값으로 바꾸는 일은 follow.js 가 한다.
  */
 import { createGnm } from '../gnm.js'; import { createFollower, HINTS } from './follow.js'; import { openStage } from './stage.js'; import { connectPair } from '../people/panel.js';
-import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createMe, SHOTS } from '../me.js'; import { recipe } from './mine.js';
+import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createMe, SHOTS } from '../me.js'; import { recipe } from './mine.js'; import { showRoomLink } from '../to-room.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on)), MODEL = '/model/person.vrm', MINE = '/model/me.vrm';
 const READ = { load: '모습 읽는 도구를 받는 중이에요', look: '정면을 보고 편안한 표정으로 있어 주세요', turned: '카메라를 똑바로 봐 주세요', moving: '입을 다물고 편안한 표정을 지어 주세요', far: '카메라에 조금 더 가까이 와 주세요', near: '머리 위까지 보이게 조금 뒤로 가 주세요' };
@@ -83,3 +83,5 @@ export const ready = (async () => {
   catch (error) { console.warn(error); stageError = String(error?.message || error); $('note').textContent = '3D 화면을 띄우지 못했어요. "상태 복사"를 눌러 알려 주세요'; return null; }
 })();
 globalThis.__anime = { face, whole, get stage() { return stage; } };
+// 3D 방이 함께 있는 곳에서는 "방으로" 단추를 보여 준다 (방의 실험실에서 들어온 길을 되돌아간다)
+showRoomLink($('toroom'));

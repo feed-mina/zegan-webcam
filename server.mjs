@@ -6,9 +6,11 @@
  * https 는 앞에 선 Caddy 나 Traefik 이 맡는다 (deploy/private/README.md). 로그인은 메모리에만 있어서 프로그램을 다시 켜면 비밀번호를 한 번 더 묻는다.
  */
 import { spawn } from 'node:child_process'; import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'; import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { pipeline } from 'node:stream/promises'; import { fileURLToPath } from 'node:url';
-import { icon, make, mine, person } from './build.mjs'; import { createRelay } from './live/relay.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
+import { icon, make, mine, MOVED, person } from './build.mjs'; import { createRelay } from './live/relay.mjs'; import { check, permit, readCloud } from './src/door/cloud.mjs'; import { createStore } from './src/door/store.mjs'; import { checkThings } from './src/door/things.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), DAY = 86400_000, STAY = 30 * DAY, KINDS = ['ply', 'spz', 'obj', 'glb'];
-const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth', '/phone': 'src/phone' };
+const PAGES = { '/clay': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/depth': 'src/depth', '/phone': 'src/phone' };
+/** 비밀번호를 넣은 뒤에 보낼 수 있는 곳: 우리 화면의 주소와, 옮긴 화면이 이어지는 새 자리(MOVED 의 값) */
+const GOALS = new Set([...Object.keys(PAGES), ...Object.values(MOVED)]);
 const TYPES = { json: 'application/json; charset=utf-8', ply: 'application/octet-stream', png: 'image/png', vrm: 'model/gltf-binary' };
 
 /** 파이썬으로 방을 다듬는다. 잘되면 마지막 안내 글을, 안 되면 까닭을 던진다 */
@@ -27,8 +29,8 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
   if (!password || password.length < 12) throw new Error('SITE_PASSWORD 를 12자 이상으로 정해 주세요');
   const hash = (t) => createHash('sha256').update(t).digest(), right = hash(password), inside = new Map(), misses = new Map(), pages = new Map(); let work = { state: 'idle', text: '' };
   const door = (name) => icon(fs.readFileSync(path.join(here, 'src/door', name), 'utf8'));
-  /** 들어가기 화면. 들어가려던 화면을 적어 두었다가 비밀번호가 맞으면 그 화면으로 보낸다. 우리 화면의 주소(PAGES)가 아니면 첫 화면인 3D 방으로 보낸다 */
-  const goal = (at) => (Object.hasOwn(PAGES, at) ? at : '/room'), ask = (at, why = '') => door('login.html').replace('<!--WHY-->', why).replace('action="/login">', `action="/login"><input type="hidden" name="next" value="${goal(at)}">`);
+  /** 들어가기 화면. 들어가려던 화면을 적어 두었다가 비밀번호가 맞으면 그 화면으로 보낸다. 옮긴 화면의 옛 주소(MOVED)는 새 자리로 바꿔 적고, 우리 화면의 주소가 아니면 첫 화면인 3D 방으로 보낸다 */
+  const goal = (at) => (Object.hasOwn(MOVED, at) ? MOVED[at] : GOALS.has(at) ? at : '/room'), ask = (at, why = '') => door('login.html').replace('<!--WHY-->', why).replace('action="/login">', `action="/login"><input type="hidden" name="next" value="${goal(at)}">`);
   const safe = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
   const send = (res, code, type, body, more = {}) => { res.writeHead(code, { 'Content-Type': type, ...safe, ...more }); res.end(body); };
   const text = (res, code, body, more) => send(res, code, 'text/plain; charset=utf-8', body, more), html = (res, code, body, more) => send(res, code, 'text/html; charset=utf-8', body, more);
@@ -71,7 +73,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
       const url = new URL(req.url, 'http://x'), at = url.pathname, get = req.method === 'GET';
       if (at === '/health') return text(res, 200, 'ok'); if (at === '/robots.txt') return text(res, 200, 'User-agent: *\nDisallow: /\n');
       if (!get && !ours(req)) return text(res, 403, '이 화면에서만 할 수 있어요'); if (at === '/login' && req.method === 'POST') return await login(req, res);
-      if (!known(req)) return at === '/' || PAGES[at] ? html(res, get ? 200 : 401, ask(at)) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
+      if (!known(req)) return at === '/' || Object.hasOwn(PAGES, at) || Object.hasOwn(MOVED, at) ? html(res, get ? 200 : 401, ask(at)) : text(res, 401, '비밀번호를 먼저 넣어 주세요');
       if (at === '/logout' && req.method === 'POST') { inside.delete(ticket(req)); return text(res, 303, '', { Location: '/', 'Set-Cookie': 'pass=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
       if (at.startsWith('/live/')) { for (const k in safe) res.setHeader(k, safe[k]); return await relay.handle(req, res); }
       if (at === '/scan/upload' && req.method === 'POST') return await upload(req, res, url.searchParams);
@@ -99,7 +101,7 @@ export function createServer({ password, rooms = path.join(here, 'scan/out'), mo
         if (!cloud) return text(res, 404, '영상 저장이 꺼져 있어요'); const q = await read(req).catch(() => ({})), place = store.places().find((p) => p.id === q.place), t = place && permit(cloud, { place, when: String(q.when), name: String(q.name), time: now() }); return t ? json(res, t) : text(res, 400, '잘못된 부탁이에요');
       }
       if (at === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res, [req.headers.origin]);
-      if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return text(res, 302, '', { Location: '/room' }); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));      // 첫 화면은 3D 방이다. 목록은 방 화면의 "메뉴" 안에 있다
+      if (!get) return text(res, 405, '할 수 없는 일이에요'); if (at === '/') return text(res, 302, '', { Location: '/room' }); if (Object.hasOwn(MOVED, at)) return text(res, 302, '', { Location: MOVED[at] }); if (at === '/scan/status') return send(res, 200, TYPES.json, JSON.stringify(work));      // 첫 화면은 3D 방이다. 목록은 방 화면의 "메뉴" 안에 있다. 옮긴 화면의 옛 주소는 새 자리로 잇는다
       const file = { '/scan/room.json': [rooms, 'room.json'], '/scan/room.ply': [rooms, 'room.ply'], '/scan/room.png': [rooms, 'room.png'], '/model/person.vrm': [models, 'person.vrm'], '/model/me.vrm': [models, 'me.vrm'] }[at] || (one?.[2] && [store.picture(one[1])]);
       if (file) { const full = path.join(...file); if (!fs.existsSync(full)) return text(res, 404, '아직 없어요'); res.writeHead(200, { 'Content-Type': TYPES[full.split('.').pop()], 'Content-Length': fs.statSync(full).size, ...safe }); return await pipeline(fs.createReadStream(full), res).catch(() => {}); }
       const from = PAGES[at]; if (!from) return text(res, 404, '없는 주소예요'); if (!pages.has(from)) pages.set(from, page(from).then((t) => [Buffer.from(t), gzipSync(t)]).catch((e) => { pages.delete(from); throw e; })); const [plain, small] = await pages.get(from), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); html(res, 200, zip ? small : plain, { Vary: 'Accept-Encoding', ...(zip && { 'Content-Encoding': 'gzip' }) });

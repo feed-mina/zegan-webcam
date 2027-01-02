@@ -28,8 +28,8 @@ export function createWhole({ face, onText = () => {} }) {
   /** 고른 체형에, 카메라로 잰 내 비율을 더한다. 어깨 칸은 잰 값 위에서 움직인다 */
   function shapeBody() { body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); for (const k in fitted || {}) body.identity[k] = fitted[k] + (Number(k) === PARTS.shoulder ? wish.shoulder : 0); }
   function endGauge() {
-    if (!gauge) return; const { done, timer } = gauge, want = gauge.result(); gauge = null; clearTimeout(timer); const parts = Object.keys(want);
-    if (!parts.length) { onText('몸이 잘 안 보여서 비율을 못 쟀어요. "몸도 따라 하기"를 켜고 어깨와 골반이 보이게 서 주세요.'); done(false); return; }
+    if (!gauge) return; const { done, timer, after } = gauge, want = gauge.result(); gauge = null; clearTimeout(timer); const parts = Object.keys(want);
+    if (!parts.length) { onText(after ? '얼굴은 읽었어요. 몸이 잘 안 보여서 몸 비율은 그대로 뒀어요.' : '몸이 잘 안 보여서 비율을 못 쟀어요. "몸도 따라 하기"를 켜고 어깨와 골반이 보이게 서 주세요.'); done(false); return; }
     const shoulder = wish.shoulder; fitted = null; wish.shoulder = 0; shapeBody(); body.updateIdentity(); fitted = fitTo(body, want); wish.shoulder = shoulder; if (on && face.fit) make();
     onText(`${parts.map((p) => PART_NAMES[p]).join(', ')} 비율을 내 몸에 맞췄어요.`); done(true);
   }
@@ -53,10 +53,16 @@ export function createWhole({ face, onText = () => {} }) {
   }
   return {
     group, wish, get on() { return on; }, get body() { return body; }, get figure() { return figure; }, get rig() { return rig; }, get worn() { return worn; }, get style() { return chosen; },
-    async start(again = false) {
+    /** then: 얼굴을 다 재고 온몸이 나온 뒤에 부를 것. 재다가 그만두면 부르지 않는다 */
+    async start(again = false, then = null) {
       await face.ready(); await (loading ||= load().catch((error) => { loading = null; throw error; })); on = true;
-      const show = () => { if (!on) return; make(); group.visible = true; }; if (!face.fit || again) face.learn(onText, show); else { face.listen(onText); onText(''); show(); }
+      const show = () => { if (!on) return; make(); group.visible = true; then?.(); }; if (!face.fit || again) face.learn(onText, show); else { face.listen(onText); onText(''); show(); }
     },
+    /**
+     * 내 모습 읽기: 얼굴형을 새로 재고, 몸을 읽고 있으면(body) 이어서 몸 비율까지 잰다. 나를 읽는 일은 이것 하나로 한다.
+     * 몸이 보이지 않으면 얼굴만 읽고 몸 비율은 그대로 둔다. told(맞췄는지): 다 읽었을 때 부른다. 읽다가 그만두면 부르지 않는다
+     */
+    read(body = true, told = () => {}) { return this.start(true, () => { if (body) this.fitBody(6000, true).then(told); else told(false); }); },
     stop() { on = false; face.quit(); onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
     /** 겉모습: photo(사진), clay(점토), wire(그물). 점토와 그물은 색을 걷어 내고 모양만 보여 준다 */
@@ -69,7 +75,8 @@ export function createWhole({ face, onText = () => {} }) {
     /** 카메라가 읽은 몸 점을 받는다. 비율을 재는 동안에만 모은다 */
     see(pose) { if (!gauge || !pose?.worldLandmarks || pose === gauge.last) return; gauge.last = pose; gauge.add(pose.worldLandmarks); if (gauge.count >= 24) endGauge(); },
     /** 내 몸 비율 재기: 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 맞춘다. 맞췄으면 true */
-    fitBody(wait = 6000) { if (gauge) return Promise.resolve(false); onText('몸 비율을 재는 중이에요. 어깨와 골반이 보이게 서 주세요.'); return new Promise((done) => { gauge = Object.assign(createGauge(), { done, last: null, timer: setTimeout(endGauge, wait) }); }); },
+    /** after: 얼굴을 읽은 데 이어서 재는 것이면 참. 안내 글이 달라진다 */
+    fitBody(wait = 6000, after = false) { if (gauge) return Promise.resolve(false); onText(after ? '이어서 몸 비율을 재요. 어깨와 골반이 보이게 서 주세요.' : '몸 비율을 재는 중이에요. 어깨와 골반이 보이게 서 주세요.'); return new Promise((done) => { gauge = Object.assign(createGauge(), { done, after, last: null, timer: setTimeout(endGauge, wait) }); }); },
     unfit() { fitted = null; if (on && face.fit) make(); onText(''); }, get fitted() { return fitted; }, /** 사진의 윗옷 무늬를 입혔는지 */ get printed() { return printed; },
     /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */
     set self(k) { SELF.value = k; if (made) face.head.glow = GLOW * k; }, get self() { return SELF.value; },

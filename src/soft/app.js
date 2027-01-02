@@ -14,6 +14,7 @@ import { createTracker } from '../tracker.js';
 import { createMe, SHOTS } from '../me.js';
 import { createGnm } from '../gnm.js';
 import { createGnmFace } from './gnm-face.js';
+import { showRoomLink } from '../to-room.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on)), now = () => performance.now();
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), LOOKS = ['chick', 'blend', 'mid', 'mine'];
@@ -28,7 +29,7 @@ const READ = { load: '머리카락을 나눠 보는 도구를 받는 중이에�
 let which = 'chick', view = 'full', camOn = false, seen = null, acted = null, limbs = null, wave = -1e9, status = 'off', readText = '', note = '', noteUntil = 0, cast = null, reframe = null, model = null, stage = null, stageError = '', turned = 0;
 const say = (text) => { note = text; noteUntil = now() + 6000; showHint(); };
 function showHint() {
-  const quiet = which === 'mine' ? (me.look ? '왼쪽에서 머리 길이와 색을 바꿔 볼 수 있어요' : '아직 재지 않아서 보통 얼굴이에요. "내 얼굴 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
+  const quiet = which === 'mine' ? (me.look ? '왼쪽에서 머리 길이와 색을 바꿔 볼 수 있어요' : '아직 재지 않아서 보통 얼굴이에요. "내 모습 읽기"를 눌러 주세요') : '그림을 옆으로 끌면 돌려 볼 수 있어요';
   $('hint').textContent = (status !== 'lost' && readText) || (now() < noteUntil ? note : '') || HINTS[status] || quiet;
 }
 // gnm/server.py 로 열었을 때만 켜진다. 얼굴은 GNM 이, 팔과 손가락은 MediaPipe 가 맡는다
@@ -55,7 +56,7 @@ const me = createMe({
 
 function show(k) { which = k; for (const n of LOOKS) press(n, n === k); try { cast?.(); stageError = ''; } catch (error) { console.warn(error); stageError = String(error?.message || error); } panel(); showHint(); }
 function panel() {
-  const busy = me.reading || !!readText; $('read').textContent = busy ? '그만 재기' : me.look ? '내 얼굴 다시 읽기' : '내 얼굴 읽기';
+  const busy = me.reading || !!readText; $('read').textContent = busy ? '그만 읽기' : me.look ? '다시 읽기' : '내 모습 읽기';
   $('read').hidden = which !== 'mine';
   $('knobs').hidden = which !== 'mine' || !me.look || busy;
   const w = me.wish; for (const k of ['hair', 'bangs', 'dye', 'amount', 'tone']) $('k_' + k).value = String(w[k]); $('k_glasses').value = w.glasses ? '1' : '';
@@ -127,5 +128,7 @@ export const report = () => ['3D 병아리 상태', `단계: ${status}`, `모습
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); $('copy').textContent = '복사했어요'; } catch { prompt('아래 글을 복사해 주세요', report()); } setTimeout(() => { $('copy').textContent = '상태 복사'; }, 1500); };
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) press('arms', false); }, 1000);
 show('chick');
+// 3D 방이 함께 있는 곳에서는 "방으로" 단추를 보여 준다
+showRoomLink($('toroom'));
 export const ready = mountStage({ scene, canvas, note: $('note'), pixelRatio: 1.5, maxPixels: 9e5 }).then((s) => { stage = s; s.play(); return s; })
   .catch((error) => { console.warn(error); stageError = String(error?.message || error); $('note').textContent = '3D 화면을 띄우지 못했어요. 브라우저 설정의 "그래픽 가속 사용"을 켜고 다시 열어 주세요'; });

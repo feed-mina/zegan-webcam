@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 3D 얼굴은 3D 방으로 옮겼어요</title>
+<style>
+  :root { --ink: #46331f; --card: #fffaf0; --line: #d9d3bf; --go: #8a4f10; }
+  * { box-sizing: border-box; } html, body { min-height: 100%; margin: 0; }
+  body { display: grid; place-items: center; padding: 24px; background: linear-gradient(#dfe7f3, #f6f1f5); color: var(--ink); font: 16px/1.6 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
+  main { max-width: 520px; padding: 24px 28px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); } h1 { margin: 0 0 8px; font-size: 22px; } p { margin: 0 0 14px; } .small { margin: 0; font-size: 14px; }
+  .go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--go); color: #fff; font-weight: 700; text-decoration: none; } .go:focus-visible { outline: 3px solid #d9860f; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>내 3D 얼굴은 3D 방으로 옮겼어요</h1>
+  <p>내 얼굴을 3D로 빚어 보던 이 화면은 <b>3D 방</b>의 <b>나</b> 서랍에 있는 <b>3D 나</b>로 합쳤어요. 점토와 그물로 보기, 돌려 보기, 얼굴 3D 파일 저장도 거기에 있어요.</p>
+  <p><a class="go" href="room.html#me">3D 방 열기</a></p>
+  <p class="small">열리지 않으면 이 파일과 같은 폴더에 <b>room.html</b>이 있는지 봐 주세요. 없으면 room.html을 내려받아 크롬이나 엣지로 열고 <b>나</b>를 눌러 주세요.</p>
+</main>
+<script>
+// 서버에 함께 올려 둔 곳에서는 room.html 이 곁에 있는지 보고 바로 넘어간다. 더블클릭으로 연 파일에서는 곁에 있는지 알 길이 없어서, 위의 단추를 눌러서 간다
+if (location.protocol !== 'file:') fetch('room.html', { method: 'HEAD' }).then((r) => { if (r.ok) location.replace('room.html#me'); }).catch(() => {});
+</script>
+</body>
+</html>

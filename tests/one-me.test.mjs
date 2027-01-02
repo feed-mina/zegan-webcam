@@ -31,7 +31,10 @@ test('돌려 보기: 앞모습, 옆모습, 뒷모습 단추와 막대. 옆모습
   assert.equal(turnBy('front', 135), 0); assert.equal(turnBy('back', 0), 180); assert.equal(turnBy('side', 0), 90); assert.equal(turnBy('side', 90), -90); assert.equal(turnBy('side', -90), 90); assert.equal(turnBy('side', 35), 90);
   assert.deepEqual([0, 90, -90, 180, -180, 35, -5].map(turnName), ['front', 'side', 'side', 'back', 'back', '', '']);
   // 천천히 돌아서 바라는 각도에 닿는다. 지나치지 않는다. 움직임 줄이기에서는 바로 간다
-  let a = 0; const seen = []; for (let i = 0; i < 80; i++) { a = easeTurn(a, Math.PI / 2, 1 / 24); seen.push(a); } assert.ok(seen.every((v, i) => v <= Math.PI / 2 && (i === 0 || v >= seen[i - 1]))); assert.equal(a, Math.PI / 2); assert.ok(seen[0] > 0.3 && seen[0] < 0.6, '첫 장에 다 돌지 않는다');
+  let a = 0; const seen = []; for (let i = 0; i < 80; i++) { a = easeTurn(a, Math.PI / 2, 1 / 24); seen.push(a); } assert.ok(seen.every((v, i) => v <= Math.PI / 2 && (i === 0 || v >= seen[i - 1]))); assert.equal(a, Math.PI / 2); assert.ok(seen[0] > 0.2 && seen[0] < 0.6, '첫 장에 다 돌지 않는다');
+  // 느린 PC(1초에 15번)에서 뒷모습으로 돌 때도 한 그림에 24도를 넘지 않고, 1초 남짓이면 다 돈다. 빠른 PC(1초에 60번)에서는 0.8초 안에 거의 다 돈다
+  for (const [rate, frames] of [[15, 20], [60, 48]]) { let at = 0, most = 0; for (let i = 0; i < frames; i++) { const next = easeTurn(at, Math.PI, 1 / rate); most = Math.max(most, next - at); at = next; } assert.ok(most <= 2 * Math.PI / rate + 1e-9, `1초에 ${rate}번: 한 그림에 ${(most * 180 / Math.PI).toFixed(1)}도`); assert.ok(Math.PI - at < 0.1, `1초에 ${rate}번: ${frames}장 뒤 ${(at * 180 / Math.PI).toFixed(1)}도`); }
+  assert.ok(Math.abs(easeTurn(0, -Math.PI, 1 / 15) + 2 * Math.PI / 15) < 1e-9, '반대쪽으로도 같은 빠르기로 돈다');
   assert.equal(easeTurn(0, -Math.PI, 1 / 24, true), -Math.PI); assert.equal(easeTurn(1, 1, 0.1), 1);
   // 막대는 −180도에서 180도까지, 단추는 44px 이상 (단추의 기본 높이)
   assert.match(html, /<input id="turn" type="range" min="-180" max="180" step="5" value="0" aria-label="캐릭터를 돌리는 각도">/); for (const k of ['front', 'side', 'back']) assert.match(html, new RegExp(`<button id="turn_${k}" type="button" aria-pressed="${k === 'front'}">`));
