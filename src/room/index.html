@@ -92,6 +92,7 @@ body.rest #camrest{opacity:1;visibility:visible;transition:opacity .45s}body.res
 /* 나 서랍: 3D 나를 켰을 때만 나오는 고르는 칸 */
 #drawer_me .cards{grid-template-columns:1fr 1fr}#toon[hidden]+#body3d{grid-column:1/-1}#me_try:empty,#set_try:empty{display:none}
 #mePanel{display:flex;flex-direction:column;gap:6px;font-size:13px}#mePanel label{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:6px;min-height:44px}#mePanel select,#mePanel input{width:100%}#mePanel input[type=range]{min-height:44px;accent-color:var(--accent)}
+#turns{display:flex;flex-direction:column;gap:6px}#turns input{width:100%;min-height:44px;margin:0;accent-color:var(--accent)}
 #me_more summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:13px;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:14px;font-weight:700;cursor:pointer;list-style:none}#me_more summary::-webkit-details-marker{display:none}#me_more[open] summary{margin-bottom:6px}
 #arms:not([hidden])~#me_tip{display:none}
 /* 방 서랍: 내 방을 골랐을 때만 나오는 꾸미기 */
@@ -119,7 +120,7 @@ footer{left:12px;right:12px;bottom:14px}#dock{width:100%}#dock button{flex:1 1 0
 }
 
 /* ---------- 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸. 메뉴, 안내, 나와 방 단추는 그림 아래로 간다 ---------- */
-body.live #looks,body.live #light,body.live #tag,body.live #golive,body.live #go_live,body.live #mood,body.live #camdot{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
+body.live #looks,body.live #turns,body.live #light,body.live #tag,body.live #golive,body.live #go_live,body.live #mood,body.live #camdot{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
 body.live footer{left:16px;right:372px;bottom:10px;flex-wrap:wrap;align-items:center;gap:8px}body.live #menu{position:static;visibility:visible;order:1}body.live #dock{order:2;gap:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}body.live #dock button{flex-direction:row;gap:7px;width:auto;height:44px;min-height:44px;padding:0 16px 0 12px;border-radius:22px;background:color-mix(in srgb,var(--panel) 82%,transparent);font-size:15px;font-weight:700}body.live #hint{position:static;flex:1 1 100%;max-width:none;padding:4px 14px;border-radius:16px;background:var(--panel);color:var(--ink);font-size:15px;font-weight:400;box-shadow:none;transform:none!important}body.live #hint::after{display:none}
 body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}
 /* 방송 칸에서 서랍은 나만 보는 칸 위에 열린다. 방송에 나가는 그림(둘이 나와 있을 때의 두 캐릭터)을 가리지 않는다. 아래의 방송 시작과 잠깐 가리기도 가리지 않는다 */
@@ -233,19 +234,27 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <label>체형 <input id="me_build" type="range" min="-1" max="2.6" step="0.1" value="0"></label>
     <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
     </details>
+    <div id="me_looks" class="seg" role="group" aria-label="3D 나의 겉모습"><button id="me_look_photo" type="button" aria-pressed="true">사진</button><button id="me_look_clay" type="button" aria-pressed="false">점토</button><button id="me_look_wire" type="button" aria-pressed="false">그물</button></div>
     <button id="me_again" class="btn" type="button">얼굴 다시 재기</button>
     <button id="me_body" class="btn" type="button">내 몸 비율 재기</button>
+    <button id="me_save" class="btn" type="button">얼굴 3D 파일 저장</button>
   </section>
   <button id="arms" class="sw" type="button" aria-pressed="true" hidden><span>몸도 따라 하기</span><i></i></button>
+  <button id="big" class="sw" type="button" aria-pressed="true"><span>크게 움직이기<small>몸통과 표정을 잰 것보다 크게 움직여요</small></span><i></i></button>
   <button id="two" class="sw" type="button" aria-pressed="false"><span>두 사람 보기</span><i></i></button>
   <button id="pair_swap" class="btn" type="button" hidden>1번 2번 맞바꾸기</button>
   <button id="center" class="btn" type="button" hidden>지금을 정면으로</button>
+  <div id="turns">
+    <h3 id="turns_name">돌려 보기</h3>
+    <div class="seg" role="group" aria-labelledby="turns_name"><button id="turn_front" type="button" aria-pressed="true">앞모습</button><button id="turn_side" type="button" aria-pressed="false">옆모습</button><button id="turn_back" type="button" aria-pressed="false">뒷모습</button></div>
+    <input id="turn" type="range" min="-180" max="180" step="5" value="0" aria-label="캐릭터를 돌리는 각도">
+  </div>
   <p id="me_tip" class="tip">웹캠을 켜면 몸도 따라 하기, 두 사람 보기, 지금을 정면으로가 여기에 나와요.</p>
 </section>
 
 <section id="drawer_room" class="drawer right glass" tabindex="-1" aria-label="방" hidden>
   <div class="head"><h2>방</h2><button id="x_room" class="x" type="button" aria-label="방 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <div id="looks" class="seg" role="group" aria-label="보는 거리"><button id="far" type="button" aria-pressed="true">방 전체</button><button id="near" type="button" aria-pressed="false">가까이</button></div>
+  <div id="looks" class="seg" role="group" aria-label="보는 거리"><button id="far" type="button" aria-pressed="true">방 전체</button><button id="near" type="button" aria-pressed="false">가까이</button><button id="face" type="button" aria-pressed="false">얼굴</button></div>
   <div id="themes" class="cards" role="group" aria-label="방 고르기"></div>
   <div id="roomtools" hidden>
     <h3>내 방 꾸미기</h3>

@@ -192,9 +192,9 @@ test('옛 목록의 갈 곳과 옮겨 온 단추가 모두 메뉴와 서랍 안�
   // 설정: 가볍게, 예시 인물, 상태 복사, 쓰인 자료, 개인정보, 내 방 모두 지우기
   assert.deepEqual(buttons(set), ['back_set', 'x_set', 'light', 'sample', 'copy', 'wipe']); assert.ok(set.includes('3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body"'), '캐릭터 모델의 출처 글'); assert.ok(set.includes('<a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0)')); assert.ok(set.includes('저장하거나 보내지 않아요'));
   assert.ok(block('danger').includes('id="wipe"')); assert.doesNotMatch(app, /confirm\(/, '지우기는 창을 띄워 묻지 않고 두 번 누르게 한다'); assert.match(app, /fetch\('\/scan\/room', \{ method: 'DELETE' \}\)/);
-  // 나: 캐릭터 카드, 옷과 머리, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로. 방: 보는 거리, 방 카드, 내 방 꾸미기
+  // 나: 캐릭터 카드, 옷과 머리, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로. 방: 보는 거리(방 전체, 가까이, 얼굴), 방 카드, 내 방 꾸미기
   for (const id of ['toon', 'body3d', 'me_again', 'me_body', 'arms', 'two', 'center']) assert.ok(buttons(me).includes(id), id); assert.ok(me.includes('<details id="me_more"><summary>옷과 머리 고르기</summary>')); for (const id of ['me_try', 'mePanel', 'me_outfit', 'me_doll']) assert.ok(me.includes(`id="${id}"`), id);
-  assert.deepEqual(buttons(room), ['x_room', 'far', 'near', 'clean', 'plan']); for (const id of ['themes', 'roomtools', 'space']) assert.ok(room.includes(`id="${id}"`), id);
+  assert.deepEqual(buttons(room), ['x_room', 'far', 'near', 'face', 'clean', 'plan']); for (const id of ['themes', 'roomtools', 'space']) assert.ok(room.includes(`id="${id}"`), id);
 });
 test('방송 칸이 옮겨 가는 것들은 서랍 밖의 제자리에 있고, 화면 아래에는 footer 가 하나 있다', () => {
   // 방송 칸(src/live/live.js)은 #cam, #center, #webcam, #tags, #pair 를 칸 안으로 옮겼다가 제자리에 돌려놓고, footer 의 높이로 그림 크기를 정한다

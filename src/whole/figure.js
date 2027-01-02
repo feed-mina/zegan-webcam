@@ -2,7 +2,7 @@
  * 온몸 GNM 에 내 얼굴을 옮겨 심는다. 온몸 모델의 머리는 얼굴을 빚는 머리 모델과 점 하나까지 같아서, 얼굴형과 표정을 그대로 옮길 수 있다.
  * 자세는 뼈마다의 행렬 88개만 보내고 그래픽 카드가 움직인다. 점을 다시 보내는 것은 표정이 바뀐 얼굴뿐이다.
  */
-import * as THREE from 'three';
+import * as THREE from 'three'; import { CLAY } from '../me3d/head.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 export const NECK = [1.385, 1.455];      // 이 높이 사이에서 내 얼굴형과 몸이 섞인다 (미터)
 
@@ -56,7 +56,7 @@ export function createFigure(body, head) {
     },
     /** 사진과 색을 옮긴다 */
     paint() {
-      const { skin } = head.tone; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v * 2] = from.cover.array[j * 2] * w; at.cover.array[v * 2 + 1] = from.cover.array[j * 2 + 1]; for (let a = 0; a < 4; a++) at.spot.array[v * 4 + a] = from.spot.array[j * 4 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
+      const skin = head.look === 'clay' ? CLAY : head.tone.skin; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v * 2] = from.cover.array[j * 2] * w; at.cover.array[v * 2 + 1] = from.cover.array[j * 2 + 1]; for (let a = 0; a < 4; a++) at.spot.array[v * 4 + a] = from.spot.array[j * 4 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
       for (let v = 0; v < n; v++) if (to[v] >= 0) at.lift.array[v] = from.lift.array[to[v]] * 0.4;      // 머리카락 밑의 두피를 조금 올려 틈이 비치지 않게 한다
       for (let v = 0; v < n; v++) if (to[v] >= 0) at.rouge.array[v] = head.rouge.array[to[v]];
       for (const k of ['color', 'cover', 'spot', 'ball', 'lift', 'rouge']) at[k].needsUpdate = true; this.doll();

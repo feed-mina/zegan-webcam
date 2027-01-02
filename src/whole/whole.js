@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { GNMBodyModel, loadBodyData } from '../soft/gnm/GNMBodyModel.js'; import { pose } from '../anime/drive.js'; import { printOf } from './print.js'; import { createGauge, fitTo, NAMES as PART_NAMES, PARTS } from './fit.js';
-import { fabric, tailor, undress } from './borrow.js'; import { COLORS, dress, fields, limbs, OUTFITS, sockets, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js'; import { hat, robe } from './wizard.js';
+import { fabric, tailor, undress } from './borrow.js'; import { COLORS, dress, fields, limbs, OUTFITS, sockets, wornColor } from './clothes.js'; import { createFigure, skinned } from './figure.js'; import { createLook } from './look.js'; import { growHair } from './hair.js'; import { createRig } from './rig.js'; import { DOLL, SELF } from './self.js'; import { hat, robe } from './wizard.js';
 
 /** 사진에서 머리 길이를 짐작한다: 턱 옆과 목 옆이 머리카락 색이면 긴 머리다 */
 export function guessHair(canvas, l, tone) {
@@ -23,7 +23,7 @@ const mid = (a, b, k) => a + (b - a) * k, GLOW = 0.24;
 const shirtPrint = (canvas, landmarks, skin) => { const { width: w, height: h } = canvas; return printOf(canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, w, h, landmarks, skin); };
 
 export function createWhole({ face, onText = () => {} }) {
-  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false, owner = null, lent = null; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', outfit: 'photo', color: 'auto', bottom: 'auto', hat: 'both', doll: 0.7, height: 0, build: 0, shoulder: 0 };
+  const group = new THREE.Group(); group.scale.x = -1; group.visible = false; let body = null, figure = null, rig = null, on = false, loading = null, worn = [], made = false, arm = null, chosen = null, fitted = null, gauge = null, printed = false, owner = null, lent = null; const wish = { hair: 'auto', fringe: 'auto', print: 'auto', outfit: 'photo', color: 'auto', bottom: 'auto', hat: 'both', doll: 0.7, height: 0, build: 0, shoulder: 0 }, surface = createLook();
   async function load() { const data = await loadBodyData(undefined, (p) => onText(`온몸 모델을 받는 중이에요 ${Math.round(p * 100)}% (15MB)`)); body = new GNMBodyModel(data); figure = createFigure(body, face.head); rig = createRig(body); arm = limbs(body).arm; group.add(figure.mesh); }
   /** 고른 체형에, 카메라로 잰 내 비율을 더한다. 어깨 칸은 잰 값 위에서 움직인다 */
   function shapeBody() { body.identity.fill(0); shapeOf(wish).forEach(([k, v]) => { body.identity[k] = v; }); for (const k in fitted || {}) body.identity[k] = fitted[k] + (Number(k) === PARTS.shoulder ? wish.shoulder : 0); }
@@ -40,7 +40,7 @@ export function createWhole({ face, onText = () => {} }) {
     const key = [...body.identity].join(); if (fitting?.key !== key || fitting.fit !== face.fit || fitting.from !== lent) fitting = { key, fit: face.fit, from: lent, ...tailor(lent, body, at) }; const geometry = fitting.geometry.clone(), covered = fitting.covered.slice(), socks = fields(body, limbs(body)).socks; for (let v = 0; v < covered.length; v++) if (socks[v] > 0.012) covered[v] = 1; return { covered, parts: [[geometry, fabric(lent.map)], sockets(body, at, feet)] }; }
   /** 얼굴을 다 쟀거나 체형, 머리, 옷을 바꿨을 때 다시 만든다. 캐릭터가 없는 곳에서 캐릭터의 옷을 골라 두었으면 사진 속 옷을 입힌다 */
   function make() {
-    const { head, photo } = face; head.doll = DOLL.value = wish.doll; head.glow = GLOW * SELF.value; for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.userData.sheet?.dispose(); m.material.dispose(); } worn = [];
+    const { head, photo } = face; head.doll = DOLL.value = wish.doll; head.glow = GLOW * SELF.value; surface.undress(worn); for (const m of worn) { group.remove(m); m.geometry.dispose(); m.material.userData.sheet?.dispose(); m.material.dispose(); } worn = [];
     shapeBody(); const kept = Float32Array.from(face.model.expression); face.model.setExpressionVector(new Float32Array(kept.length)); figure.shape(); figure.paint();
     const guess = guessHair(photo.canvas, photo.landmarks, head.tone), top = wornColor(photo.canvas, photo.landmarks, head.tone.skin) || [58, 72, 98], kind = wish.outfit === 'anime' && !borrowed() ? 'photo' : wish.outfit, set = OUTFITS[kind] || {}, plain = kind !== 'photo', paint = COLORS[wish.color], under = COLORS[wish.bottom], seen = plain || paint || wish.print === 'no' ? null : shirtPrint(photo.canvas, photo.landmarks, head.tone.skin), at = figure.attributes.position.array, feet = set.feet || [222, 220, 214], clothes = kind === 'anime' ? wearLent(at, feet) : dress(body, { top: (!set.robe && paint) || (seen ? seen.color : set.colors?.[0] || top), print: seen && !seen.plain ? seen : null, bottom: (!set.robe && under) || (kind === 'dress' && paint) || set.colors?.[1] || COLORS.dark, feet, skin: at, outfit: set }); printed = !!(seen && !seen.plain);
     // 마법사 의상: 옷 색은 로브와 모자에, 아래옷 색 칸은 안감과 목도리에 들어간다. 넓은 소매 속의 팔은 그리지 않는다
@@ -48,6 +48,7 @@ export function createWhole({ face, onText = () => {} }) {
     const style = { kind: wish.hair === 'auto' ? guess.kind : wish.hair, fringe: wish.fringe === 'auto' ? guess.fringe : wish.fringe === 'yes', part: guess.part }, hair = growHair({ body, scalp: head.scalp, ears: head.ears, to: figure.to, position: figure.attributes.position.array, arm, style, color: head.tone.hair });
     if (gown && ['both', 'hat'].includes(wish.hat)) clothes.parts.push(...hat(body, at, hair.geometry.attributes.position.array, dyed));
     for (const [g, m] of [...clothes.parts, [hair.geometry, hair.material]]) { const mesh = skinned(g, m, figure.bones); worn.push(mesh); group.add(mesh); }
+    if (surface.value !== 'photo') surface.dress({ head, figure, worn });      // 점토나 그물로 보는 중이었으면 새로 지은 옷과 머리카락에도 입힌다
     face.model.setExpressionVector(kept); figure.express(); rig.measure(); made = true; chosen = style;
   }
   return {
@@ -58,6 +59,8 @@ export function createWhole({ face, onText = () => {} }) {
     },
     stop() { on = false; face.quit(); onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
+    /** 겉모습: photo(사진), clay(점토), wire(그물). 점토와 그물은 색을 걷어 내고 모양만 보여 준다 */
+    set look(v) { surface.value = v; if (made && face.fit) surface.dress({ head: face.head, figure, worn }); }, get look() { return surface.value; },
     /** 인형처럼 다듬는 세기. 옷과 머리는 다시 만들지 않아서 끄는 동안에도 바로 보인다 */
     polish(k) { wish.doll = k; if (made && face.fit) { face.head.doll = DOLL.value = k; figure.doll(); } },
     /** 옷을 빌려줄 캐릭터. 캐릭터의 옷을 골라 둔 채로 캐릭터가 늦게 오면 그때 갈아입는다 */

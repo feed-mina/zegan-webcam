@@ -1,5 +1,5 @@
 /* "3D 나로 바꾸기" 단추와 고르는 칸. 캐릭터 화면과 방 화면이 함께 쓴다. */
-import { COLOR_NAMES } from './clothes.js';
+import { COLOR_NAMES } from './clothes.js'; import { LOOKS } from './look.js';
 /** 고르는 칸과 3D 나의 바람(wish) 이름. 고른 것은 KEPT 라는 이름으로 이 브라우저에 남긴다 */
 export const CHOICES = { me_hair: 'hair', me_fringe: 'fringe', me_outfit: 'outfit', me_color: 'color', me_bottom: 'bottom', me_hat: 'hat', me_print: 'print', me_doll: 'doll', me_height: 'height', me_build: 'build', me_shoulder: 'shoulder' }, KEPT = 'zegan-me';
 export function connectMe({ $, press, whole, face, follow, fail, sample = null }) {
@@ -27,6 +27,8 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null }
   }
   if (Object.keys(first).length) whole.change(first); able();
   $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
+  // 겉모습: 사진, 점토, 그물. 점토와 그물은 색을 걷어 내고 모양만 보여 준다 (옛 "내 3D 얼굴" 화면에서 왔다). 이 칸이 없는 화면에서는 건너뛴다
+  for (const k of LOOKS) if ($('me_look_' + k)) $('me_look_' + k).onclick = () => { whole.look = k; for (const o of LOOKS) press('me_look_' + o, whole.look === o); };
   // 캐릭터가 있을 때만 그 옷을 고를 수 있다. 캐릭터가 없는 곳에서는 골라 둔 "캐릭터의 옷"을 사진 속 옷으로 보여 준다
   const offer = () => { const o = $('me_lent'), s = $('me_outfit'); if (o) o.hidden = o.disabled = !whole.lends; if (s && whole.wish) s.value = whole.wish.outfit === 'anime' && !whole.lends ? 'photo' : whole.wish.outfit; able(); };
   // 좁은 화면(핸드폰)에서는 고르는 칸이 인물을 가리므로 접어 둔다. 단추로 펴고 접는다

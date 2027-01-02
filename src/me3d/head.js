@@ -10,7 +10,7 @@ const cl = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = cl(
 const lin = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const PLAIN = { skin: [205, 160, 135], hair: [52, 38, 32], iris: [70, 45, 30], lips: [176, 98, 92] };
 const FIXED = { teeth: [198, 186, 168], gums: [92, 44, 44], tongue: [112, 54, 54], scleras: [190, 181, 174] };
-const CLAY = [214, 206, 196];
+export const CLAY = [214, 206, 196];
 
 export function createHead(model) {
   const n = model.numVertices, geometry = new THREE.BufferGeometry(), attr = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size);
@@ -29,7 +29,7 @@ export function createHead(model) {
   const mesh = new THREE.Mesh(geometry, skin); mesh.frustumCulled = false;
 
   const part = Array.from(model.materialId, (id) => model.meta.materialNames[id]), region = Array.from(model.regionId, (id) => model.meta.regionNames[id] || '');
-  let tone = PLAIN, look = 'photo';
+  let tone = PLAIN, look = 'photo', shaped = 0;      // shaped: 인형처럼 다듬는 세기. 점토로 볼 때는 모양에만 쓰고 색에는 쓰지 않는다
   // 머리카락이 나는 자리: 이마 위와 뒤통수. 귀와 목은 뺀다
   const scalp = new Float32Array(n), t = model.template;
   for (let v = 0; v < n; v++) {
@@ -89,8 +89,8 @@ export function createHead(model) {
     /** 사진에는 이미 빛이 담겨 있다. 어두운 무대에서는 그만큼 스스로 밝게 한다 */
     set glow(value) { glow.value = value; },
     /** 인형처럼 다듬는 세기 (0~1) */
-    set doll(k) { doll.value = k; for (let i = 0; i < pull.array.length; i++) pull.array[i] = made.shift[i] * k; pull.needsUpdate = true; }, get doll() { return doll.value; }, rouge, shift: made.shift,
-    set look(value) { look = value; paint(); }, get look() { return look; },
+    set doll(k) { shaped = k; doll.value = look === 'photo' ? k : 0; for (let i = 0; i < pull.array.length; i++) pull.array[i] = made.shift[i] * k; pull.needsUpdate = true; }, get doll() { return shaped; }, rouge, shift: made.shift,
+    set look(value) { look = value; doll.value = look === 'photo' ? shaped : 0; paint(); }, get look() { return look; },
     set wire(value) { skin.wireframe = value; },
     /** 다른 3D 프로그램에서 열 수 있는 OBJ 글. 지금 표정 그대로 담는다 */
     obj() {
