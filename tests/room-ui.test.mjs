@@ -1,8 +1,9 @@
 // 방 화면의 메뉴와 서랍: 서랍이 한 번에 하나만 열리는지, Esc 로 닫히고 열었던 단추로 돌아가는지, 말풍선이 서랍과 단추를 비켜 서는지,
 // 5초 동안 손을 떼면 단추가 숨고 움직이면 돌아오는지, 처음 온 날에만 세 걸음을 알려 주는지,
-// 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
+// 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지,
+// 그리고 방 안의 물건 세 개(모니터, 창문, 캐릭터)로 여는 곳이 메뉴로 여는 곳과 같은지, 꾸미기 화면에서 다른 단추가 숨는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, easeTurn, firstDay, onLeft, picture, raised, turnBy, turnName, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
+import { DRAWERS, GO, STEPS, STEPS_DONE, THINGS, bubble, connectRest, connectUi, easeTurn, firstDay, onLeft, picture, raised, turnBy, turnName, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
 /** 윈도우에서는 git 이 줄 끝을 \r\n 으로 바꿔 받을 수 있다. 어느 쪽이든 같은 글로 읽는다 */
 const here = import.meta.dirname, read = (name) => fs.readFileSync(path.join(here, name), 'utf8').replaceAll('\r\n', '\n'), html = read('../src/room/index.html'), app = read('../src/room/app.js');
 
@@ -208,9 +209,9 @@ test('옛 목록의 갈 곳과 옮겨 온 단추가 모두 메뉴와 서랍 안�
   // 설정: 가볍게, 예시 인물, 상태 복사, 쓰인 자료, 개인정보, 내 방 모두 지우기
   assert.deepEqual(buttons(set), ['back_set', 'x_set', 'light', 'sample', 'copy', 'wipe']); assert.ok(set.includes('3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body"'), '캐릭터 모델의 출처 글'); assert.ok(set.includes('<a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0)')); assert.ok(set.includes('저장하거나 보내지 않아요'));
   assert.ok(block('danger').includes('id="wipe"')); assert.doesNotMatch(app, /confirm\(/, '지우기는 창을 띄워 묻지 않고 두 번 누르게 한다'); assert.match(app, /fetch\('\/scan\/room', \{ method: 'DELETE' \}\)/);
-  // 나: 캐릭터 카드, 옷과 머리, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로. 방: 보는 거리, 방 카드, 내 방 꾸미기
+  // 나: 캐릭터 카드, 옷과 머리, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로. 방: 보는 거리, 방 카드, 꾸미기 시작 (공간, 깔끔한 방으로 보기, 가구 놓기는 꾸미기 화면 안에 있다)
   for (const id of ['toon', 'body3d', 'me_body', 'arms', 'two', 'center']) assert.ok(buttons(me).includes(id), id); assert.ok(me.includes('<details id="me_more" class="more"><summary>옷과 머리 고르기</summary>')); for (const id of ['me_try', 'mePanel', 'me_outfit', 'me_doll']) assert.ok(me.includes(`id="${id}"`), id);
-  assert.deepEqual(buttons(room), ['x_room', 'far', 'near', 'zoom', 'clean', 'plan']); for (const id of ['themes', 'roomtools', 'space']) assert.ok(room.includes(`id="${id}"`), id);
+  assert.deepEqual(buttons(room), ['x_room', 'far', 'near', 'zoom', 'plan']); for (const id of ['themes', 'roomtools']) assert.ok(room.includes(`id="${id}"`), id); for (const id of ['space', 'clean', 'plan_map']) assert.ok(block('planPanel').includes(`id="${id}"`), id);
 });
 test('방으로 합친 두 화면(애니메이션 캐릭터, 내 3D 얼굴)에서 하던 일이 나, 방, 설정 안에 빠짐없이 있다', () => {
   const me = block('drawer_me'), room = block('drawer_room'), set = block('drawer_set'), dock = block('dock'), value = (id) => [...block(id).matchAll(/value="([^"]*)"/g)].map((m) => m[1]);
@@ -251,6 +252,67 @@ test('손을 떼면 숨는 것과 남는 것: 단추와 웹캠 그림은 숨고,
   assert.match(app, /onOpen\(on\) \{ planning = on; if \(on\) ui\.close\(false\);[^}]*if \(begun\) showHint\(\); \}/); assert.match(app, /setTheme\([^;]*\); begun = true; showHint\(\);/);
   assert.match(app, /stand\.visible = !wait; \$\('hint'\)\.hidden = wait;/, '서재를 짓는 동안에는 캐릭터가 안 보이므로 말풍선도 거둔다');
   assert.match(html, /body\[data-open=me\]:not\(\.live\) #msg,body\[data-open=room\]:not\(\.live\) #msg\{padding-right:302px\}/, '짓는 중이라는 글이 열린 서랍에 가리지 않는다');
-  assert.match(app, /const keep = rest\.bare \? grave\(\) : loud\(\) \|\| now < fresh;/); assert.match(app, /const BAD = new Set\(\['denied', 'nocamera', 'busy', 'offline', 'unsupported'\]\)/);
+  assert.match(app, /const keep = rest\.bare \|\| planning \? grave\(\) : loud\(\) \|\| now < fresh;/, '화면만 보기와 꾸미기 화면에서는 오류 안내만 남긴다'); assert.match(app, /const BAD = new Set\(\['denied', 'nocamera', 'busy', 'offline', 'unsupported'\]\)/);
   assert.match(block('drawer_menu'), /5초 동안 건드리지 않으면 단추가 숨고, 움직이면 돌아와요\.<span class="keys"> 자판의 H 를 누르면/);
+});
+
+/* ---------- 방 안의 물건도 단추다: 모니터는 방송, 창문은 방, 캐릭터는 나 (가이드 5단계) ---------- */
+test('방 안의 물건 세 개로 여는 곳은 아래 단추나 메뉴의 줄로 여는 곳과 같다', () => {
+  assert.deepEqual(Object.keys(THINGS), ['monitor', 'window', 'chara']); const dock = block('dock'), menu = block('drawer_menu');
+  for (const [name, t] of Object.entries(THINGS)) {
+    assert.ok(t.name && t.goes, name + ' 의 이름과 여는 곳'); assert.ok(buttons(dock).includes(t.dock), name + ' 과 같은 곳을 여는 아래 단추'); assert.ok(buttons(menu).includes(t.menu), name + ' 과 같은 곳을 여는 메뉴의 줄');
+    if (t.drawer) { assert.equal(DRAWERS[t.drawer], t.dock, name); assert.equal(GO[t.menu], t.drawer, name); } else assert.ok(!(t.menu in GO), name + ' 는 서랍이 아니라 방송 칸을 연다');
+  }
+  // 서랍을 여는 물건(창문, 캐릭터): 어느 길로 열어도 같은 서랍이 같은 단추의 것으로 열린다. 물건으로 열었다가 닫으면 아래 단추로 열었을 때와 같은 자리로 돌아간다
+  for (const name of ['window', 'chara']) {
+    const t = THINGS[name], ways = { dock: (p) => p.click(t.dock), menu: (p) => { p.click('menu'); p.click(t.menu); }, thing: (p) => p.ui.show(t.drawer, p.$(t.dock)) }, seen = {};
+    for (const [way, go] of Object.entries(ways)) { const p = page(); go(p); seen[way] = { open: p.open(), body: p.body.dataset.open, expanded: p.$(t.dock).attrs['aria-expanded'], focus: p.state.focus }; p.ui.close(); seen[way].back = p.state.focus; }
+    assert.deepEqual(seen.thing, seen.dock, name); assert.deepEqual(seen.thing.open, [t.drawer], name); for (const k of ['open', 'body', 'expanded', 'focus']) assert.deepEqual(seen.menu[k], seen.thing[k], name + ' ' + k);
+  }
+  // 방송 칸을 여는 물건(모니터): 아래 단추, 메뉴의 줄, 모니터가 모두 같은 함수를 부른다
+  assert.deepEqual([THINGS.monitor.dock, THINGS.monitor.menu], ['golive', 'go_live']); assert.match(app, /for \(const id of \['golive', 'go_live'\]\) \$\(id\)\.onclick = openLive;/);
+  assert.match(app, /function go\(name\) \{ const to = THINGS\[name\]; chill\(\); hideTag\(\); if \(to\.drawer\) ui\.show\(to\.drawer, \$\(to\.dock\)\); else openLive\(\); \}/);
+});
+test('물건은 단추가 있는 곳에서, 쓸 수 있을 때만 단추 노릇을 한다', () => {
+  // 모니터는 방송 단추가 나오는 곳(내 컴퓨터, 내 서버)에서만, 캐릭터는 누군가 서 있을 때만 단추다. 화면만 보기(H), 열린 서랍, 꾸미기, 방송 칸, 불러오는 중에는 쓰지 않는다
+  assert.match(app, /const works = \(name\) => \(name === 'monitor' \? !\$\('golive'\)\.hidden : name === 'chara' \? stand\.visible && \(whole\.shown \|\| !!person\) : name in THINGS\);/);
+  assert.match(app, /const handy = \(\) => !rest\.bare && !ui\.open && !planning && !live && \$\('msg'\)\.hidden;/); assert.match(app, /return \{ thing: thing && handy\(\) && works\(thing\) \? thing : '',/);
+  // 끌어서 방을 돌린 것, 두 손가락으로 집은 것, 숨어 있던 단추를 깨운 누르기에는 열지 않는다
+  assert.match(app, /const from = down, dragged = swept \|\| many;/); assert.match(app, /if \(to\?\.thing && e\.button === 0\) \{ if \(!rest\.guarded\) return go\(to\.thing\); warm\(to\); linger = performance\.now\(\) \+ 1800; return; \}/);
+  // 마우스를 올리면 손가락 모양이 되고, 메뉴에 이 단추들이 적혀 있다. 모니터 이야기는 방송 단추와 함께 나온다
+  assert.match(html, /\nbody\.hot #view,body\.hot #view:active\{cursor:pointer\}/); assert.match(app, /document\.body\.classList\.toggle\('hot', !!hot\);/);
+  assert.ok(block('drawer_menu').includes('방 안의 <span id="tip_live" hidden>모니터는 방송, </span>창문은 방, 캐릭터는 나를 여는 단추예요. 다른 물건을 누르면 이름이 나와요.')); assert.match(app, /reveal\('tip_live'\);/);
+  assert.match(opening('view'), /aria-label="3D 방과 캐릭터\. 끌어서 돌려요\. 방 안의 창문을 누르면 방, 캐릭터를 누르면 나가 열려요\.">$/); assert.match(opening('tag'), /role="status"/);
+});
+test('숨어 있을 때 시작한 누르기인지 알려 준다. 방 안의 물건도 그 누르기에는 열리지 않는다', () => {
+  const w = idle(); w.move(); assert.equal(w.rest.guarded, false); w.fire('pointerdown'); assert.equal(w.rest.guarded, false, '단추가 보일 때 시작한 누르기'); w.fire('pointerup'); w.fire('click'); assert.equal(w.rest.guarded, false);
+  w.pass(5000); assert.equal(w.rest.hidden, true); w.fire('pointerdown'); assert.equal(w.rest.hidden, false, '누르면 단추는 돌아온다'); assert.equal(w.rest.guarded, true); w.pass(3000); assert.equal(w.rest.guarded, true, '누르고 있는 동안');
+  w.fire('pointerup'); assert.equal(w.rest.guarded, true, '손을 뗀 바로 그때 물건이 열리면 안 된다'); w.pass(399); assert.equal(w.rest.guarded, true); w.pass(1); assert.equal(w.rest.guarded, false);
+  w.pass(5000); w.fire('pointerdown'); w.fire('pointerup'); assert.equal(w.fire('click').stopped, true); assert.equal(w.rest.guarded, false, '그 누르기의 click 을 버리고 나면 풀린다'); w.fire('pointerdown'); assert.equal(w.rest.guarded, false, '다음 누르기는 보통 누르기다');
+});
+
+/* ---------- 꾸미기 화면: "꾸미기 시작"으로 들어가 "다 했어요"로 나온다 (가이드 5단계) ---------- */
+test('꾸미기 화면에서는 다른 단추가 모두 숨고 가구 도구만 남는다. 웹캠이 켜져 있다는 표시와 오류 안내는 남는다', () => {
+  const panel = block('planPanel'); assert.match(block('roomtools'), /<button id="plan" class="btn" type="button">꾸미기 시작<\/button>/); assert.match(opening('roomtools'), /\shidden>$/, '내 방을 골랐을 때만 나온다');
+  // 내 방에서만 쓰는 세 가지가 모여 있다: 공간, 깔끔한 방으로 보기, 가구 놓기. "다 했어요"는 맨 위에 붙어 있어서 칸을 내려도 보인다
+  assert.deepEqual(buttons(panel), ['plan_done', 'clean', 'plan_add', 'plan_turn', 'plan_ok', 'plan_del']); for (const id of ['spaces', 'space', 'plan_map', 'plan_kind', 'plan_h', 'plan_note']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.match(opening('planPanel'), /tabindex="-1" hidden aria-label="내 방 꾸미기">$/); assert.match(block('plan_top'), /^<div id="plan_top"><h2>내 방 꾸미기<\/h2><button id="plan_done" type="button">다 했어요<\/button><button id="clean"/); assert.match(html, /\n#plan_top\{position:sticky;top:-12px;/);
+  // 숨는 것: 메뉴(Tab 으로도 가지 않게), 아래 단추 줄, 웹캠 그림과 빨간 점, 얼굴 표시, 두 사람 안내, 말풍선
+  assert.match(html, /\nbody\[data-open\]:not\(\.live\) #dock,body\.planning #dock\{display:none\}/);
+  assert.match(html, /\nbody\.planning #menu,body\.live\.planning #menu\{visibility:hidden\}body\.planning:not\(\.live\) #webcam,body\.planning:not\(\.live\) #camdot,body\.planning:not\(\.live\) #tags,body\.planning:not\(\.live\) #pair,body\.planning:not\(\.live\) #hint:not\(\.keep\)\{opacity:0;pointer-events:none\}/);
+  // 남는 것: 웹캠이 켜져 있다는 표시(칸에 가리지 않게 왼쪽 위로 온다), 오류 안내(.keep), 불러오는 중, 방 이름
+  assert.match(html, /\nbody\.planning:not\(\.live\) #camrest\{left:14px;right:auto;opacity:1;visibility:visible\}/); assert.doesNotMatch(html, /body\.planning[^{]*#(msg|mood|camrest)[^{]*\{[^}]*(opacity:0|display:none|visibility:hidden)/);
+  // 방송 칸이 열려 있을 때: 방송 칸에 옮겨 둔 웹캠 그림과 이름표, 안내 글은 숨기지 않고, 켜지 않은 웹캠을 켜졌다고 하지도 않는다 (숨기거나 드러내는 줄은 모두 :not(.live) 로 묶여 있다). 메뉴 단추만 함께 숨긴다
+  for (const rule of html.match(/body\.planning[^{]*\{[^}]*\}/g)) if (/opacity:0|visibility:visible/.test(rule)) assert.ok(rule.split('{')[0].split(',').every((s) => s.includes(':not(.live)')), rule);
+  // 꾸미기 칸은 서랍과 같은 자리에서 방송 칸(z 4) 위로 올라오고, 맨 아래의 방송 시작과 가리기 줄은 가리지 않는다. 좁은 창과 핸드폰에서도 그 줄 위에서 끝난다
+  assert.match(html, /\nbody\.live \.drawer\.left,body\.live \.drawer\.right,body\.live #planPanel\{left:auto;right:16px;top:16px;width:340px;max-height:calc\(100dvh - 118px\);[^}]*\}body\.live #planPanel\{z-index:6\}/); assert.match(html, /#livePanel\{position:fixed;[^}]*z-index:4\}/);
+  assert.match(html, /\}body\.live #planPanel\{top:12px;width:min\(380px,calc\(100vw - 32px\)\);max-height:calc\(100dvh - 110px\)\}/);
+  assert.match(html, /\n@media\(max-width:640px\)\{body\.live #planPanel\{left:8px;right:8px;top:auto;bottom:86px;width:auto;max-height:calc\(100dvh - var\(--under,30dvh\) - 98px\)\}\}/);
+  // 들어가고 나오기: 방을 다 읽기 전에는 들어가지 않고, 나오면 어디에 저장했는지 말해 주고 "방" 단추로 돌아간다
+  assert.match(app, /\$\('plan'\)\.onclick = \(\) => \{ if \(scan\.parts\.length\) plan\.open\(\); else note\(/); assert.match(app, /onDone\(\{ where, count, touched \}\) \{ if \(count \|\| touched\) note\(/); assert.match(app, /\$\('open_room'\)\.focus\(\{ preventScroll: true \}\); \} \}\);/);
+  for (const where of ['server', 'browser', 'none', 'late']) assert.match(app, new RegExp(`const KEPT = \\{[^}]*\\b${where}: '[^']+'`), where);
+  // 공간은 옛 방의 가구를 다 저장한 뒤에 바꾸고, 새 방을 다 읽으면 그림을 다시 올린다
+  assert.match(app, /if \(plan\.open_\) plan\.hold\(\); await clean\.settle\(\)\.catch\(\(\) => \{\}\);\n  try \{ const r = s\.value === 'now'/); assert.match(app, /if \(plan\.open_\) plan\.renew\(\); \}\n\$\('clean'\)\.onclick/);
+  // 핸드폰: 제목을 빼고 "깔끔한 방으로 보기"와 "다 했어요"를 한 줄에 놓는다
+  assert.match(html, /#planPanel\{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh;max-height:70dvh\}#planPanel h2,#planPanel h3\{display:none\}#clean\{grid-area:1\/1\}#plan_done\{grid-area:1\/2\}/);
 });

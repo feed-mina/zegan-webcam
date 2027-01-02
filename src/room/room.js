@@ -1,12 +1,15 @@
 /*
  * 3D 방: 벽, 바닥, 가구, 소품, 빛을 만들고 테마 표(themes.js)대로 색을 바꾼다. 모두 코드로 빚어서 따로 받는 파일이 없다.
  * 같은 부분은 재질 하나를 함께 쓴다. 그래서 재질의 색만 바꾸면 그 부분의 물건이 한꺼번에 바뀐다.
+ * 모니터와 창문은 누르면 서랍이 열리는 단추이기도 해서(app.js), 다른 물건과 따로 밝힐 수 있게 이름표(userData.thing)와 제 재질을 갖는다.
  */
 import * as THREE from 'three'; import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ROOM, PARTS, THEMES } from './themes.js';
 
 /** 캐릭터가 서는 자리 */
 export const SPOT = [0.35, 0.022, 0.6];
+/** 물건을 밝힐 때: 몸체가 내는 빛의 세기와, 그림(창밖 풍경, 모니터 화면)을 밝게 하는 배율 */
+const GLOW = 0.3, BRIGHT = 1.25;
 
 export function createRoom() {
   const scene = new THREE.Scene(), room = new THREE.Group(); scene.add(room);
@@ -73,8 +76,8 @@ export function createRoom() {
   const skyTex = new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace = THREE.SRGBColorSpace;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(WIN.w, WIN.h), new THREE.MeshBasicMaterial({ map: skyTex, toneMapped: false }));
   sky.position.set(0, WIN.y + WIN.h / 2, -T + 0.01); left.add(sky);
-  for (const [w, h, x, y] of [[WIN.w + 0.12, 0.07, 0, WIN.y], [WIN.w + 0.12, 0.07, 0, WIN.y + WIN.h], [0.07, WIN.h, -WIN.w / 2, WIN.y + WIN.h / 2], [0.07, WIN.h, WIN.w / 2, WIN.y + WIN.h / 2], [0.04, WIN.h, 0, WIN.y + WIN.h / 2], [WIN.w, 0.04, 0, WIN.y + WIN.h * 0.62]])
-    add(box(w, h, 0.07, 0.01), 'trim', x, y, 0.01, left);
+  const frame = [[WIN.w + 0.12, 0.07, 0, WIN.y], [WIN.w + 0.12, 0.07, 0, WIN.y + WIN.h], [0.07, WIN.h, -WIN.w / 2, WIN.y + WIN.h / 2], [0.07, WIN.h, WIN.w / 2, WIN.y + WIN.h / 2], [0.04, WIN.h, 0, WIN.y + WIN.h / 2], [WIN.w, 0.04, 0, WIN.y + WIN.h * 0.62]]
+    .map(([w, h, x, y]) => add(box(w, h, 0.07, 0.01), 'trim', x, y, 0.01, left));
   add(cyl(0.015, 0.015, 2.3), 'metal', 0, 2.2, 0.1, left).rotation.z = Math.PI / 2;
   for (const side of [-1, 1]) for (let i = 0; i < 5; i++)
     add(cyl(0.05, 0.06, 1.55, 14), 'soft', side * (0.83 + i * 0.062), 1.42, 0.1 + (i % 2) * 0.025, left);
@@ -114,9 +117,7 @@ export function createRoom() {
   add(box(1.45, 0.05, 0.62), 'wood', 0, 0.73, 0, desk);
   for (const x of [-0.68, 0.68]) add(box(0.05, 0.72, 0.56), 'wood', x, 0.36, 0, desk);
   add(box(0.4, 0.3, 0.5), 'wood', 0.45, 0.55, 0, desk);
-  add(box(0.72, 0.42, 0.035, 0.015), 'metal', -0.1, 1.06, -0.14, desk);
-  add(cyl(0.025, 0.025, 0.14), 'metal', -0.1, 0.82, -0.15, desk);
-  add(cyl(0.12, 0.12, 0.015), 'metal', -0.1, 0.765, -0.14, desk);
+  const monitor = [add(box(0.72, 0.42, 0.035, 0.015), 'metal', -0.1, 1.06, -0.14, desk), add(cyl(0.025, 0.025, 0.14), 'metal', -0.1, 0.82, -0.15, desk), add(cyl(0.12, 0.12, 0.015), 'metal', -0.1, 0.765, -0.14, desk)];
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.38), new THREE.MeshBasicMaterial({ map: skyTex, toneMapped: false }));
   screen.position.set(-0.1, 1.06, -0.12); desk.add(screen);
   add(box(0.46, 0.02, 0.15, 0.008), 'trim', -0.1, 0.766, 0.1, desk);
@@ -150,6 +151,22 @@ export function createRoom() {
   add(cyl(0.02, 0.025, 0.55, 10), 'wood', 1.78, 0.5, 0.05);
   add(box(0.4, 0.5, 1.0), 'wood', 1.87, 0.25, 1.1);
   for (const z of [0.87, 1.33]) { add(box(0.02, 0.4, 0.43, 0.008), 'trim', 1.665, 0.26, z); add(ball(0.016), 'metal', 1.648, 0.3, z); }
+
+  /* ---------- 단추 노릇을 하는 물건: 창문과 모니터 (누르면 app.js 가 방 서랍과 방송 칸을 연다) ----------
+   * 몸체(bodies)는 같은 부분의 다른 물건과 따로 밝힐 수 있게 제 재질을 하나씩 갖고, 색은 그 부분의 색을 그대로 따라간다. 그림(face)은 창밖 풍경과 모니터 화면이다.
+   * 밝힐 때는 몸체가 빛을 내고 그림이 밝아지며, 둘레에 테마의 강조색 테두리(rim)가 생긴다. 흰 창틀처럼 더 밝아질 수 없는 것도 테두리로 알아볼 수 있다. */
+  const things = {}, twins = [], edge = () => new THREE.MeshBasicMaterial({ toneMapped: false });
+  function thing(name, bodies, face, rim, parent) {
+    for (const m of bodies) { const part = m.userData.part; m.material = M[part].clone(); twins.push({ mat: m.material, part, name }); }
+    rim.visible = false; rim.userData.rim = name; parent.add(rim); things[name] = { meshes: [...bodies, face], face: face.material, rim }; for (const m of things[name].meshes) m.userData.thing = name;
+  }
+  { // 창문의 테두리: 창틀보다 조금 큰 네모 띠를 벽에 붙인다. 가운데는 뚫려 있어서 창밖 풍경을 가리지 않는다
+    const around = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map((p) => new THREE.Vector2(...p)), band = new THREE.Shape(around(WIN.w + 0.19, WIN.h + 0.15)); band.holes.push(new THREE.Path(around(WIN.w, WIN.h).reverse()));
+    const rim = new THREE.Mesh(new THREE.ShapeGeometry(band), edge()); rim.position.set(0, WIN.y + WIN.h / 2, 0.004); thing('window', frame, sky, rim, left);
+  }
+  { // 모니터의 테두리: 조금 큰 상자의 안쪽 면만 그린다. 어느 쪽에서 봐도 모니터 둘레로 삐져나온 곳만 보인다
+    const rim = new THREE.Mesh(box(0.78, 0.48, 0.075, 0.03), edge()); rim.material.side = THREE.BackSide; rim.position.set(-0.1, 1.06, -0.14); thing('monitor', monitor, screen, rim, desk);
+  }
 
   /* ---------- 테마마다 나타나는 소품 ---------- */
   const props = { cozy: [], neon: [], forest: [] };
@@ -233,7 +250,7 @@ export function createRoom() {
   const C = (c) => new THREE.Color(c);
   function step(k) {
     const t = THEMES[current];
-    for (const p in M) M[p].color.lerp(C(t.parts[p]), k);
+    for (const p in M) M[p].color.lerp(C(t.parts[p]), k); for (const w of twins) w.mat.color.copy(M[w.part].color);
     M.lamp.emissive.copy(M.lamp.color); M.lamp.emissiveIntensity += (t.glow - M.lamp.emissiveIntensity) * k;
     hemi.color.lerp(C(t.hemi[0]), k); hemi.groundColor.lerp(C(t.hemi[1]), k); hemi.intensity += (t.hemi[2] - hemi.intensity) * k;
     for (const [l, v] of [[key, t.key], [lampLight, t.lampLight], [stripLight, t.strip]]) { l.color.lerp(C(v[0]), k); l.intensity += (v[1] - l.intensity) * k; }
@@ -243,8 +260,18 @@ export function createRoom() {
   }
 
   const toCam = new THREE.Vector3(), LIT = new THREE.Color('#ffffff'), DARK = new THREE.Color('#000000');
+  /** lit: 살짝 밝힌 부분, hot: 밝힌 물건. 둘 중 하나가 바뀔 때만 재질을 고친다 */
+  let lit = null, hot = null;
+  function shine() {
+    for (const p in M) if (p !== 'lamp') { M[p].emissive.copy(p === lit ? LIT : DARK); M[p].emissiveIntensity = 0.28; }
+    for (const w of twins) { const on = w.name === hot; w.mat.emissive.copy(on || w.part === lit ? LIT : DARK); w.mat.emissiveIntensity = on ? GLOW : 0.28; }
+    for (const name in things) { const t = things[name], on = name === hot; t.face.color.setScalar(on ? BRIGHT : 1); t.rim.visible = on; if (on) t.rim.material.color.set(THEMES[current].page.accent); }
+  }
+  shine();
   return {
     scene, room, lights: { hemi, key, lampLight, stripLight }, get theme() { return current; },
+    /** 단추 노릇을 하는 물건: 이름 → 그 물건의 조각들 (맨 끝이 그림) */
+    things: Object.fromEntries(Object.entries(things).map(([name, t]) => [name, t.meshes])),
     /** 테마를 고른다. now 면 바로, 아니면 step 을 부를 때마다 조금씩 바뀐다 */
     setTheme(id, now = false) { current = id; paintSky(id); if (now) step(1); },
     /** dt 초만큼 색을 섞고 알갱이를 띄운다 */
@@ -253,6 +280,8 @@ export function createRoom() {
     /** 카메라를 가리는 벽을 숨긴다 */
     hideNear(camera) { for (const { g, n } of walls) g.visible = toCam.copy(camera.position).sub(g.position).dot(n) > 0; },
     /** 고른 부분만 살짝 밝힌다 (없으면 null) */
-    light(part) { for (const p in M) if (p !== 'lamp') { M[p].emissive.copy(p === part ? LIT : DARK); M[p].emissiveIntensity = 0.28; } },
+    light(part) { if (part !== lit) { lit = part; shine(); } },
+    /** 물건 하나(monitor, window)를 밝히고 테두리를 두른다 (없으면 null). 테두리 색은 지금 테마의 강조색이다 */
+    glow(name) { const next = name in things ? name : null; if (next !== hot) { hot = next; shine(); } },
   };
 }

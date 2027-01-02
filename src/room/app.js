@@ -1,18 +1,18 @@
-/* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. 따로 있던 애니메이션 캐릭터 화면과 내 3D 얼굴 화면은 "나" 서랍(read.js, whole/panel.js)으로 합쳤다. 5초 동안 손을 떼면 그 단추들도 숨고, 웹캠이 켜져 있다는 표시만 남는다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
+/* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. 따로 있던 애니메이션 캐릭터 화면과 내 3D 얼굴 화면은 "나" 서랍(read.js, whole/panel.js)으로 합쳤다. 5초 동안 손을 떼면 그 단추들도 숨고, 웹캠이 켜져 있다는 표시만 남는다. 방 안의 모니터, 창문, 캐릭터도 단추라서 누르면 방송, 방, 나가 열린다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'; import { VRMUtils } from '@pixiv/three-vrm';
 import { createGnm } from '../gnm.js'; import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
-import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair, TOGETHER } from '../people/panel.js'; import { createMate } from './mate.js'; import { connectRead } from './read.js'; import { placeFor } from '../live/shots.js'; import { bubble, connectRest, connectUi, easeTurn, firstDay, onLeft, picture, raised, STEPS, STEPS_DONE, turnBy, turnName, twice } from './ui.js';
+import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair, TOGETHER } from '../people/panel.js'; import { createMate } from './mate.js'; import { connectRead } from './read.js'; import { placeFor } from '../live/shots.js'; import { bubble, connectRest, connectUi, easeTurn, firstDay, onLeft, picture, raised, STEPS, STEPS_DONE, THINGS, turnBy, turnName, twice } from './ui.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
-/** 말풍선의 크기와 자리. w 가 0 이면 다음에 그릴 때 크기를 다시 잰다. head 는 화면에서 머리 꼭대기의 높이. begun: 화면을 다 차렸는지. 서랍과 가구 놓기 칸은 차리는 도중에도 "닫혔다"고 알려 오는데, 그때는 아직 안내 글을 만들 수 없다. 다 차린 뒤에는 열리고 닫힐 때마다 안내 글을 바로 고친다 (처음 온 날의 걸음이 열린 서랍 위에 남지 않게) */
+/** 말풍선의 크기와 자리. w 가 0 이면 다음에 그릴 때 크기를 다시 잰다. head 는 화면에서 머리 꼭대기의 높이. begun: 화면을 다 차렸는지. 서랍과 꾸미기 칸은 차리는 도중에도 "닫혔다"고 알려 오는데, 그때는 아직 안내 글을 만들 수 없다. 다 차린 뒤에는 열리고 닫힐 때마다 안내 글을 바로 고친다 (처음 온 날의 걸음이 열린 서랍 위에 남지 않게) */
 let begun = false; const talk = { w: 0, h: 0, x: NaN, y: NaN, tail: NaN, head: NaN }, ui = connectUi({ $, onChange(open) { talk.w = 0; if (open) rest.show(); if (begun) { showHint(); lean(open); } } });
-/** 5초 동안 손을 떼면 단추를 숨긴다 (ui.js 의 connectRest). 서랍, 가구 놓기, 방송 칸이 열려 있거나 방을 짓는 중이면 숨기지 않는다. H 를 누르면 움직여도 숨긴 채로 둔다 */
+/** 5초 동안 손을 떼면 단추를 숨긴다 (ui.js 의 connectRest). 서랍, 꾸미기 화면, 방송 칸이 열려 있거나 방을 짓는 중이면 숨기지 않는다. H 를 누르면 움직여도 숨긴 채로 둔다 */
 let lone = false; const rest = connectRest({ busy: () => !!live || !!ui.open || planning || !$('msg').hidden, onChange(hidden, bare) { document.body.classList.toggle('rest', hidden); if (bare === lone) return; lone = bare; if (bare) tell('단추를 숨겼어요. H 를 누르면 돌아와요'); else untell(); } });
 /** 핸드폰처럼 좁은 화면인지. index.html 의 640px 와 같은 기준이다. 방을 크게 보여 주는 배율: 핸드폰은 방의 양옆이 조금 잘려도 캐릭터가 크게 보이는 쪽을 고른다 */
 const slim = () => innerWidth <= 640, grow = () => (slim() ? 1.55 : 1.2);
-/** 가구 놓기 칸이 열려 있는지, 그리고 지금 그림을 옮겨 둔 만큼(px) */
+/** 꾸미기 화면이 열려 있는지, 그리고 지금 그림을 옮겨 둔 만큼(px) */
 let planning = false; const moved = { x: 0, y: 0 };
-/** 열려 있는 서랍이나 가구 놓기 칸의 자리. 없으면 null */
+/** 열려 있는 서랍이나 꾸미기 칸의 자리. 없으면 null */
 const aside = () => { const el = ui.open ? $('drawer_' + ui.open) : planning ? $('planPanel') : null; return el ? el.getBoundingClientRect() : null; };
 const ALL = { ...THEMES, ...SEATS, ...SCANS }, FPS = 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let status = 'off', person = null, solo = false, problem = '', shot = 'room', before = null, move = null, picked = null, pickedUntil = 0, down = null, last = 0, cost = 0, count = 0, since = 0, rate = 0, theme = 'cozy', light = false, arrived = false, building = false, tall = () => 1;
@@ -96,7 +96,7 @@ function setTheme(id, now) {
   dressLive(); whole.self = ALL[id].self ?? 1;
   for (const k in ALL[id].page) document.documentElement.style.setProperty('--' + k, ALL[id].page[k]);
   if (!now) tell(`${ALL[id].name} · ${ALL[id].mood}`); $('spaces').hidden = !scanned() || $('space').options.length < 2; $('roomtools').hidden = !scanned(); if (!scanned() && plan.open_) plan.close(); for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.id === 'theme-' + id));
-  hideTag(); try { localStorage.setItem('room-theme', id); } catch { /* 저장하지 못해도 화면은 그대로 쓴다 */ }
+  chill(); hideTag(); try { localStorage.setItem('room-theme', id); } catch { /* 저장하지 못해도 화면은 그대로 쓴다 */ }
 }
 /** 방 이름을 2초만 보여 준다 */
 let told = 0; function tell(text) { const m = $('mood'); m.textContent = text; m.classList.add('show'); clearTimeout(told); told = setTimeout(() => m.classList.remove('show'), 2000); }
@@ -128,27 +128,90 @@ function drawMine() {
 }
 for (const id in ALL) if (!(id in SCANS)) addTheme(id);
 
-/* ---------- 물건을 누르면 이름 보기 ---------- */
-const ray = new THREE.Raycaster(); function hideTag() { $('tag').style.opacity = 0; pickedUntil = 0; }
-$('view').addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; move = null; });
+/* ---------- 방 안의 물건도 단추다 (ui.js 의 THINGS): 모니터를 누르면 방송, 창문을 누르면 방, 캐릭터를 누르면 나가 열린다. 아래 단추나 메뉴의 줄로 여는 것과 같은 곳이다. 마우스를 올리면 밝아지고 이름이 나온다. 그 밖의 물건은 누르면 그 부분의 이름만 보여 준다 ---------- */
+/** solids: 코드로 만든 방의 물건들. posts: 캐릭터마다 세워 둔 투명한 기둥 (dress 가 채운다) */
+const ray = new THREE.Raycaster(), posts = [], solids = []; home.room.traverse((o) => { if (o.isMesh && (o.userData.part || o.userData.thing)) solids.push(o); });
+const inSight = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+/** 지금 단추 노릇을 하는 물건인지. 모니터는 방송을 할 수 있는 곳에서만, 캐릭터는 누군가 서 있을 때만 단추다 */
+const works = (name) => (name === 'monitor' ? !$('golive').hidden : name === 'chara' ? stand.visible && (whole.shown || !!person) : name in THINGS);
+/** 물건을 단추로 쓸 수 있는 때인지. 화면만 보기(H), 열린 서랍, 꾸미기, 방송 칸, 불러오는 중에는 쓰지 않는다 */
+const handy = () => !rest.bare && !ui.open && !planning && !live && $('msg').hidden;
+/** 화면의 그 자리에서 맨 앞에 보이는 것: { thing: 단추 노릇을 하는 물건의 이름(아니면 ''), part: 방의 부분 이름, post: 캐릭터의 기둥 }. 아무것도 없으면 null. 찍은 방을 깔끔하게 볼 때는 가구 모형이 캐릭터를 가릴 수 있다 */
+function spot(x, y) {
+  ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera); const is = place3d(), blocks = []; if (is === scan && clean.on) clean.group.traverse((o) => { if (o.isMesh) blocks.push(o); });
+  const o = ray.intersectObjects([...(is === home ? solids : blocks), ...posts].filter(inSight), false)[0]?.object; if (!o) return null;
+  const part = o.userData.part || '', thing = o.userData.thing || (part === 'chara' ? 'chara' : '');
+  return { thing: thing && handy() && works(thing) ? thing : '', part: is === home && (part !== 'chara' || works('chara')) ? part : '', post: part === 'chara' ? o : null };
+}
+/** hot: 지금 밝혀 둔 물건 { thing, post }. over: 그림 위에 있는 마우스의 자리. swept: 누른 채로 끌었는지. many: 손가락 둘로 집었는지. linger: 손가락을 뗀 뒤에도 밝혀 둘 때까지 */
+let hot = null, over = null, swept = false, many = false, tagged = '', linger = 0; const fingers = new Set(), nook = new THREE.Vector3();
+/** 이름표를 그 자리 위에 띄운다 (단추가 아닌 물건의 이름). what: 글, 또는 색 점과 글 */
+function showTag(x, y, ...what) { const tag = $('tag'), text = what.map((w) => w.textContent ?? w).join(); if (text !== tagged) { tagged = text; tag.replaceChildren(...what); } tag.style.left = Math.max(8, Math.min(innerWidth - tag.offsetWidth - 8, x - tag.offsetWidth / 2)) + 'px'; tag.style.top = Math.max(8, y - 54) + 'px'; tag.style.opacity = 1; }
+function hideTag() { $('tag').style.opacity = 0; pickedUntil = 0; }
+/** 물건들이 화면에서 차지하는 네모. 카메라 뒤로 넘어간 귀퉁이는 뺀다. 하나도 남지 않으면 null */
+function frameOf(meshes) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const m of meshes) {
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox;
+    for (let i = 0; i < 8; i++) { nook.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(m.matrixWorld).project(camera); if (nook.z > 1) continue; const x = (nook.x + 1) / 2 * innerWidth, y = (1 - nook.y) / 2 * innerHeight; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  return x1 >= x0 ? { x0, y0, x1, y1 } : null;
+}
+/** 밝혀 둔 물건의 이름표를 물건 곁에 놓는다: 모니터와 창문은 바로 위(위가 모자라면 아래), 캐릭터는 발밑. 마우스를 따라다니면 얼굴이나 물건을 가리기 때문이다. 카메라가 움직여도 따라가도록 그릴 때마다 부른다. 캐릭터 등 뒤의 빛도 여기서 카메라 쪽으로 돌려, 어느 쪽에서 봐도 캐릭터 뒤에 있게 한다 */
+function pin() {
+  if (!hot) return; const tag = $('tag'), post = hot.post, [ring, halo] = post?.userData.glow || [];
+  if (halo) { halo.parent.worldToLocal(nook.copy(camera.position)); const far = Math.hypot(nook.x, nook.z) || 1; halo.position.set(-nook.x / far * 0.25, 0.95, -nook.z / far * 0.25); halo.rotation.y = Math.atan2(nook.x, nook.z); }
+  const f = frameOf(post ? [post, ring] : home.things[hot.thing]); if (!f) return; const w = tag.offsetWidth, h = tag.offsetHeight, dock = $('dock').getBoundingClientRect(), floor = (dock.height ? dock.top : innerHeight) - 8;
+  let top = post ? f.y1 + 6 : f.y0 - h - 8; if (!post && top < 8) top = f.y1 + 8;
+  const left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, (f.x0 + f.x1) / 2 - w / 2))) + 'px'; top = Math.round(Math.max(8, Math.min(floor - h, top))) + 'px';
+  if (tag.style.left !== left) tag.style.left = left; if (tag.style.top !== top) tag.style.top = top;
+}
+/** 물건을 밝히고 이름과 여는 곳을 띄운다. to: spot 의 답. 단추가 아니면 밝힌 것을 끈다. 캐릭터는 발밑의 고리와 등 뒤의 빛으로, 모니터와 창문은 방(room.js)이 밝힌다 */
+function warm(to) {
+  const next = to?.thing ? to : null;
+  if (next?.thing !== hot?.thing || next?.post !== hot?.post) {
+    for (const o of hot?.post?.userData.glow || []) o.visible = false; const was = hot; hot = next; home.glow(hot && !hot.post ? hot.thing : null); document.body.classList.toggle('hot', !!hot);
+    for (const o of hot?.post?.userData.glow || []) { o.material.color.set(ALL[theme].page.accent); o.visible = true; }
+    if (hot) { tagged = `${THINGS[hot.thing].name} · ${THINGS[hot.thing].goes}`; $('tag').replaceChildren(tagged); $('tag').style.opacity = 1; pickedUntil = 0; } else if (was) hideTag();
+  }
+  pin();
+}
+const chill = () => { linger = 0; warm(null); };
+/** 마우스가 가리키는 물건을 찾아 밝힌다. 마우스가 움직였을 때 찾고, 방이나 카메라가 움직일 수 있으니 가만히 있어도 0.25초에 한 번 다시 찾는다. 단추가 숨어 있을 때와 방을 끌어 돌리는 중에는 밝히지 않는다. 누르고 있는 동안과, 숨은 단추를 깨운 누르기 뒤의 잠깐(linger)은 누른 것을 그대로 밝혀 둔다 */
+function hover(now) {
+  if ((down && !swept && !many) || (hot && now < linger && handy())) return pin(); if (!over || down || rest.hidden || !handy()) return chill();
+  if (!over.fresh && now - over.at < 250) return pin(); over.fresh = false; over.at = now; warm(spot(over.x, over.y));
+}
+/** 물건을 누르면 아래 단추나 메뉴의 줄을 누른 것과 같은 곳이 열린다: 서랍은 같은 이름으로(ui.show), 방송 칸은 같은 함수(openLive)로 */
+function go(name) { const to = THINGS[name]; chill(); hideTag(); if (to.drawer) ui.show(to.drawer, $(to.dock)); else openLive(); }
+$('view').addEventListener('pointerdown', (e) => {
+  if (e.isPrimary) { fingers.clear(); many = false; } fingers.add(e.pointerId); if (fingers.size > 1) many = true; down = [e.clientX, e.clientY]; swept = false; move = null;
+  if (!many && e.button === 0) warm(spot(e.clientX, e.clientY)); else chill();      // 손가락으로 누를 때도 뗄 때까지 밝혀서 무엇을 눌렀는지 보여 준다. 두 손가락으로 집는 것은 크게 보려는 것이다
+});
+$('view').addEventListener('pointermove', (e) => {
+  if (down && !swept && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { swept = true; chill(); }      // 끌기 시작했다: 방을 돌리는 것이므로 밝힌 것을 끈다
+  if (e.pointerType !== 'touch') { over ||= { at: 0 }; over.x = e.clientX; over.y = e.clientY; over.fresh = true; }
+});
+$('view').addEventListener('pointerleave', () => { over = null; }); $('view').addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); down = null; chill(); });
 $('view').addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; if (ui.open) { ui.close(false); return; }      // 끌지 않고 방을 누르면 열린 서랍이 닫힌다
+  fingers.delete(e.pointerId); const from = down, dragged = swept || many; down = null; swept = false;
+  if (!from || dragged || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) return; if (ui.open) { ui.close(false); return; }      // 끌지 않고 방을 누르면 열린 서랍이 닫힌다
   if (rest.bare) tell('H 를 누르면 단추가 돌아와요');      // 화면만 보기에서는 움직여도 단추가 나오지 않으므로, 방을 누른 사람에게 돌아오는 법을 알려 준다
-  if (live || place3d() !== home) return;
-  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, things = []; home.room.traverse((o) => { if (o.userData.part && shown(o)) things.push(o); });
-  const part = ray.intersectObjects(things, false)[0]?.object.userData.part; if (!part) return hideTag();
-  const tag = $('tag'), dot = document.createElement('i'), color = THEMES[home.theme].parts[part]; dot.style.background = color; tag.replaceChildren(...(color ? [dot] : []), PARTS[part]);
-  tag.style.left = Math.max(8, Math.min(innerWidth - tag.offsetWidth - 8, e.clientX - tag.offsetWidth / 2)) + 'px'; tag.style.top = Math.max(8, e.clientY - 54) + 'px'; tag.style.opacity = 1; picked = part; pickedUntil = performance.now() + 1800;
+  if (live) return; const to = spot(e.clientX, e.clientY);
+  if (to?.thing && e.button === 0) { if (!rest.guarded) return go(to.thing); warm(to); linger = performance.now() + 1800; return; }      // 숨어 있던 단추를 깨운 누르기에는 열지 않고, 무엇을 여는 단추인지만 잠깐 보여 준다. 한 번 더 누르면 열린다
+  chill(); if (!to?.part) return hideTag();
+  const dot = document.createElement('i'), color = THEMES[home.theme].parts[to.part]; dot.style.background = color; showTag(e.clientX, e.clientY, ...(color ? [dot] : []), PARTS[to.part]); picked = to.part; pickedUntil = performance.now() + 1800;
 });
 
-/* ---------- 깔끔한 방: 찍은 방의 치수로 지은 벽과 바닥, 그리고 내가 자리를 알려 준 가구 ---------- */
-const plan = connectPlan({ $, clean, scan, onOpen(on) { planning = on; if (on) ui.close(false); document.body.classList.toggle('planning', on); talk.w = 0; if (begun) showHint(); } });
-/** 방의 점을 다 읽은 뒤: 벽과 가구를 맞추고, 지난번에 고른 보기로 돌아간다 */
-async function tidyRoom() { if (!await clean.sync()) return; let was = false; try { was = localStorage.getItem('zegan-clean') === '1'; } catch { /* 기억하지 못해도 된다 */ } clean.set(was); press('clean', clean.on); $('clean').textContent = clean.on ? '찍은 점으로 보기' : '깔끔한 방으로 보기'; }
+/* ---------- 꾸미기 화면 (내 방을 골랐을 때만): 방 서랍의 "꾸미기 시작"으로 들어가고 "다 했어요"나 Esc 로 나온다. 그동안 다른 단추는 모두 숨고 내 방에서만 쓰는 세 가지만 남는다: 공간 고르기, 깔끔한 방(찍은 방의 치수로 지은 벽과 바닥), 가구 놓기(plan.js) ---------- */
+/** 나올 때 캐릭터가 알려 주는 말: 가구를 어디에 저장했는지 */
+const KEPT = { server: '서버에 저장했어요', browser: '이 브라우저에만 저장했어요', none: '저장하지 못했어요. 이 브라우저가 저장을 막고 있어요', late: '서버가 늦게 답해요. 저장은 이어서 하고 있어요' };
+const plan = connectPlan({ $, clean, scan, onOpen(on) { planning = on; if (on) ui.close(false); chill(); document.body.classList.toggle('planning', on); talk.w = 0; if (begun) showHint(); },
+  onDone({ where, count, touched }) { if (count || touched) note(`${count ? `가구 ${count}개를` : '가구를 모두 뺀 방을'} ${KEPT[where] || KEPT.none}`, where === 'none' || where === 'late' ? 8000 : 5000); $('open_room').focus({ preventScroll: true }); } });      // 자판으로 쓰는 사람이 자리를 잃지 않게, 나오면 방 단추로 돌아간다
+/** 방의 점을 다 읽은 뒤: 벽과 가구를 맞추고, 지난번에 고른 보기로 돌아간다. 꾸미는 중에 공간을 바꿨으면 위에서 본 그림도 새 방으로 바꾼다 */
+async function tidyRoom() { if (!await clean.sync()) return; let was = false; try { was = localStorage.getItem('zegan-clean') === '1'; } catch { /* 기억하지 못해도 된다 */ } clean.set(was); press('clean', clean.on); $('clean').textContent = clean.on ? '찍은 점으로 보기' : '깔끔한 방으로 보기'; if (plan.open_) plan.renew(); }
 $('clean').onclick = () => { clean.set(!clean.on); press('clean', clean.on); $('clean').textContent = clean.on ? '찍은 점으로 보기' : '깔끔한 방으로 보기'; try { localStorage.setItem('zegan-clean', clean.on ? '1' : '0'); } catch { /* 기억하지 못해도 된다 */ } };
-$('plan').onclick = () => { if (plan.open_) plan.close(); else if (scan.parts.length) plan.open(); };
-for (const id of ['plan', 'plan_done']) $(id).addEventListener('click', () => $(plan.open_ ? 'plan_map' : 'open_room').focus({ preventScroll: true }));      // 자판으로 쓰는 사람이 자리를 잃지 않게, 누른 단추가 사라지면 다음 자리로 옮긴다
+$('plan').onclick = () => { if (scan.parts.length) plan.open(); else note('내 방을 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요', 4000); };
 
 /* ---------- 웹캠 ---------- */
 /* 안내 글은 캐릭터의 말풍선이다 (방송 칸에서는 그림 아래의 한 줄). 글이 바뀔 때만 크기를 다시 잰다 */
@@ -179,7 +242,7 @@ let headTop = 0; function sizeUp() { const v = whole.shown ? whole.body?.bindVer
 let blocks = [], blocksAt = -1e9;
 function aim(side) {
   if (!said) return; const el = $('hint'), W = innerWidth, H = innerHeight, now = performance.now();
-  const keep = rest.bare ? grave() : loud() || now < fresh; if (keep !== kept) { kept = keep; el.classList.toggle('keep', keep); }      // 단추가 숨어도 오류 안내와 막 바뀐 글은 남긴다
+  const keep = rest.bare || planning ? grave() : loud() || now < fresh; if (keep !== kept) { kept = keep; el.classList.toggle('keep', keep); }      // 단추가 숨어도 오류 안내와 막 바뀐 글은 남긴다. 화면만 보기와 꾸미기 화면에서는 오류 안내만 남긴다
   if (!talk.w || now - blocksAt > 250) { blocksAt = now; blocks = [$('menu'), $('webcam'), $('pair')].map(seen).filter(Boolean); }      // 메뉴 단추, 웹캠 그림, 그 아래의 두 사람 안내와는 겹치지 않는다. 자리를 그릴 때마다 재면 느려서 가끔만 다시 잰다
   if (!talk.w) { talk.w = el.offsetWidth; talk.h = el.offsetHeight; talk.x = NaN; if (!talk.w) return; }
   const free = { left: 8, right: W - 8, top: 14, bottom: H - 104 };
@@ -249,7 +312,7 @@ function draw(dt, t) {
   rest.check(); const side = live ? null : aside(); if (!live) frame(side);
   const { scene } = place3d(); if (!still) { if (seated()) seat.float(t); else if (!scanned()) { home.step(dt); home.float(t); } }
   if (move) { const k = still ? 1 : 1 - Math.exp(-dt * 5); camera.position.lerp(move.position, k); controls.target.lerp(move.target, k); const wide = move.fov || FOV, zoom = Math.abs(wide - camera.fov); if (zoom) { camera.fov = zoom < 0.05 ? wide : camera.fov + (wide - camera.fov) * k; camera.updateProjectionMatrix(); } if (camera.position.distanceTo(move.position) < 0.01 && camera.fov === wide) move = null; }
-  controls.update(); if (scanned()) { scan.hideNear(camera); clean.hideNear(camera); } else if (!seated()) { home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); } if (performance.now() >= pickedUntil) $('tag').style.opacity = 0;
+  controls.update(); if (scanned()) { scan.hideNear(camera); clean.hideNear(camera); } else if (!seated()) { home.hideNear(camera); home.light(performance.now() < pickedUntil ? picked : null); } hover(performance.now()); if (!hot && performance.now() >= pickedUntil) $('tag').style.opacity = 0;
   // 카드나 키를 바꿔서 1번의 키가 달라지면, 가까이 보던 카메라를 새 얼굴 높이로 옮긴다
   const high = tall(); if (Math.abs(high - framed) > 0.015) { framed = high; if ((live ? live.shot : shot) === 'face' || (close() && !seated())) move = place(); }
   if (person || solo) {
@@ -268,11 +331,15 @@ function beat(t) {
   const a = performance.now(); draw(dt, t / 1000); cost = cost * 0.9 + (performance.now() - a) * 0.1; count++; if (t - since > 1000) { rate = count * 1000 / (t - since); count = 0; since = t; }
 }
 
-/** 캐릭터 발밑 그늘과, 눌렀을 때 이름을 찾는 투명한 기둥 */
+/** 가운데가 짙고 가장자리로 갈수록 옅어지는 둥근 그림. color: 'r,g,b' */
+function blur(color, most) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, `rgba(${color},${most})`); r.addColorStop(1, `rgba(${color},0)`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
+/** 캐릭터 발밑 그늘과, 눌렀을 때 찾는 투명한 기둥(post). 기둥에는 마우스를 올렸을 때 켜는 것 둘을 달아 둔다: 발밑의 고리와 등 뒤의 빛. 가까이 봐서 발이 안 보일 때도 등 뒤의 빛은 보인다 */
 function dress(to) {
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(20,10,30,.55)'); r.addColorStop(1, 'rgba(20,10,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.02; shade.renderOrder = 2;
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.6, 12), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); post.position.y = 0.8; post.userData.part = 'chara'; to.add(shade, post);
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6), new THREE.MeshBasicMaterial({ map: blur('20,10,30', 0.55), transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.02; shade.renderOrder = 2;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.6, 12), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); post.position.y = 0.8; post.userData.part = 'chara';
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.31, 0.38, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.renderOrder = 3;
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.4), new THREE.MeshBasicMaterial({ map: blur('255,255,255', 0.6), transparent: true, depthWrite: false, toneMapped: false })); halo.position.set(0, 0.95, -0.25); halo.renderOrder = 5;      // 방과 캐릭터를 다 그린 뒤에 그려야 캐릭터의 테두리 밖에만 비친다
+  ring.visible = halo.visible = false; post.userData.glow = [ring, halo]; posts.push(post); to.add(shade, post, ring, halo);
 }
 
 let saved = null; try { saved = localStorage.getItem('room-theme'); if (localStorage.getItem('room-light')) setLight(true); } catch { /* 기본 테마로 시작한다 */ }
@@ -283,9 +350,11 @@ home.float(0); setTheme(ALL[saved] && !(saved in SCANS) ? saved : 'cozy', true);
 export const scanReady = scan.find().then(async (ok) => { if (ok) { await spaces(); addTheme('myroom'); if (saved === 'myroom' && !live) setTheme('myroom'); } return ok; });
 /** 찍은 공간이 둘이 넘으면 고르는 칸을 보여준다 */
 async function spaces() { const l = await scan.spaces(); $('space').replaceChildren(...l.map((p) => new Option(p.name, p.id, p.current, p.current))); }
+/** 공간 고르는 칸은 꾸미기 화면 안에 있다. 바꾸는 동안에는 옛 방의 그림을 내려 두고(plan.hold), 옛 방의 가구가 다 저장된 뒤에 바꾼다. 새 방을 다 읽으면 tidyRoom 이 그림을 다시 올린다. 바꾸지 못했으면 옛 방 그대로 이어서 꾸민다 */
 $('space').onchange = async () => {
-  const s = $('space'); s.disabled = true; if (plan.open_) plan.close(); try { const r = s.value === 'now' ? { ok: true } : await fetch('scan/rooms/' + s.value, { method: 'POST' }); if (!r.ok) throw new Error(await r.text()); if (!await scan.renew()) throw new Error('방을 찾지 못함'); drawMine(); setTheme('myroom', true); }
-  catch (error) { console.warn(error); problem = '공간을 바꾸지 못함: ' + String(error?.message || error); } await spaces(); s.disabled = false; s.focus();
+  const s = $('space'); s.disabled = true; if (plan.open_) plan.hold(); await clean.settle().catch(() => {});
+  try { const r = s.value === 'now' ? { ok: true } : await fetch('scan/rooms/' + s.value, { method: 'POST' }); if (!r.ok) throw new Error(await r.text()); if (!await scan.renew()) throw new Error('방을 찾지 못함'); drawMine(); setTheme('myroom', true); }
+  catch (error) { console.warn(error); problem = '공간을 바꾸지 못함: ' + String(error?.message || error); if (plan.open_) { if (scan.info && scan.parts.length) plan.renew(); else plan.close(); } } await spaces(); s.disabled = false; s.focus();
 };
 /** 만화 캐릭터 파일이 없는 곳(인터넷에 올린 판): 캐릭터 없이 3D 나와 예시 인물만 선다. 캐릭터 파일은 공개할 수 없어서 올리지 않는다 */
 function standAlone(why) { solo = true; problem = why; plate.add(whole.group); dress(lead); arrived = true; showWait(); reader.show(); $('toon').hidden = true; $('me_try').append($('sample')); showHint(); arriveAt(); }      // 캐릭터가 없으면 예시 인물이 처음 볼 것이라서, 설정에서 "나" 서랍으로 옮겨 둔다
@@ -319,13 +388,13 @@ function openLive() {
 function closeLive() { live.leave(); live = null; ui.close(false); tracker.move({ frames: FRAMES }); resize(); pair.again(); nameNear(); renderer.shadowMap.needsUpdate = true; showHint(); spin(); $('golive').focus({ preventScroll: true }); }
 // 방송 칸에서는 안내 글과 단추 줄이 그림 바로 아래에 붙는다. 그림의 높이는 방송 칸(live.fit)이 정하므로, 그 아래 끝을 CSS 에 알려 준다
 new ResizeObserver(() => document.body.style.setProperty('--under', Math.round(renderer.domElement.getBoundingClientRect().bottom) + 'px')).observe(renderer.domElement);
-// 보내는 프로그램이 있는 곳(내 컴퓨터, 비밀번호로 들어온 내 서버)에서만 방송 단추와 다른 화면(병아리 둘, 실험실)으로 가는 길을 보여 준다. 내 방 찍기, 나가기, 내 방 지우기는 내 서버에만 있다. 파일 하나로 올린 누구나 보는 판에는 모두 없다
+// 보내는 프로그램이 있는 곳(내 컴퓨터, 비밀번호로 들어온 내 서버)에서만 방송 단추와 다른 화면(병아리 둘, 실험실)으로 가는 길을 보여 준다. 방 안의 모니터도 그런 곳에서만 방송을 여는 단추가 된다. 내 방 찍기, 나가기, 내 방 지우기는 내 서버에만 있다. 파일 하나로 올린 누구나 보는 판에는 모두 없다
 const reveal = (...ids) => { for (const id of ids) $(id).hidden = false; }; if (gnm) reveal('link_soft', 'link_clay');
-fetch('/live/status').then((r) => (r.ok ? r.json() : null)).then((s) => { if (!s?.where) return; for (const id of ['golive', 'go_live']) $(id).onclick = openLive; reveal('golive', 'go_live', 'link_soft', 'link_clay', 'go_lab'); if (s.where === 'server') reveal('link_phone', 'leave', 'danger'); }).catch(() => {});
+fetch('/live/status').then((r) => (r.ok ? r.json() : null)).then((s) => { if (!s?.where) return; for (const id of ['golive', 'go_live']) $(id).onclick = openLive; reveal('tip_live'); $('view').setAttribute('aria-label', $('view').getAttribute('aria-label') + ' 모니터를 누르면 방송이 열려요.'); reveal('golive', 'go_live', 'link_soft', 'link_clay', 'go_lab'); if (s.where === 'server') reveal('link_phone', 'leave', 'danger'); }).catch(() => {});
 /* ---------- 설정: 서버에 있는 내 방 모두 지우기. 되돌릴 수 없어서 두 번 눌러야 지운다 ---------- */
 const WIPE = '서버에 있는 내 방 모두 지우기', sure = twice(8000); let asked = 0;
 $('wipe').onclick = async () => {
   const told = $('wipe_say'); clearTimeout(asked); if (!sure()) { $('wipe').textContent = '한 번 더 누르면 모두 지워요'; told.textContent = '지난 방까지 모두 지워져요. 되돌릴 수 없어요.'; asked = setTimeout(() => { $('wipe').textContent = WIPE; told.textContent = ''; }, 8000); return; }
   $('wipe').textContent = WIPE; try { const r = await fetch('/scan/room', { method: 'DELETE' }); told.textContent = r.ok ? '지웠어요.' : await r.text(); if (r.ok) { if (scanned()) setTheme('cozy'); document.getElementById('theme-myroom')?.remove(); } } catch { told.textContent = '지우지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
 };
-globalThis.__room = { get live() { return live; }, get shot() { return shot; }, ui, rest, coach, setCam, note, reader, solid, toon, plate, home, seat, scan, clean, plan, renderer, controls, report, camera, follow, pair, mate, face, whole, get person() { return person; }, get solo() { return solo; } };
+globalThis.__room = { get live() { return live; }, get shot() { return shot; }, get hot() { return hot?.thing || ''; }, spot, ui, rest, coach, setCam, note, reader, solid, toon, plate, home, seat, scan, clean, plan, renderer, controls, report, camera, follow, pair, mate, face, whole, get person() { return person; }, get solo() { return solo; } };

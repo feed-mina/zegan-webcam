@@ -1,6 +1,7 @@
 /*
  * 방 화면의 메뉴와 서랍. 늘 보이는 것은 왼쪽 위 "메뉴"와 아래 단추 네 개(웹캠, 나, 방, 방송)뿐이고, 나머지는 서랍 안에 있다.
  * 서랍은 한 번에 하나만 열린다. Esc 나 닫기 단추, 방을 누르면 닫히고, 닫히면 열었던 단추로 돌아간다.
+ * 방 안의 모니터, 창문, 캐릭터도 단추다(THINGS). 아래 단추나 메뉴의 줄로 여는 것과 같은 곳을 연다.
  * 5초 동안 손을 떼면 단추가 숨고, 움직이면 바로 돌아온다(connectRest). 처음 온 날에는 세 걸음을 알려 준다(firstDay).
  * 글자와 단추는 모두 HTML 이다. 방송에는 그림판(#view)만 나가므로 여기 있는 것은 방송에 섞이지 않는다.
  */
@@ -8,7 +9,17 @@
 /** 서랍 이름 → 그 서랍이 열려 있다고 알려 줄 단추. 설정은 메뉴에서 들어가므로 메뉴 단추가 맡는다 */
 export const DRAWERS = { menu: 'menu', set: 'menu', me: 'open_me', room: 'open_room' };
 /** 메뉴의 줄 → 여는 서랍 */
-const GO = { go_room: 'room', go_me: 'me', go_set: 'set', back_set: 'menu' };
+export const GO = { go_room: 'room', go_me: 'me', go_set: 'set', back_set: 'menu' };
+/**
+ * 방 안에서 단추 노릇을 하는 물건. name: 이름, goes: 마우스를 올렸을 때 이름 옆에 적는 여는 곳, dock 과 menu: 같은 곳을 여는 아래 단추와 메뉴의 줄.
+ * drawer 가 있으면 그 서랍을 열고, 없으면(모니터) 방송 칸을 연다. 물건으로 연 곳과 메뉴로 연 곳은 같아야 한다.
+ * 코드로 만든 세 방에는 셋이 다 있고, 마법사 서재와 내 방에는 캐릭터만 있다. 그래서 어느 방에서든 아래 단추와 메뉴로 똑같이 갈 수 있어야 한다.
+ */
+export const THINGS = {
+  monitor: { name: '모니터', goes: '방송', dock: 'golive', menu: 'go_live' },
+  window: { name: '창문', goes: '방 바꾸기', dock: 'open_room', menu: 'go_room', drawer: 'room' },
+  chara: { name: '캐릭터', goes: '나', dock: 'open_me', menu: 'go_me', drawer: 'me' },
+};
 
 /** 글을 쓰거나 고르는 칸 안에서는 자판을 가로채지 않는다 */
 export const typing = (el) => !!el && (!!el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName || '') || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit)$/.test(el.type || 'text')));
@@ -43,7 +54,7 @@ export function connectUi({ $, body = document.body, listen = (f) => addEventLis
  * ms 동안 마우스도 손가락도 자판도 움직이지 않으면 단추를 숨기고, 움직이거나 누르면 바로 다시 보여 준다.
  * - 숨겨도 되는지는 busy() 에 묻는다. 서랍이나 방송 칸이 열려 있으면 숨기지 않고, 그런 일이 끝나면 그때부터 다시 센다.
  * - 처음 한 번 건드리기 전에는 숨기지 않는다. 막 들어온 사람이 단추를 보기도 전에 사라지면 찾지 못한다.
- * - 숨어 있을 때 시작한 누르기는 단추를 보여 주기만 한다. 보이지 않던 단추가 그 손가락에 눌리면 안 된다. 자판의 Enter 와 스페이스도 같다.
+ * - 숨어 있을 때 시작한 누르기는 단추를 보여 주기만 한다. 보이지 않던 단추가 그 손가락에 눌리면 안 된다. 자판의 Enter 와 스페이스도 같다. 방 안의 물건(THINGS)도 그 누르기에는 열리지 않도록, 그런 누르기인지 guarded 로 알려 준다.
  * - H 를 누르면 움직여도 숨긴 채로 둔다(화면만 보기). 다시 H 나 Esc, Tab, Enter, 스페이스를 누르면 돌아온다. 글을 쓰거나 고르는 칸 안에서는 자판을 가로채지 않는다.
  * onChange(hidden, bare): 숨기거나 보일 때. bare 는 화면만 보기로 숨겼는지. listen(이름, f): 창에서 일어나는 일을 듣는다. set, clear: 시계. now: 지금 시각(ms).
  */
@@ -76,6 +87,8 @@ export function connectRest({ ms = 5000, busy = () => false, onChange = () => {}
     /** 서랍이나 방송 칸을 열 때: 화면만 보기를 끝내고 모두 보여 준다 */
     show() { bare = false; wake(); },
     get hidden() { return mode > 0; }, get bare() { return mode === 2; },
+    /** 지금의 누르기가 숨어 있을 때 시작한 것인지 (손을 뗀 뒤 0.4초까지) */
+    get guarded() { return now() < guard; },
   };
 }
 
