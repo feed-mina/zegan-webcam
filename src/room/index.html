@@ -54,7 +54,7 @@ body.sample #camdot{height:18px;padding:0 7px;background:rgb(0 0 0/.6);color:#ff
 #tags b{position:absolute;left:0;bottom:calc(1.2*var(--r) + 2px);transform:translateX(-50%);padding:0 7px;border-radius:9px;background:var(--c);color:#fff;font-size:12px;line-height:18px;white-space:nowrap}#tags span[data-low=true] b{bottom:auto;top:calc(1.2*var(--r) + 2px)}
 #pair p{margin:0;padding:4px 10px;border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;text-align:center}
 /* 미리보기가 작아서, 안내는 미리보기의 오른쪽 끝에 맞춰 조금 더 넓게 둔다 */
-body:not(.live) #pair{left:auto!important;right:var(--camR);width:184px!important}
+body:not(.live) #pair{left:auto!important;right:var(--camR);width:184px!important;transition:opacity .3s,visibility .3s}body:not(.live) #pair.calm{opacity:0;visibility:hidden}
 
 /* ---------- 서랍: 메뉴, 설정, 실험실은 왼쪽에서, 나와 방은 오른쪽에서 열린다. 한 번에 하나만 열린다 (ui.js) ---------- */
 .drawer{position:fixed;top:12px;z-index:6;display:flex;flex-direction:column;gap:10px;width:254px;max-height:calc(100% - 24px);padding:14px;border-radius:20px;overflow:auto;overscroll-behavior:contain}
@@ -68,7 +68,7 @@ body:not(.live) #pair{left:auto!important;right:var(--camR);width:184px!importan
 /* 그림 카드: 방 고르기와 캐릭터 고르기 */
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .card{display:block;padding:0;border:2px solid transparent;border-radius:13px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);font-size:13px;font-weight:600;line-height:1.3;text-align:center;text-decoration:none}
-.card .pic{display:grid;place-items:center;height:64px;background:center/cover no-repeat}.card .pic svg{width:40px;height:40px}.card span{display:block;padding:5px 4px 6px}
+.card .pic{display:grid;place-items:center;height:64px;background:center/cover no-repeat}.card .pic svg{width:40px;height:40px}.card .pic canvas{display:block;width:100%;height:100%;object-fit:cover}.card span{display:block;padding:5px 4px 6px}
 .card[aria-pressed=true]{border-color:var(--accent);font-weight:700}
 /* 켜고 끄는 줄, 둘 중 하나 고르기, 보통 단추 */
 .sw{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:2px 4px;font-size:14px;line-height:1.3;text-align:left}
@@ -100,7 +100,7 @@ body[data-open]:not(.live) #dock,body.planning #dock{display:none}
 
 /* ---------- 핸드폰: 단추 줄은 화면 너비에 맞추고, 서랍은 아래에서 절반까지만 올라온다 ---------- */
 @media(max-width:640px){
-:root{--camW:84px}
+:root{--camW:84px}body:not(.live) #tags b{padding:0 5px;font-size:10px;line-height:14px}
 footer{left:12px;right:12px;bottom:14px}#dock{width:100%}#dock button{flex:1 1 0;width:auto}#dock #cam[aria-pressed=false]{flex:2.1 1 0;padding:0 6px}
 #mood{top:88px;max-width:calc(100vw - 24px)}
 .drawer,.drawer.left,.drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:50vh}
@@ -111,7 +111,9 @@ footer{left:12px;right:12px;bottom:14px}#dock{width:100%}#dock button{flex:1 1 0
 /* ---------- 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸. 메뉴, 안내, 나와 방 단추는 그림 아래로 간다 ---------- */
 body.live #looks,body.live #light,body.live #tag,body.live #golive,body.live #go_live,body.live #mood,body.live #camdot{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
 body.live footer{left:16px;right:372px;bottom:10px;flex-wrap:wrap;align-items:center;gap:8px}body.live #menu{position:static;visibility:visible;order:1}body.live #dock{order:2;gap:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}body.live #dock button{flex-direction:row;gap:7px;width:auto;height:44px;min-height:44px;padding:0 16px 0 12px;border-radius:22px;background:color-mix(in srgb,var(--panel) 82%,transparent);font-size:15px;font-weight:700}body.live #hint{position:static;flex:1 1 100%;max-width:none;padding:4px 14px;border-radius:16px;background:var(--panel);color:var(--ink);font-size:15px;font-weight:400;box-shadow:none;transform:none!important}body.live #hint::after{display:none}
-body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}body.live .drawer.right{right:372px}
+body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}
+/* 방송 칸에서 서랍은 나만 보는 칸 위에 열린다. 방송에 나가는 그림(둘이 나와 있을 때의 두 캐릭터)을 가리지 않는다. 아래의 방송 시작과 잠깐 가리기도 가리지 않는다 */
+body.live .drawer.left,body.live .drawer.right{left:auto;right:16px;top:16px;width:340px;max-height:calc(100dvh - 118px);background:linear-gradient(var(--panel),var(--panel)),var(--bg)}
 /* 방송 칸이 열리면 번호표와 안내도 웹캠 그림을 따라 칸 안으로 들어간다 */
 body.live #live_eye{position:relative}body.live #tags{position:absolute}body.live #pair{position:static;width:auto!important;margin-top:6px}
 #livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4}#live_top{display:flex;align-items:center;justify-content:space-between;gap:8px}#livePanel #live_close{width:auto;padding:0 16px;flex:none}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
@@ -120,8 +122,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
 #livePanel #cam{display:flex;align-items:center;justify-content:center;gap:8px}
 #live_shots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#livePanel .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}#livePanel label{display:flex;align-items:center;gap:8px;margin-top:8px}#livePanel label.tall{display:block}#livePanel input[type=checkbox]{width:20px;height:20px;flex:none}#livePanel input[type=range]{flex:1}#live_level{width:100%;height:12px;margin-top:8px}#live_cam{display:flex;gap:6px}#live_eye{display:flex;gap:10px;align-items:center;margin-top:6px}#live_need{padding:10px 12px;border-radius:10px;background:#fde8c8;color:#5a2b00}#live_need code{display:block;margin-top:4px;user-select:all;font-family:Consolas,monospace}#live_result{width:100%;margin-top:8px;border-radius:10px;background:#000}#livePanel :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 @media(min-width:900px){body.live footer{bottom:auto;top:calc(var(--under,0px) + 12px)}}
-@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 12px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}body.live .drawer.right{right:12px}}
-@media(max-width:640px){body.live .drawer.right{right:8px}}
+@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 12px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}body.live .drawer.left,body.live .drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:min(50dvh,calc(100dvh - var(--under,50dvh) - 20px))}body.live #themes,body.live #drawer_me .cards{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}body.live #themes{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
 @media(prefers-reduced-motion:reduce){body,#mood,#mood.show,#tag,#tags span{transition:none}}
 </style>
 </head>

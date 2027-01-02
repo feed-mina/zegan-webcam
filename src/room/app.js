@@ -1,7 +1,7 @@
 /* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 방 대신 한자리에서 앞을 보는 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
-import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair } from '../people/panel.js'; import { createMate } from './mate.js'; import { bubble, connectUi, picture, twice } from './ui.js';
+import { createMyFace } from '../me3d/face.js'; import { createWhole } from '../whole/whole.js'; import { connectMe } from '../whole/panel.js'; import { createRoom, SPOT } from './room.js'; import { createSeat, sight, TURN } from './seat.js'; import { createScan } from './scan.js'; import { createClean } from './clean.js'; import { connectPlan } from './plan.js'; import { sampleStream } from '../whole/sample.js'; import { PARTS, SCANS, SEATS, THEMES } from './themes.js'; import { createLive } from '../live/live.js'; import { FRAMES } from '../tracker.js'; import { connectPair, TOGETHER } from '../people/panel.js'; import { createMate } from './mate.js'; import { bubble, connectUi, onLeft, picture, twice } from './ui.js';
 
 const $ = (id) => document.getElementById(id), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
 /** 말풍선의 크기와 자리. w 가 0 이면 다음에 그릴 때 크기를 다시 잰다. head 는 화면에서 머리 꼭대기의 높이 */
@@ -58,7 +58,7 @@ function resize() {
  */
 function frame(side, now = false) {
   const w = innerWidth, h = innerHeight; let x = slim() ? w * -0.02 : 0, y = h * (slim() ? 0.02 : 0.03);
-  if (side) { if (side.width > w * 0.8) y = Math.max(y, Math.min((h - side.top) / 2, talk.head + moved.y - talk.h - 74 || Infinity)); else x = side.left < w / 2 ? -side.right / 2 : (w - side.left) / 2; }      // 가까이 보는 장면에서는 머리 위에 메뉴 단추와 말풍선의 자리(74px + 말풍선 높이)가 남을 만큼만 올린다
+  if (side) { if (side.width > w * 0.8) y = Math.max(y, Math.min((h - side.top) / 2, talk.head + moved.y - talk.h - 74 || Infinity)); else x = onLeft(side, w) ? -side.right / 2 : (w - side.left) / 2; }      // 가까이 보는 장면에서는 머리 위에 메뉴 단추와 말풍선의 자리(74px + 말풍선 높이)가 남을 만큼만 올린다
   if (!now && Math.abs(x - moved.x) < 0.5 && Math.abs(y - moved.y) < 0.5) return; const k = now || still ? 1 : 0.3;
   moved.x += (x - moved.x) * k; moved.y += (y - moved.y) * k; camera.setViewOffset(w, h, moved.x, moved.y, w, h);
 }
@@ -98,7 +98,16 @@ async function choose(id) {
   setTheme(id);
 }
 /** 방 고르는 카드: 테마의 색으로 그린 작은 방과 이름 */
-function addTheme(id) { const b = document.createElement('button'), pic = document.createElement('i'), name = document.createElement('span'); b.type = 'button'; b.id = 'theme-' + id; b.className = 'card'; pic.className = 'pic'; pic.style.background = picture(id, ALL[id]); name.textContent = ALL[id].name; b.append(pic, name); b.onclick = () => choose(id); $('themes').append(b); }
+function addTheme(id) { const b = document.createElement('button'), pic = document.createElement('i'), name = document.createElement('span'); b.type = 'button'; b.id = 'theme-' + id; b.className = 'card'; pic.className = 'pic'; pic.style.background = picture(id, ALL[id]); name.textContent = ALL[id].name; b.append(pic, name); b.onclick = () => choose(id); $('themes').append(b); if (id in SCANS) drawMine(); }
+/** 내 방 카드의 그림. 서버가 만든 그림은 왼쪽이 위에서 본 방, 오른쪽이 앞에서 본 방이라 앞에서 본 쪽만 잘라 얹는다. 그림이 없으면 색으로 그린 빈 방이 남는다 */
+function drawMine() {
+  const pic = $('theme-myroom')?.firstChild, img = new Image(), W = 228, H = 138; if (!pic) return;
+  img.onload = () => {
+    const { w, h } = scan.info?.size || {}, wide = Math.min(img.width, img.height * (w + 0.2) / (h + 0.2) || img.width), k = Math.max(W / wide, H / img.height), c = document.createElement('canvas'); c.width = W; c.height = H;
+    c.getContext('2d').drawImage(img, img.width - wide / 2 - W / k / 2, (img.height - H / k) / 2, W / k, H / k, 0, 0, W, H); pic.replaceChildren(c);
+  };
+  img.src = 'scan/room.png?' + Date.now();
+}
 for (const id in ALL) if (!(id in SCANS)) addTheme(id);
 
 /* ---------- 물건을 누르면 이름 보기 ---------- */
@@ -115,7 +124,7 @@ $('view').addEventListener('pointerup', (e) => {
 });
 
 /* ---------- 깔끔한 방: 찍은 방의 치수로 지은 벽과 바닥, 그리고 내가 자리를 알려 준 가구 ---------- */
-const plan = connectPlan({ $, clean, scan, onOpen(on) { if (on) ui.close(false); planning = on; document.body.classList.toggle('planning', on); talk.w = 0; } });
+const plan = connectPlan({ $, clean, scan, onOpen(on) { if (on) ui.close(false); planning = on; document.body.classList.toggle('planning', on); talk.w = 0; $(on ? 'plan_map' : 'open_room').focus({ preventScroll: true }); } });
 /** 방의 점을 다 읽은 뒤: 벽과 가구를 맞추고, 지난번에 고른 보기로 돌아간다 */
 async function tidyRoom() { if (!await clean.sync()) return; let was = false; try { was = localStorage.getItem('zegan-clean') === '1'; } catch { /* 기억하지 못해도 된다 */ } clean.set(was); press('clean', clean.on); $('clean').textContent = clean.on ? '찍은 점으로 보기' : '깔끔한 방으로 보기'; }
 $('clean').onclick = () => { clean.set(!clean.on); press('clean', clean.on); $('clean').textContent = clean.on ? '찍은 점으로 보기' : '깔끔한 방으로 보기'; try { localStorage.setItem('zegan-clean', clean.on ? '1' : '0'); } catch { /* 기억하지 못해도 된다 */ } };
@@ -133,7 +142,7 @@ function aim(side) {
   if (!said) return; const el = $('hint'), W = innerWidth, H = innerHeight;
   if (!talk.w) { talk.w = el.offsetWidth; talk.h = el.offsetHeight; talk.x = NaN; if (!talk.w) return; }
   const free = { left: 8, right: W - 8, top: 14, bottom: H - 104 };
-  if (side) { if (side.width > W * 0.8) free.bottom = Math.min(free.bottom, side.top - 14); else if (side.left < W / 2) free.left = side.right + 8; else free.right = side.left - 8; }      // 핸드폰에서는 서랍이 아래에서 올라오고, 넓은 화면에서는 옆에 선다
+  if (side) { if (side.width > W * 0.8) free.bottom = Math.min(free.bottom, side.top - 14); else if (onLeft(side, W)) free.left = side.right + 8; else free.right = side.left - 8; }      // 핸드폰에서는 서랍이 아래에서 올라오고, 넓은 화면에서는 옆에 선다
   crown.set(0, 1.62 * tall(), 0).applyMatrix4(stand.matrixWorld).project(camera); talk.head = crown.z > 1 ? NaN : (1 - crown.y) / 2 * H;
   const at = bubble({ head: crown.z > 1 ? { x: W / 2, y: H * 0.3 } : { x: (crown.x + 1) / 2 * W, y: talk.head }, w: talk.w, h: talk.h, free, blocks: [$('menu'), $('webcam'), $('pair')].map(seen).filter(Boolean) });      // 메뉴 단추, 웹캠 그림, 그 아래의 두 사람 안내와는 겹치지 않는다
   if (at.x !== talk.x || at.y !== talk.y) { talk.x = at.x; talk.y = at.y; el.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-100%)`; } if (at.tail !== talk.tail) { talk.tail = at.tail; el.style.setProperty('--tail', at.tail + 'px'); }
@@ -148,6 +157,8 @@ $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !=
 setInterval(() => { showHint(); if (!tracker.info.arms && tracker.info.armsOff) { press('arms', false); follow.dropArms(); } }, 1000);
 // 두 사람 보기: 옆에 한 사람이 더 오면 미리보기에 1번, 2번을 달고, 방에 2번 캐릭터를 세운다. 방송 칸이 열려 있어도 그대로 이어진다
 const pair = connectPair({ $, press, follow, usual: true, friend: () => (mate.person ? '옴' : person ? '오는 중' : '') }); follow.onPeople((people) => { if (['준비 중', '켜짐'].includes(tracker.info.people)) mate.call(); mate.see(people, $('webcam').videoWidth); });
+// 둘이 잘 나온 뒤에는 번호표만 봐도 안다. "함께 나왔어요"는 4초만 보여 주고 거둔다. 기다려 달라거나 못 켰다는 글은 그대로 둔다
+let together = 0; setInterval(() => { together = !$('pair').hidden && $('pair_note').textContent === TOGETHER ? together + 1 : 0; $('pair').classList.toggle('calm', together > 4); }, 1000);
 
 // ── 내 3D 얼굴을 쓰는 두 가지: 캐릭터에 얼굴만 얹기, 온몸을 3D 나로 바꾸기. 한 번에 하나만 켠다 ──
 /** 웹캠 자리에 예시 얼굴을 꽂는다. 얼굴만 나온 사진이라 몸은 따라 하지 않게 한다 */
@@ -205,7 +216,7 @@ export const scanReady = scan.find().then(async (ok) => { if (ok) { await spaces
 /** 찍은 공간이 둘이 넘으면 고르는 칸을 보여준다 */
 async function spaces() { const l = await scan.spaces(); $('space').replaceChildren(...l.map((p) => new Option(p.name, p.id, p.current, p.current))); }
 $('space').onchange = async () => {
-  const s = $('space'); s.disabled = true; if (plan.open_) plan.close(); try { const r = s.value === 'now' ? { ok: true } : await fetch('scan/rooms/' + s.value, { method: 'POST' }); if (!r.ok) throw new Error(await r.text()); if (!await scan.renew()) throw new Error('방을 찾지 못함'); setTheme('myroom', true); }
+  const s = $('space'); s.disabled = true; if (plan.open_) plan.close(); try { const r = s.value === 'now' ? { ok: true } : await fetch('scan/rooms/' + s.value, { method: 'POST' }); if (!r.ok) throw new Error(await r.text()); if (!await scan.renew()) throw new Error('방을 찾지 못함'); drawMine(); setTheme('myroom', true); }
   catch (error) { console.warn(error); problem = '공간을 바꾸지 못함: ' + String(error?.message || error); } await spaces(); s.disabled = false; s.focus();
 };
 /** 만화 캐릭터 파일이 없는 곳(인터넷에 올린 판): 캐릭터 없이 3D 나와 예시 인물만 선다. 캐릭터 파일은 공개할 수 없어서 올리지 않는다 */

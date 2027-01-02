@@ -1,5 +1,6 @@
 /* "두 사람 보기" 단추와, 웹캠 미리보기 위에 뜨는 번호표. 방 화면과 캐릭터 화면이 함께 쓴다. */
 export const KEPT = 'zegan-two';      // 켜 두었는지를 이 브라우저에 남기는 이름
+export const TOGETHER = '1번과 2번이 함께 나왔어요';
 const FADE = 600;                     // 이어서 못 읽은 지 이만큼 지난 사람의 번호표는 감춘다 (번호는 1.5초까지 남아 있다)
 
 /** 웹캠 그림의 자리(px) → 미리보기 상자 안의 자리(px). 미리보기는 거울이고, 상자를 꽉 채우느라 가장자리가 잘려 있다 */
@@ -8,7 +9,7 @@ export function onPreview({ x, y, size }, W, H, w, h) { const k = Math.max(w / W
 /** 미리보기 아래의 안내 한 줄. ids: 지금 보이는 번호들, friend: 2번의 캐릭터가 '옴', '오는 중', 없는 화면이면 '' */
 export function noteFor(state, ids, friend = '') {
   const SAY = { 기다림: '옆 사람이 오면 1번, 2번으로 나눠 봐요', '준비 중': '옆 사람이 보여요. 함께 읽을 준비를 하고 있어요', '못 켬': '두 사람 보기를 켜지 못했어요. 인터넷을 확인하고 단추를 껐다 켜 주세요', 쉼: 'GNM으로 읽는 동안에는 한 사람만 봐요' }; if (state !== '켜짐') return SAY[state] || '';
-  if (ids.includes(1)) return !ids.includes(2) ? SAY.기다림 : friend === '옴' ? '1번과 2번이 함께 나왔어요' : friend ? '2번의 캐릭터를 부르고 있어요' : '캐릭터는 1번을 따라 해요';
+  if (ids.includes(1)) return !ids.includes(2) ? SAY.기다림 : friend === '옴' ? TOGETHER : friend ? '2번의 캐릭터를 부르고 있어요' : '캐릭터는 1번을 따라 해요';
   return !ids.includes(2) ? '보이는 사람에게 번호를 붙여요' : friend ? '1번이 안 보여요' : '1번이 안 보여요. 맞바꾸면 2번을 따라 해요';
 }
 

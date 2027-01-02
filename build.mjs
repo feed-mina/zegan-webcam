@@ -40,7 +40,8 @@ if (toRoom || process.argv.includes('--serve')) {
     const folder = { '/': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth' }[req.url.split('?')[0]];
     if (req.url === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res);
     if (req.url === '/model/person.vrm' || req.url === '/model/me.vrm') { const file = path.join(here, 'anime', req.url); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
-    if (['/scan/room.json', '/scan/room.ply', '/scan/room.png'].includes(req.url)) { const file = path.join(here, 'scan/out', path.basename(req.url)); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.endsWith('json') ? 'application/json; charset=utf-8' : req.url.endsWith('png') ? 'image/png' : 'application/octet-stream', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
+    const at = req.url.split('?')[0], scan = { '/scan/room.json': 'application/json; charset=utf-8', '/scan/room.ply': 'application/octet-stream', '/scan/room.png': 'image/png' }[at];
+    if (scan) { const file = path.join(here, 'scan/out', path.basename(at)); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': scan, 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
     if (!folder) { res.writeHead(404); return res.end(); }
     try { const page = await make(folder); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(page); }
     catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(String(e.message)); }

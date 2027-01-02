@@ -1,7 +1,7 @@
 // 방 화면의 메뉴와 서랍: 서랍이 한 번에 하나만 열리는지, Esc 로 닫히고 열었던 단추로 돌아가는지, 말풍선이 서랍과 단추를 비켜 서는지,
 // 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { DRAWERS, bubble, connectUi, picture, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js';
+import { DRAWERS, bubble, connectUi, onLeft, picture, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js';
 const here = import.meta.dirname, html = fs.readFileSync(path.join(here, '../src/room/index.html'), 'utf8'), app = fs.readFileSync(path.join(here, '../src/room/app.js'), 'utf8');
 
 /* ---------- 서랍 ---------- */
@@ -16,7 +16,8 @@ function page() {
 test('서랍은 한 번에 하나만 열리고, 연 단추에 열렸다고 적는다', () => {
   const p = page(); assert.deepEqual(p.open(), []); assert.equal(p.body.dataset.open, undefined); for (const id of ['menu', 'open_me', 'open_room']) assert.equal(p.$(id).attrs['aria-expanded'], 'false', id);
   p.click('menu'); assert.deepEqual(p.open(), ['menu']); assert.equal(p.body.dataset.open, 'menu'); assert.equal(p.$('menu').attrs['aria-expanded'], 'true'); assert.equal(p.state.focus, 'drawer_menu', '열면 서랍으로 간다');
-  p.click('go_set'); assert.deepEqual(p.open(), ['set']); assert.equal(p.$('menu').attrs['aria-expanded'], 'true', '설정은 메뉴에서 들어가므로 메뉴 단추가 맡는다'); p.click('back_set'); assert.deepEqual(p.open(), ['menu']);
+  p.$('drawer_set').scrollTop = 90;
+  p.click('go_set'); assert.deepEqual(p.open(), ['set']); assert.equal(p.$('drawer_set').scrollTop, 0, '늘 맨 위부터 보인다'); assert.equal(p.$('menu').attrs['aria-expanded'], 'true', '설정은 메뉴에서 들어가므로 메뉴 단추가 맡는다'); p.click('back_set'); assert.deepEqual(p.open(), ['menu']);
   p.click('go_lab'); assert.deepEqual(p.open(), ['lab']); p.click('back_lab'); p.click('go_me'); assert.deepEqual(p.open(), ['me']); assert.deepEqual([p.$('menu').attrs['aria-expanded'], p.$('open_me').attrs['aria-expanded']], ['false', 'true']);
   p.click('x_me'); assert.deepEqual(p.open(), []); assert.equal(p.body.dataset.open, undefined); assert.equal(p.state.focus, 'menu', '처음 열었던 단추로 돌아간다');
   // 아무 단추나 여러 번 눌러도 둘이 함께 열리지 않는다
@@ -53,6 +54,9 @@ test('말풍선은 머리 위에 서고, 열린 서랍과 단추를 비켜 서�
   const menu = { left: 14, right: 106, top: 14, bottom: 58 }, cam = { left: 532, right: 644, top: 14, bottom: 98 };
   assert.equal(bubble({ head: { x: 60, y: 40 }, w, h, free, blocks: [menu, cam] }).y, 58 + 6 + h); assert.equal(bubble({ head: { x: 600, y: 60 }, w, h, free, blocks: [menu, cam] }).y, 98 + 6 + h); assert.deepEqual(bubble({ head, w, h, free, blocks: [menu, cam] }), { x: 329, y: 190, tail: 0 });
   for (const b of [menu, cam]) for (let x = 0; x <= 660; x += 20) for (let y = 0; y <= 300; y += 10) { const at = bubble({ head: { x, y }, w, h, free, blocks: [menu, cam] }), apart = at.x + w / 2 <= b.left || at.x - w / 2 >= b.right || at.y <= b.top || at.y - h >= b.bottom; assert.ok(apart, `${x},${y} → ${JSON.stringify(at)}`); }
+  // 눕힌 핸드폰에서 서랍을 열면 웹캠 그림과 두 사람 안내가 머리 바로 위까지 온다. 아래로 내려가면 얼굴을 가리므로 옆으로 비킨다
+  const face = { x: 395, y: 130 }, room = { left: 8, right: 574, top: 14, bottom: 286 }, near = [menu, { left: 454, right: 566, top: 14, bottom: 98 }, { left: 382, right: 566, top: 104, bottom: 130 }], by = bubble({ head: face, w, h, free: room, blocks: near });
+  assert.ok(by.y <= face.y, '얼굴을 가린다: ' + JSON.stringify(by)); assert.ok(by.x + w / 2 <= 382 - 5 && by.x - w / 2 >= room.left, JSON.stringify(by)); assert.equal(by.tail, Math.round(w / 2 - 20), '꼬리는 머리 쪽 끝에 있다');
   // 자리가 말풍선보다 좁아도 자리를 돌려준다. 카메라를 쓸 수 없다는 알림도 이 말풍선으로 나오기 때문이다
   const tight = bubble({ head, w, h, free: { left: 300, right: 400, top: 14, bottom: 30 } }); assert.ok(Number.isFinite(tight.x) && Number.isFinite(tight.y) && Number.isFinite(tight.tail), JSON.stringify(tight));
 });
@@ -62,8 +66,11 @@ test('방 카드의 그림은 테마의 색으로만 그리고, 바깥 그림을
   const all = { ...THEMES, ...SEATS, ...SCANS }; assert.deepEqual(Object.keys(all), ['cozy', 'neon', 'forest', 'wizard', 'myroom']); const seen = new Set();
   for (const [id, t] of Object.entries(all)) {
     const css = picture(id, t); assert.ok(css.split('no-repeat').length > 4, id); assert.equal(css.split('(').length, css.split(')').length, id + ' 괄호'); assert.doesNotMatch(css, /undefined|NaN|https?:|data:/, id); assert.ok(!seen.has(css), id + ' 그림이 다른 방과 같다'); seen.add(css);
-    assert.deepEqual(css.match(/url\([^)]*\)/g) || [], id === 'myroom' ? ['url(scan/room.png)'] : [], id);      // 내 방만 서버가 가진 방 그림을 얹는다. 그 그림은 비밀번호 뒤에 있다
+    assert.doesNotMatch(css, /url\(/, id);
   }
+});
+test('열린 칸이 어느 쪽에 붙어 있는지는 남은 자리로 가른다. 좁은 창의 가구 놓기 칸은 절반을 넘게 차지해도 오른쪽 칸이다', () => {
+  for (const [left, right, W, yes] of [[12, 266, 658, true], [392, 646, 658, false], [262, 642, 658, false], [12, 266, 844, true], [1174, 1428, 1440, false], [1044, 1424, 1440, false]]) assert.equal(onLeft({ left, right }, W), yes, `${left}~${right} / ${W}`);
 });
 
 /* ---------- 화면 틀 ---------- */

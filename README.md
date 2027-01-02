@@ -132,6 +132,12 @@ npm run room
 
 화면에는 방과 캐릭터가 가득 차고, 늘 보이는 단추는 다섯 개뿐이에요. 왼쪽 위의 **메뉴**와 아래의 **웹캠, 나, 방, 방송**이에요. 나머지는 눌렀을 때 열리는 서랍 안에 있고, 서랍은 한 번에 하나만 열려요. Esc 나 닫기 단추, 방을 누르면 닫혀요. 안내 글은 캐릭터 머리 위의 말풍선으로 나와요.
 
+![네온 밤 방에 캐릭터 둘이 서 있다. 왼쪽: 늘 보이는 단추는 왼쪽 위 메뉴와 아래의 웹캠, 나, 방, 방송 다섯 개. 오른쪽: 방을 눌러 방 고르는 서랍을 연 모습](docs/room-first.webp)
+
+그림의 캐릭터: 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
+
+작은 웹캠 그림 속 사람은 진짜 사람이 아니라 컴퓨터가 만든 얼굴이에요.
+
 | 누르는 곳 | 안에 있는 것 |
 | --- | --- |
 | **나** | 만화 캐릭터와 3D 나 고르기, 옷과 머리 고르기, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로 |
@@ -185,7 +191,7 @@ npm run room
 
 ## 유튜브로 방송하기 (시험판)
 
-![방송 화면. 왼쪽은 방송에 나가는 3D 방과 캐릭터, 오른쪽은 나만 보는 칸](docs/live.webp)
+![방송 화면. 왼쪽은 방송에 나가는 3D 방과 두 캐릭터, 오른쪽은 나만 보는 칸](docs/live.webp)
 
 위의 방과 캐릭터를 그대로 유튜브로 실시간 송출해요. 웹캠에 비친 내 얼굴과 단추는 나가지 않고, 3D 그림만 나가요.
 
@@ -258,7 +264,7 @@ npm run room     # 캐릭터가 사는 방 켜기 (http://localhost:5173/room)
 npm run live     # 방을 유튜브로 보내는 방송 화면 켜기 (http://localhost:5173/live)
 npm run serve    # 비밀번호 있는 서버 켜기 (SITE_PASSWORD 를 정한 뒤, http://localhost:8080)
 npm run build    # clay-chick.html, soft-chick.html, my-face.html, depth.html, anime.html, room.html 다시 만들기
-npm test         # 시험 300개 돌리기 (6분쯤)
+npm test         # 시험 313개 돌리기 (6분쯤)
 ```
 
 브라우저 탭에 보이는 작은 그림은 `src/icon.svg` 하나예요. 방 안에 사람이 서 있는 모양으로 직접 그렸어요. `npm run build`와 서버가 이 그림을 모든 화면의 머리글에 넣어 주기 때문에 그림 파일을 따로 올리거나 서버에 주소를 더 만들지 않아도 돼요. 그림을 바꾼 뒤에는 `npm run build`를 다시 돌려 주세요.

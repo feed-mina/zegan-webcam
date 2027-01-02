@@ -1,6 +1,6 @@
 # 3D 캐릭터로 유튜브 방송하기 (시험판)
 
-![방송 화면. 왼쪽은 방송에 나가는 3D 방과 캐릭터, 오른쪽은 나만 보는 칸](../docs/live.webp)
+![방송 화면. 왼쪽은 방송에 나가는 3D 방과 두 캐릭터, 오른쪽은 나만 보는 칸](../docs/live.webp)
 
 그림 속 캐릭터의 출처: 3D model: anime-body (Model Data Terms 1.1) https://github.com/aigamedev916/anime-body
 

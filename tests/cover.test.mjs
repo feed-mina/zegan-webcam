@@ -3,7 +3,7 @@
 // 브라우저를 찾지 못하면 이 시험은 건너뛴다 (서버처럼 브라우저가 없는 곳). 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 준다: CHROME_PATH="C:\...\chrome.exe" npm test
 // 웹캠은 켜지 않는다. 웹캠을 켰을 때의 겉모습(오른쪽 위 그림, 빨간 점, 단추 이름)만 화면이 내놓은 손잡이(__room.setCam)로 만든다.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js';
+import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js';
 
 /**
  * 덮는 넓이를 재는 함수. "3D 방 UI·UX 고도화 가이드"의 기술 메모에 있는 것 그대로라서, 가이드의 숫자(고치기 전 13개 41.4%)와 바로 견줄 수 있다.
@@ -86,6 +86,9 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     await run(`(globalThis.__room.setCam(true), globalThis.__room.note(${JSON.stringify(HINTS.tracking)}, 600000))`); await nap(800);
     const on = await measure(); assert.deepEqual(await names(), ['menu', 'cam', 'open_me', 'open_room', 'golive']); assert.equal(on.buttons, 5); assert.ok(on.cover < 15, '658×585, 웹캠 켬: ' + JSON.stringify(on)); assert.equal(await run(`document.getElementById('cam_name').textContent`), '웹캠 끄기');
     for (const id of ['webcam', 'camdot', 'menu', 'hint']) assert.ok(await top(id), id + ' 가 보이지 않거나 가려졌다');
+    // 둘이 나와 있을 때의 안내는 4초 뒤에 거둔다. 그동안에도 15%를 넘지 않는다
+    await run(`(document.getElementById('pair_note').textContent = ${JSON.stringify(TOGETHER)}, document.getElementById('pair').hidden = false)`); await nap(500); const both = await measure(); assert.ok(both.cover < 15, '둘이 나옴: ' + JSON.stringify(both)); const calm = () => run(`getComputedStyle(document.getElementById('pair')).visibility`);
+    assert.equal(await calm(), 'visible'); for (let i = 0; i < 40 && await calm() !== 'hidden'; i++) await nap(250); assert.equal(await calm(), 'hidden', '"함께 나왔어요"가 사라지지 않는다'); await run(`document.getElementById('pair').hidden = true`);
     // 가장 긴 알림이 떠도 크게 늘지 않는다 (글꼴에 따라 조금 다르므로 여유를 둔다)
     const longest = [...Object.values(HINTS), '몸이 잘 안 보여서 비율을 못 쟀어요. "몸도 따라 하기"를 켜고 어깨와 골반이 보이게 서 주세요.'].sort((a, b) => b.length - a.length)[0]; await run(`globalThis.__room.note(${JSON.stringify(longest)}, 600000)`); await nap(600);
     const long = await measure(); assert.equal(long.buttons, 5); assert.ok(long.cover < 16.5, '긴 알림: ' + JSON.stringify(long)); assert.ok(await top('hint'), '알림이 가려졌다'); await run(`globalThis.__room.note(${JSON.stringify(HINTS.tracking)}, 600000)`);
@@ -106,6 +109,15 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     await size(390, 844); const phone = await measure(); assert.equal(phone.buttons, 5); assert.ok(phone.cover < 17, '390×844: ' + JSON.stringify(phone)); await small('핸드폰 크기');
     await tap('open_room'); const sheet = await run(`(() => { const r = document.getElementById('drawer_room').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`); assert.ok(sheet.top >= 844 / 2 - 1 && sheet.bottom <= 844 && sheet.left >= 0 && sheet.right <= 390, JSON.stringify(sheet)); for (const id of ['webcam', 'menu']) assert.ok(await top(id), id); await tap('x_room');
     await size(1440, 810); const wide = await measure(); assert.equal(wide.buttons, 5); assert.ok(wide.cover < 6, '1440×810: ' + JSON.stringify(wide));
+    // 6. 방송 칸: 서랍을 열어도 방송에 나가는 그림을 가리지 않는다. 둘이 나와 있을 때 한 사람이 서랍 뒤에 숨지 않게 한다. 넓은 창에서는 방송 시작과 잠깐 가리기도 가리지 않는다
+    for (const [width, height, other] of [[1440, 810, ['live_go', 'live_cover']], [658, 585, []], [390, 844, []]]) {
+      await size(width, height); await tap('golive'); await nap(1500); assert.ok(await run(`document.body.classList.contains('live')`), '방송 칸이 열리지 않았다');
+      for (const id of ['menu', 'open_me', 'open_room']) {
+        await tap(id); const [name] = await open(); assert.ok(name, id); const over = await run(`(() => { const box = (i) => document.getElementById(i).getBoundingClientRect(), d = box(${JSON.stringify(name)}); return ${JSON.stringify(['view', ...other])}.filter((i) => { const r = box(i); return Math.min(r.right, d.right) - Math.max(r.left, d.left) > 1 && Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top) > 1; }); })()`);
+        assert.deepEqual(over, [], `${width}×${height} 방송 칸에서 ${name} 이 가린 것`); await key('Escape', 27); assert.deepEqual(await open(), []);
+      }
+      await tap('live_close'); await nap(800);
+    }
     assert.deepEqual(wrong, [], '화면에서 오류가 났다');
     t.diagnostic(`덮는 넓이: 658×585 웹캠 끔 ${off.cover}%, 웹캠 켬 ${on.cover}%, 가장 긴 알림 ${long.cover}% / 390×844 ${phone.cover}% / 1440×810 ${wide.cover}% (늘 보이는 단추 ${on.buttons}개)`);
   } finally { await chrome.close(); server.close(); server.closeAllConnections?.(); try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* 브라우저가 늦게 닫혀 임시 폴더가 남아도 시험 결과와는 상관없다 */ } }
