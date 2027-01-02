@@ -216,6 +216,14 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <button class="btn" type="button" id="studio_pose_start">자세 인식 시작</button>
     <button class="btn" type="button" id="studio_camera_stop">보조 카메라 끄기</button>
     <p class="tip" id="studio_camera_status" role="status"></p>
+    <details class="more"><summary>시간 및 공간 좌표 보정 (C)</summary>
+      <p class="tip">같은 인물, 카메라별 실측 보정점 6개 이상(한 평면에 있지 않게), 별도 검증점 2개 이상을 준비하세요. 카메라를 이동하면 다시 보정해야 합니다. 시간 값은 브라우저 관찰 시각 기준입니다.</p>
+      <label for="studio_calibration_json">보정값 JSON</label>
+      <textarea id="studio_calibration_json" rows="4" spellcheck="false" autocomplete="off" placeholder="실측 보정점, 영상 크기 및 시간 보정값" style="width:100%;box-sizing:border-box"></textarea>
+      <button class="btn" type="button" id="studio_calibration_apply">보정 검증 및 적용</button>
+      <button class="btn" type="button" id="studio_calibration_clear">보정 해제</button>
+      <p class="tip" id="studio_sync_status" role="status"></p>
+    </details>
   </details>
   <h3>쓰인 자료</h3>
   <p id="credits">3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0)<br>3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></p>
