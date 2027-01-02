@@ -43,6 +43,11 @@ export function besideSpot(k, spot, size, gap = 0.3) {
   const ox = k.w / 2 + gap, oz = k.d / 2 + gap, tries = [[spot.x + ox, 0], [spot.x - ox, 0], [0, spot.z + oz], [0, spot.z - oz]].map(([x, z]) => as(x, z)).filter(inside).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   return tries.length ? { x: tries[0].x, z: tries[0].z } : { x: 0, z: 0 };
 }
+/** 화살표 키로 가구를 [dx, dz] 만큼 민 자리. 민 쪽으로는 벽에서 멈춘다 (방보다 큰 가구는 그 쪽의 가운데에 둔다). 밀지 않은 쪽은 그대로 둔다: 벽에 붙인 창문이나 액자를 벽을 따라 옮길 수 있어야 한다 */
+export function nudge(t, [dx, dz], size) {
+  const f = footprint(t), stay = (v, half, room) => { const most = Math.max(0, room / 2 - half); return Math.max(-most, Math.min(most, v)); };
+  return { x: dx ? stay(t.x + dx, (f.x1 - f.x0) / 2, size.w) : t.x, z: dz ? stay(t.z + dz, (f.z1 - f.z0) / 2, size.d) : t.z };
+}
 
 /**
  * onOpen(열렸는지): 꾸미기 화면이 열리고 닫힐 때. onDone({ where, count, touched }): "다 했어요"로 나간 뒤. where 는 가구를 둔 곳('server', 'browser', 'none', 답이 늦으면 'late'), count 는 가구 수, touched 는 이번에 고친 것이 있는지.
@@ -110,7 +115,8 @@ export function connectPlan({ $, clean, scan, onOpen = () => {}, onDone = () => 
   map.onkeydown = (e) => {
     if (!view) return; const t = one(), move = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[e.key];
     if (e.key === 'Tab' || !clean.things.length) return;
-    if (move && t) { clean.edit(t.id, { x: t.x + move[0], z: t.z + move[1] }); } else if (e.key === 'Delete' && t) { clean.remove(t.id); chosen = null; }
+    // 화살표 키: 벽에 닿아 더 갈 데가 없으면 고치지 않는다 (같은 목록을 또 저장하지 않게)
+    if (move && t) { const to = nudge(t, move, scan.info.size); if (to.x !== t.x || to.z !== t.z) clean.edit(t.id, to); } else if (e.key === 'Delete' && t) { clean.remove(t.id); chosen = null; }
     else if (e.key === 'Enter' || e.key === ' ') { const i = clean.things.findIndex((x) => x.id === chosen); chosen = clean.things[(i + 1) % clean.things.length].id; } else return;
     e.preventDefault(); say(); draw();
   };

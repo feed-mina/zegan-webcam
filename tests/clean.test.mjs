@@ -2,7 +2,7 @@
 // 그리고 꾸미기 화면이 "다 했어요"나 Esc 로 저장하고 나가는지 본다 (진짜 브라우저는 아니다)
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { KINDS, bright, build, facing, footprint, hexOfPoint, measure, pack, shade, tidyList, tidyThing } from '../src/room/things.js';
-import { createClean, keyOf, meanColor, shaky } from '../src/room/clean.js'; import { besideSpot, connectPlan, hit, inWay, rectOf, roomy, topView } from '../src/room/plan.js';
+import { createClean, keyOf, meanColor, shaky } from '../src/room/clean.js'; import { besideSpot, connectPlan, hit, inWay, nudge, rectOf, roomy, topView } from '../src/room/plan.js';
 
 const size = { w: 4, d: 3, h: 2.4 }, info = { size, spot: { x: 0, z: 0.5, gap: 0.6 }, voxel: 0.02, points: 1, parts: [{ name: 'inside', start: 0, count: 1 }], notes: [] };
 /** 바닥과, (0.5~1.5, -1.4~-0.8) 자리에 높이 0.7m 인 파란 물건이 있는 점들. 색은 찍은 점처럼 선형 값이다 */
@@ -160,6 +160,19 @@ test('"가운데에 하나 놓기"는 캐릭터가 서는 자리를 비켜서 �
   assert.equal(inWay(now(), scan.info.spot), true); assert.match(els.plan_note.textContent, /^캐릭터가 서는 자리\(빨간 동그라미\)와 겹쳐요\. 화살표 키로 옮기거나, 지우고 다시 그려 주세요\. 침대: 가로 /);
   for (let i = 0; i < 3; i++) press(away); assert.equal(inWay(now(), scan.info.spot), false); assert.doesNotMatch(els.plan_note.textContent, /겹쳐요/);
   els.plan_map.onkeydown({ key: 'Delete', preventDefault() {} }); assert.equal(clean.things.length, 0); assert.doesNotMatch(els.plan_note.textContent, /겹쳐요/);
+});
+test('화살표 키로 민 가구는 벽에서 멈춘다. 벽에 붙인 것은 벽을 따라 옮길 수 있고, 벽에 닿은 뒤에는 더 고치지 않는다', async () => {
+  const near = (got, x, z) => assert.ok(Math.abs(got.x - x) < 1e-9 && Math.abs(got.z - z) < 1e-9, JSON.stringify(got) + ` 는 (${x}, ${z}) 가 아니다`), desk = tidyThing({ kind: 'desk', x: 0, z: 0 });      // 책상은 가로 1.2, 세로 0.6. 방은 가로 4, 세로 3
+  near(nudge(desk, [0.05, 0], size), 0.05, 0); near(nudge(desk, [0, -0.05], size), 0, -0.05); near(nudge({ ...desk, x: 1.38 }, [0.05, 0], size), 1.4, 0); near(nudge({ ...desk, x: -1.4 }, [-0.05, 0], size), -1.4, 0); near(nudge({ ...desk, z: 1.19 }, [0, 0.05], size), 0, 1.2);
+  near(nudge({ ...desk, turn: Math.PI / 2, x: 1.69 }, [0.05, 0], size), 1.7, 0);      // 돌린 가구는 돌린 크기로 잰다
+  near(nudge({ ...desk, x: 2.6 }, [0.05, 0], size), 1.4, 0);      // 벽 밖에 있던 것은 밀면 벽 안으로 들어온다
+  near(nudge(tidyThing({ kind: 'window', x: 0, z: -1.5 }), [0.05, 0], size), 0.05, -1.5);      // 뒷벽에 붙인 창문은 반쯤 벽에 걸쳐 있다. 옆으로 밀 때 앞으로 끌려 나오지 않는다
+  near(nudge(tidyThing({ kind: 'rug', x: 0.3, z: 0, w: 5 }), [0.05, 0], size), 0, 0);      // 방보다 큰 것은 가운데에
+  const { els, clean, plan } = await decorate(), press = (key) => els.plan_map.onkeydown({ key, preventDefault() {} }), box = () => footprint(clean.things[0]); plan.open(); els.plan_add.onclick();
+  for (let i = 0; i < 100; i++) press('ArrowLeft'); assert.ok(Math.abs(box().x0 + 2) < 1e-9, '왼쪽 벽에서 멈추지 않았다: ' + JSON.stringify(box())); const kept = clean.things[0]; press('ArrowLeft'); assert.equal(clean.things[0], kept, '벽에 닿았는데 또 고쳤다');
+  for (let i = 0; i < 100; i++) press('ArrowUp'); assert.ok(Math.abs(box().z0 + 1.5) < 1e-9, '뒷벽에서 멈추지 않았다: ' + JSON.stringify(box()));
+  for (let i = 0; i < 200; i++) press(i % 2 ? 'ArrowRight' : 'ArrowDown'); assert.ok(Math.abs(box().x1 - 2) < 1e-9 && Math.abs(box().z1 - 1.5) < 1e-9, '오른쪽 앞 구석에서 멈추지 않았다: ' + JSON.stringify(box()));
+  press('ArrowLeft'); assert.ok(Math.abs(box().x1 - 1.95) < 1e-9, '벽에서 다시 떼지 못한다');
 });
 test('꾸미기 화면에서 Esc 를 누르면 "다 했어요"와 같고, 종류를 고르거나 높이를 쓰는 칸 안에서는 가로채지 않는다', async () => {
   const { server, plan, heard } = await decorate(); let stopped = 0; const key = (k, target = {}) => heard.keys({ key: k, target, preventDefault() { stopped++; } });
