@@ -5,7 +5,7 @@
 // 브라우저를 찾지 못하면 이 시험은 건너뛴다 (서버처럼 브라우저가 없는 곳). 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 준다: CHROME_PATH="C:\...\chrome.exe" npm test
 // 웹캠은 켜지 않는다. 웹캠을 켰을 때의 겉모습(오른쪽 위 그림, 빨간 점, 단추 이름)만 화면이 내놓은 손잡이(__room.setCam)로 만든다.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path';
-import { browser, launch, nap, tinyRoom } from './browser.mjs'; import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS, THINGS } from '../src/room/ui.js'; import { PARTS } from '../src/room/themes.js';
+import { browser, launch, nap, tinyRoom } from './browser.mjs'; import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS, THINGS } from '../src/room/ui.js'; import { PARTS } from '../src/room/themes.js'; import { inWay } from '../src/room/plan.js';
 
 /**
  * 덮는 넓이를 재는 함수. "3D 방 UI·UX 고도화 가이드"의 기술 메모에 있는 것 그대로라서, 가이드의 숫자(고치기 전 13개 41.4%)와 바로 견줄 수 있다.
@@ -189,8 +189,8 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     assert.equal(await run(`__room.scan.shown`), true); await tap('clean'); assert.ok(await until(async () => await run(`__room.clean.on && !__room.scan.shown && document.getElementById('clean').getAttribute('aria-pressed') === 'true' && document.getElementById('clean').textContent === '찍은 점으로 보기'`)), '꾸미는 동안 깔끔한 방으로 바뀌지 않는다'); await tap('clean'); assert.ok(await until(async () => await run(`!__room.clean.on && __room.scan.shown && document.getElementById('clean').textContent === '깔끔한 방으로 보기'`)));
     // 웹캠이 켜져 있으면 그 표시는 남는다: 웹캠 그림은 숨고 "웹캠 켜짐"이 왼쪽 위에 보인다
     await run(`globalThis.__room.setCam(true)`); await nap(500); const lamp = await look('camrest'); assert.deepEqual([lamp.opacity, lamp.visibility, lamp.display], [1, 'visible', 'flex'], '꾸미는 동안 웹캠 표시가 사라졌다'); assert.ok(await top('camrest'), '웹캠 켜짐 표시가 가려졌다'); assert.equal((await look('webcam')).opacity, 0); await run(`globalThis.__room.setCam(false)`);
-    // 가구를 하나 놓고 "다 했어요": 서버에 저장한 뒤 단추가 돌아오고, 어디에 두었는지 캐릭터가 말해 준다
-    await tap('plan_add'); assert.ok(await until(() => kept.puts === 1), '가구를 서버에 보내지 않았다'); assert.equal(JSON.parse(kept.things).things.length, 1); assert.ok(await until(async () => /서버에 저장했어요\.$/.test(await run(`document.getElementById('plan_note').textContent`))), '어디에 저장했는지 알림 글에 나오지 않는다');
+    // 가구를 하나 놓고 "다 했어요": 가구는 캐릭터가 서는 자리를 비켜서 놓인다. 서버에 저장한 뒤 단추가 돌아오고, 어디에 두었는지 캐릭터가 말해 준다
+    await tap('plan_add'); assert.ok(await until(() => kept.puts === 1), '가구를 서버에 보내지 않았다'); assert.equal(JSON.parse(kept.things).things.length, 1); assert.equal(inWay(JSON.parse(kept.things).things[0], tiny.info.spot), false, '"가운데에 하나 놓기"로 놓은 가구가 캐릭터가 서는 자리를 덮었다: ' + kept.things); assert.doesNotMatch(await run(`document.getElementById('plan_note').textContent`), /겹쳐요/); assert.ok(await until(async () => /서버에 저장했어요\.$/.test(await run(`document.getElementById('plan_note').textContent`))), '어디에 저장했는지 알림 글에 나오지 않는다');
     await tap('plan_done'); assert.ok(await until(async () => !(await run(`document.body.classList.contains('planning')`))), '"다 했어요"로 나가지 못했다'); await nap(400); assert.deepEqual(await names(), ['menu', 'cam', 'open_me', 'open_room', 'golive']); assert.equal(await run(`document.activeElement.id`), 'open_room');
     assert.equal(await run(`document.getElementById('hint').textContent`), '가구 1개를 서버에 저장했어요'); assert.equal(kept.puts, 1, '다 넣은 목록을 또 보냈다'); assert.equal(await run(`document.getElementById('planPanel').hidden`), true);
     // 방송 칸이 열려 있을 때 꾸미기: 꾸미기 칸이 방송 칸 위로 올라와 "다 했어요"가 보이고, 방송 시작과 가리기 단추는 가리지 않는다. 방송 칸의 안내 글은 그대로 보이고, 켜지 않은 웹캠을 켜졌다고 하지 않는다. 좁은 창과 핸드폰 크기에서도 같다

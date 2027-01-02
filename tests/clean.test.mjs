@@ -2,7 +2,7 @@
 // 그리고 꾸미기 화면이 "다 했어요"나 Esc 로 저장하고 나가는지 본다 (진짜 브라우저는 아니다)
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { KINDS, bright, build, facing, footprint, hexOfPoint, measure, pack, shade, tidyList, tidyThing } from '../src/room/things.js';
-import { createClean, keyOf, meanColor, shaky } from '../src/room/clean.js'; import { connectPlan, hit, rectOf, roomy, topView } from '../src/room/plan.js';
+import { createClean, keyOf, meanColor, shaky } from '../src/room/clean.js'; import { besideSpot, connectPlan, hit, inWay, rectOf, roomy, topView } from '../src/room/plan.js';
 
 const size = { w: 4, d: 3, h: 2.4 }, info = { size, spot: { x: 0, z: 0.5, gap: 0.6 }, voxel: 0.02, points: 1, parts: [{ name: 'inside', start: 0, count: 1 }], notes: [] };
 /** 바닥과, (0.5~1.5, -1.4~-0.8) 자리에 높이 0.7m 인 파란 물건이 있는 점들. 색은 찍은 점처럼 선형 값이다 */
@@ -139,6 +139,27 @@ test('꾸미기 화면에 들어가면 칸이 열리고 자판의 자리가 칸�
   // 꾸미는 동안에는 저장이 끝나는 대로 알림 글에 어디에 두었는지 적는다
   plan.open(); els.plan_add.onclick(); assert.doesNotMatch(els.plan_note.textContent, /저장/); server.answer(true); await tick(); assert.match(els.plan_note.textContent, /높이 [\d.]+m\. 서버에 저장했어요\.$/);
   els.plan_turn.onclick(); server.answer(false); await tick(); assert.match(els.plan_note.textContent, /이 브라우저에만 저장했어요\.$/);
+});
+test('"가운데에 하나 놓기"는 캐릭터가 서는 자리를 비켜서 놓고, 가구가 그 자리를 덮으면 알림 글이 알려 준다', async () => {
+  const spot = info.spot, at = (kind, x, z, more = {}) => tidyThing({ kind, x, z, ...more });      // 캐릭터 자리는 (0, 0.5), 반지름 0.2m
+  // 덮는지: 0.2m 안으로 들어오면 덮는다. 돌린 가구는 돌린 자리로 본다. 러그는 밟고 서면 되고, 머리 위에 걸린 것도 괜찮다
+  assert.equal(inWay(at('bed', 0, 0), spot), true); assert.equal(inWay(at('chair', 0.5, 0.5), spot), false); assert.equal(inWay(at('chair', 0.4, 0.5), spot), true);
+  assert.equal(inWay(at('desk', 0, 1.2), spot), false); assert.equal(inWay(at('desk', 0, 1.2, { turn: Math.PI / 2 }), spot), true);
+  assert.equal(inWay(at('rug', 0, 0.5), spot), false); assert.equal(inWay(at('picture', 0, 0.5), spot), true); assert.equal(inWay(at('clock', 0, 0.5, { y: 1.8 }), spot), false);
+  // 놓을 자리: 가운데가 비어 있으면 가운데, 캐릭터가 서 있으면 그 옆. 방 안에 다 들어가고 가운데에서 가장 가까운 곳을 고른다
+  const clear = (k, c, s = size, where = spot) => !inWay({ ...at('other', c.x, c.z), w: k.w, d: k.d, h: k.h, y: k.y || 0 }, where) && Math.abs(c.x) + k.w / 2 <= s.w / 2 && Math.abs(c.z) + k.d / 2 <= s.d / 2;
+  assert.deepEqual(besideSpot(KINDS.desk, spot, size), { x: 0, z: 0 }); assert.deepEqual(besideSpot(KINDS.rug, { x: 0, z: 0 }, size), { x: 0, z: 0 });
+  const bed = besideSpot(KINDS.bed, spot, size); assert.ok(clear(KINDS.bed, bed), JSON.stringify(bed)); assert.ok(Math.abs(Math.abs(bed.x) - 0.85) < 1e-9 && bed.z === 0, '침대는 캐릭터 옆으로 0.3m 띄워 놓는다: ' + JSON.stringify(bed));
+  const right = { x: 0.7, z: 0 }, left = besideSpot(KINDS.bed, right, size); assert.ok(clear(KINDS.bed, left, size, right) && Math.abs(left.x + 0.15) < 1e-9 && left.z === 0, '오른쪽에 자리가 없으면 왼쪽에 놓는다: ' + JSON.stringify(left)); assert.deepEqual(besideSpot(KINDS.bed, { x: 0.9, z: 0 }, size), { x: 0, z: 0 }, '캐릭터가 가운데에서 떨어져 서 있으면 가운데에 놓는다');
+  for (const k of Object.values(KINDS)) { const c = besideSpot(k, { x: 0, z: 0 }, size); assert.ok(clear(k, c, size, { x: 0, z: 0 }), k.name + ' 를 캐릭터 위에 놓았다: ' + JSON.stringify(c)); }
+  assert.deepEqual(besideSpot(KINDS.bed, { x: 0, z: 0 }, { w: 1.4, d: 2.2 }), { x: 0, z: 0 }, '비킬 데가 없는 좁은 방에서는 가운데에 둔다');
+  // 화면에서: 침대를 놓으면 캐릭터 옆에 서고 알림 글은 조용하다. 자판으로 캐릭터 자리까지 밀면 알려 주고, 다시 빼면 그 말이 사라진다
+  const { els, clean, plan, scan } = await decorate(), press = (key) => els.plan_map.onkeydown({ key, preventDefault() {} }), now = () => clean.things[0]; plan.open(); els.plan_kind.value = 'bed'; els.plan_add.onclick();
+  assert.equal(now().kind, 'bed'); assert.equal(inWay(now(), scan.info.spot), false, '침대를 캐릭터 자리 위에 놓았다'); assert.ok(Math.abs(now().x) + 0.55 <= 2 && Math.abs(now().z) + 1 <= 1.5, '침대가 방 밖으로 나갔다'); assert.doesNotMatch(els.plan_note.textContent, /겹쳐요/);
+  const toward = now().x > 0 ? 'ArrowLeft' : 'ArrowRight', away = now().x > 0 ? 'ArrowRight' : 'ArrowLeft'; for (let i = 0; i < 3; i++) press(toward);
+  assert.equal(inWay(now(), scan.info.spot), true); assert.match(els.plan_note.textContent, /^캐릭터가 서는 자리\(빨간 동그라미\)와 겹쳐요\. 화살표 키로 옮기거나, 지우고 다시 그려 주세요\. 침대: 가로 /);
+  for (let i = 0; i < 3; i++) press(away); assert.equal(inWay(now(), scan.info.spot), false); assert.doesNotMatch(els.plan_note.textContent, /겹쳐요/);
+  els.plan_map.onkeydown({ key: 'Delete', preventDefault() {} }); assert.equal(clean.things.length, 0); assert.doesNotMatch(els.plan_note.textContent, /겹쳐요/);
 });
 test('꾸미기 화면에서 Esc 를 누르면 "다 했어요"와 같고, 종류를 고르거나 높이를 쓰는 칸 안에서는 가로채지 않는다', async () => {
   const { server, plan, heard } = await decorate(); let stopped = 0; const key = (k, target = {}) => heard.keys({ key: k, target, preventDefault() { stopped++; } });
