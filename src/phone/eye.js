@@ -2,7 +2,7 @@
  * 크롬의 AR(WebXR)에서 거리와 카메라 색을 받아 gather.js 에 넘기고, 모은 점을 카메라 화면 위에 겹쳐 그린다.
  * three.js 의 AR 도우미는 거리를 그래픽 카드로만 받으려 해서 여기서는 쓰지 않고 WebGL 로 직접 그린다.
  */
-import { createFloor, ENOUGH } from './floor.js'; import { createAlbum, WIDE } from './spot.js'; import { createCloud, moved, place, trust } from './gather.js';
+import { createFloor, ENOUGH } from './floor.js'; import { createAlbum, WIDE } from './spot.js'; import { createCloud, moved, place, trust } from './gather.js'; import { createRound, heading } from './round.js';
 const W = 120, H = 160, PAUSE = 180, SHOWN = 1_200_000;
 
 export async function able() {
@@ -44,7 +44,7 @@ async function run(session, tell, ended, film) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, desk); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small, 0);
 
   const raw = new Float32Array(W * H), sure = new Float32Array(W * H), rgba = new Uint8Array(W * H * 4).fill(170), p = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0];
-  let before = null, when = 0, lastPose = null, lastTime = 0, speed = 0, colored = false, useful = 0, wrong = '', open = true;
+  const round = createRound(); let look = null, before = null, when = 0, lastPose = null, lastTime = 0, speed = 0, colored = false, useful = 0, wrong = '', open = true;
   function paint(view) {
     const t = view.camera && binding?.getCameraImage(view.camera); if (!t) return; gl.bindFramebuffer(gl.FRAMEBUFFER, desk); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(copy); gl.bindVertexArray(blank); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba); gl.bindVertexArray(null); colored = true;
@@ -77,10 +77,10 @@ async function run(session, tell, ended, film) {
     if (!open) return; session.requestAnimationFrame(tick); const pose = frame.getViewerPose(space); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let state = 'lost'; const view = pose?.views[0];
     if (view && !pose.emulatedPosition) {
-      const M = view.transform.matrix; if (lastPose && time > lastTime) speed = speed * 0.8 + moved(M, lastPose).turn / (time - lastTime) * 200; lastPose = Float32Array.from(M); lastTime = time;
+      const M = view.transform.matrix; look = heading(M); if (lastPose && time > lastTime) speed = speed * 0.8 + moved(M, lastPose).turn / (time - lastTime) * 200; lastPose = Float32Array.from(M); lastTime = time;
       const step = before && moved(M, before), ready = !before || ((step.far > 0.04 || step.turn > 4) && time - when > PAUSE);
       state = cloud.full ? 'full' : speed > 50 ? 'fast' : 'good';
-      if (ready && state === 'good') try { if (take(frame, view, time)) { before = Float32Array.from(M); when = time; } else if (!cloud.frames) state = 'wait'; } catch (error) { wrong = String(error?.message || error); }
+      if (ready && state === 'good') try { if (take(frame, view, time)) { round.add(look, useful / (W * H)); before = Float32Array.from(M); when = time; } else if (!cloud.frames) state = 'wait'; } catch (error) { wrong = String(error?.message || error); }
       if (state === 'good' && cloud.frames && useful < W * H * 0.05) state = 'flat';
       if (state === 'good' && cloud.frames > 40 && cloud.frames % 20 < 10 && floor.seen < ENOUGH) state = 'floor';
       if (aim) try { for (const h of frame.getHitTestResults(aim)) { const at = h.getPose(space); if (at) floor.hit(at.transform.matrix, M[13]); } } catch (error) { wrong = '바닥: ' + String(error?.message || error); }
@@ -88,7 +88,7 @@ async function run(session, tell, ended, film) {
       const box = layer.getViewport(view); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.viewport(box.x, box.y, box.width, box.height); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(dots); gl.uniformMatrix4fv(gl.getUniformLocation(dots, 'm'), false, times(view.projectionMatrix, view.transform.inverse.matrix)); gl.bindVertexArray(room); gl.drawArrays(gl.POINTS, 0, shown); gl.bindVertexArray(null);
     }
-    tell({ state, points: cloud.count, frames: cloud.frames, colored, wrong, floor: floor.y, ground: +floor.seen.toFixed(1), film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
+    const ground = floor.seen; tell({ state, done: round.done(ground / ENOUGH), way: round.way(look), points: cloud.count, frames: cloud.frames, colored, wrong, floor: floor.y, ground: +ground.toFixed(1), film: film && { mb: Math.round(film.bytes / 1e6), frames: film.count, missed: film.missed, size: film.size, wrong: film.wrong } });
   }
   session.addEventListener('end', () => { open = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); ended({ cloud, colored, wrong, floor: floor.y, ground: floor.seen, album }); }); session.requestAnimationFrame(tick);
   return { stop: () => session.end(), usage: session.depthUsage, format: session.depthFormat };
