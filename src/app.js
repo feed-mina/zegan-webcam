@@ -212,7 +212,7 @@ if (gnm) { $('gnm').hidden = false; tracker.setGnm(true); }
 $('gnm').onclick = () => { const on = $('gnm').getAttribute('aria-pressed') !== 'true'; press('gnm', on); tracker.setGnm(on); };
 $('green').onclick = () => { const on = document.body.classList.toggle('green'); press('green', on); };
 // 표정 막대는 켤 때만 보인다. 꺼 두면 웹캠 그림과 빠르기 글만 남아서 병아리를 덜 가린다
-$('bars').onclick = () => { const on = $('bars').getAttribute('aria-pressed') !== 'true'; press('bars', on); $('side').classList.toggle('bars', on); };
+$('bars').onclick = () => { const on = $('bars').getAttribute('aria-pressed') !== 'true'; press('bars', on); $('side').dataset.bars = on ? '1' : '0'; };
 // 3D 방이 함께 있는 곳에서는 "방으로" 단추를 보여 준다 (방의 "나" 서랍에 있는 병아리 카드로 들어온 길을 되돌아간다)
 showRoomLink($('toroom'));
 

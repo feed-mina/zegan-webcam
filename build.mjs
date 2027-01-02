@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'depth.html': 'src/depth', 'room.html': 'src/room' };
 /** 옮긴 화면: 옛 주소 → 새 자리. 두 서버(이 파일의 --serve, server.mjs)가 함께 쓴다. "내 3D 얼굴"은 3D 방의 "나" 서랍에 있는 3D 나로 합쳤다 (UI·UX 가이드 3단계) */
 export const MOVED = { '/me': '/room#me' };
-/** 브라우저 탭에 보이는 작은 그림(src/icon.svg)을 화면의 제목 앞에 넣는다. 그림이 화면 안에 들어 있어서 서버에 길을 따로 내지 않아도 되고, 파일 하나만 내주는 사이트에서도 보인다 */
-export const icon = (page) => page.replace('<title>', () => `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(fs.readFileSync(path.join(here, 'src/icon.svg'), 'utf8').trim())}">\n<title>`);
+/** 브라우저 탭에 보이는 작은 그림(src/icon.svg)을 화면의 제목 앞에 넣는다. 그림이 화면 안에 들어 있어서 서버에 길을 따로 내지 않아도 되고, 파일 하나만 내주는 사이트에서도 보인다. 윈도우에서 받은 파일은 줄 끝이 \r\n 이라서, 어디서 만들어도 같은 글이 되게 \n 으로 맞춘다 */
+export const icon = (page) => page.replace('<title>', () => `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(fs.readFileSync(path.join(here, 'src/icon.svg'), 'utf8').replace(/\r\n/g, '\n').trim())}">\n<title>`);
 /** 더블클릭으로 열던 옛 파일 my-face.html 은 3D 방(room.html)의 "나" 서랍으로 잇는 작은 안내 화면이 된다. 묶어 넣는 프로그램이 없어서 글만 옮긴다 */
 export const moved = () => icon(fs.readFileSync(path.join(here, 'src/moved/my-face.html'), 'utf8'));
 /** 화면 파일 하나에 묶여 들어가는 오픈소스의 이름. 화면마다 묶이는 것이 달라서 폴더로 고른다 */

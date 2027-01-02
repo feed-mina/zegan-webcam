@@ -26,7 +26,7 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null }
     if (fine) { e.value = v; if (doll) whole.polish(Number(v) / 100); else first[key] = range ? Number(v) : v; } if (doll) e.oninput = tell; else e.onchange = tell;
   }
   if (Object.keys(first).length) whole.change(first); able();
-  // 내 모습 읽기: 나를 읽는 단추는 이것 하나다 (옛 "얼굴 다시 재기"와 "내 몸 비율 재기"를 합쳤다). 얼굴형을 새로 재고, 몸도 따라 하는 중이면 이어서 몸 비율까지 잰다.
+  // 내 모습 읽기: 나를 읽는 단추는 이것 하나다 (얼굴을 다시 재던 단추와 몸 비율을 재던 단추를 합쳤다). 얼굴형을 새로 재고, 몸도 따라 하는 중이면 이어서 몸 비율까지 잰다.
   // 3D 나를 쓰지 않던 중이면 3D 나로 바꾸면서 읽고, 예시 인물을 보던 중이면 진짜 웹캠으로 바꿔서 읽는다. 맞춘 몸 비율은 "몸 비율 되돌리기"로 처음 비율로 되돌린다
   const undo = $('me_unfit'), fitted = () => { if (undo) undo.hidden = !whole.fitted; }, mine = () => whole.read(!!follow.tracker?.info.arms, fitted);
   if ($('me_read')) $('me_read').onclick = async () => {

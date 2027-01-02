@@ -63,7 +63,8 @@ export function createWhole({ face, onText = () => {} }) {
      * 몸이 보이지 않으면 얼굴만 읽고 몸 비율은 그대로 둔다. told(맞췄는지): 다 읽었을 때 부른다. 읽다가 그만두면 부르지 않는다
      */
     read(body = true, told = () => {}) { return this.start(true, () => { if (body) this.fitBody(6000, true).then(told); else told(false); }); },
-    stop() { on = false; face.quit(); onText(''); group.visible = false; },
+    /** 3D 나를 끈다. 몸 비율을 재던 중이면 조용히 그만둔다 (끈 뒤에 "몸이 잘 안 보여서" 같은 글이 뒤늦게 뜨지 않게) */
+    stop() { on = false; face.quit(); if (gauge) { const { done, timer } = gauge; gauge = null; clearTimeout(timer); done(false); } onText(''); group.visible = false; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },
     /** 겉모습: photo(사진), clay(점토), wire(그물). 점토와 그물은 색을 걷어 내고 모양만 보여 준다 */
     set look(v) { surface.value = v; if (made && face.fit) surface.dress({ head: face.head, figure, worn }); }, get look() { return surface.value; },
@@ -74,8 +75,7 @@ export function createWhole({ face, onText = () => {} }) {
     get shown() { return on && made && group.visible; },
     /** 카메라가 읽은 몸 점을 받는다. 비율을 재는 동안에만 모은다 */
     see(pose) { if (!gauge || !pose?.worldLandmarks || pose === gauge.last) return; gauge.last = pose; gauge.add(pose.worldLandmarks); if (gauge.count >= 24) endGauge(); },
-    /** 내 몸 비율 재기: 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 맞춘다. 맞췄으면 true */
-    /** after: 얼굴을 읽은 데 이어서 재는 것이면 참. 안내 글이 달라진다 */
+    /** 몸 비율을 잰다: 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 맞춘다. 맞췄으면 true. after: 얼굴을 읽은 데 이어서 재는 것이면 참 (안내 글이 달라진다) */
     fitBody(wait = 6000, after = false) { if (gauge) return Promise.resolve(false); onText(after ? '이어서 몸 비율을 재요. 어깨와 골반이 보이게 서 주세요.' : '몸 비율을 재는 중이에요. 어깨와 골반이 보이게 서 주세요.'); return new Promise((done) => { gauge = Object.assign(createGauge(), { done, after, last: null, timer: setTimeout(endGauge, wait) }); }); },
     unfit() { fitted = null; if (on && face.fit) make(); onText(''); }, get fitted() { return fitted; }, /** 사진의 윗옷 무늬를 입혔는지 */ get printed() { return printed; },
     /** 스스로 내는 빛을 줄이거나 되돌린다 (0~1). 어두운 테마에서 방의 빛이 몸에 묻게 한다 */

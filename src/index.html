@@ -23,7 +23,7 @@
   #side { position: absolute; right: 16px; top: 12px; width: 190px; padding: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
   #side video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #2d2418; margin-bottom: 8px; }
   #side p { margin: 0 0 8px; opacity: .8; }
-  .m { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; } #side:not(.bars) .m { display: none; } #side:not(.bars) video { margin-bottom: 0; } #side:not(.bars) p:not([hidden]) { margin: 8px 0 0; }
+  .m { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; } #side:not([data-bars="1"]) .m { display: none; } #side:not([data-bars="1"]) video { margin-bottom: 0; } #side:not([data-bars="1"]) p:not([hidden]) { margin: 8px 0 0; }
   .m span { height: 6px; border-radius: 3px; background: #efe4cb; overflow: hidden; }
   .m i { display: block; height: 100%; width: 0; background: var(--go); }
   footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px 16px; }
