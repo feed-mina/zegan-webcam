@@ -2,7 +2,7 @@
 // 5초 동안 손을 떼면 단추가 숨고 움직이면 돌아오는지, 처음 온 날에만 세 걸음을 알려 주는지,
 // 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, firstDay, onLeft, picture, raised, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
+import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, firstDay, onLeft, picture, raised, turnBy, turnName, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
 /** 윈도우에서는 git 이 줄 끝을 \r\n 으로 바꿔 받을 수 있다. 어느 쪽이든 같은 글로 읽는다 */
 const here = import.meta.dirname, read = (name) => fs.readFileSync(path.join(here, name), 'utf8').replaceAll('\r\n', '\n'), html = read('../src/room/index.html'), app = read('../src/room/app.js');
 
@@ -133,6 +133,15 @@ test('세 걸음은 웹캠 켜기, 손 흔들기, 방 바꾸기이고, 가리키
   assert.match(html, /#dock button\.nudge\{[^}]*animation:nudge/); assert.match(app, /const coach = firstDay\(\{ today: new Date\(\)\.toLocaleDateString\('sv'\), \.\.\.memo \}\)/);
 });
 
+/* ---------- 돌려 보기와 크게 움직이기 ---------- */
+test('돌려 보기: 앞모습, 옆모습, 뒷모습 단추와 막대가 같은 각도를 쓰고, 방송을 열면 앞모습으로 돌아온다', () => {
+  assert.deepEqual([turnBy('front', 135), turnBy('back', 0), turnBy('side', 0), turnBy('side', 90), turnBy('side', -90), turnBy('side', 35)], [0, 180, 90, -90, 90, 90], '옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다');
+  assert.deepEqual([0, 90, -90, 180, -180, 35, -10].map(turnName), ['front', 'side', 'side', 'back', 'back', '', '']);
+  assert.match(app, /turned = Math\.abs\(deg\) < 8 \? 0 : deg \* Math\.PI \/ 180; \$\('turn'\)\.value = deg; for \(const k of TURNS\) press\('turn_' \+ k, k === turnName\(turned && deg\)\);/); assert.match(app, /\$\('turn_' \+ k\)\.onclick = \(\) => turnTo\(turnBy\(k, Number\(\$\('turn'\)\.value\)\)\);/);
+  assert.match(/function openLive\(\) \{[\s\S]*?\n\}/.exec(app)[0], /turnTo\(0\); enter\(\);/, '돌려 둔 뒷모습이 그대로 방송에 나가지 않는다');
+});
+test('크게 움직이기는 처음부터 켜져 있고, 끈 것을 이 브라우저가 기억한다', () => { assert.match(app, /\$\('big'\)\.onclick = \(\) => \{ setBig\(!follow\.big\); memo\.write\('room-big', follow\.big \? '1' : '0'\); \}; if \(memo\.read\('room-big'\) === '0'\) setBig\(false\);/); });
+
 /* ---------- 말풍선 ---------- */
 test('말풍선은 머리 위에 서고, 열린 서랍과 단추를 비켜 서고, 자리가 모자라도 사라지지 않는다', () => {
   const w = 211, h = 36, free = { left: 8, right: 650, top: 14, bottom: 481 }, head = { x: 329, y: 200 };
@@ -206,7 +215,7 @@ test('방으로 합친 두 화면(애니메이션 캐릭터, 내 3D 얼굴)에�
   // 애니메이션 캐릭터 화면: 크게 움직이기, 나 닮은 캐릭터(고르는 칸 일곱, 만들기, 지우기), 얼굴/윗몸/온몸 보기, 끌어서 돌려 보기, GNM 으로 읽기
   assert.match(opening('big'), /aria-pressed="true"/, '크게 움직이기는 처음부터 켜져 있다'); for (const id of ['like', 'read', 'erase', 'make', 'gnm']) assert.ok(buttons(me).includes(id), id); for (const id of ['like', 'gnm', 'erase']) assert.match(opening(id), /\shidden>$/, id + ' 는 쓸 수 있을 때만 나온다');
   for (const [k, list] of Object.entries({ hair: ['auto', 'short', 'bob', 'long', 'tied'], bangs: ['auto', 'yes', 'no'], wave: ['', '1'], dye: ['auto', 'black', 'dark', 'brown', 'light', 'blond', 'gray'], eye: ['auto', 'dark', 'brown', 'hazel', 'green', 'blue', 'gray'], tone: ['-0.8', '-0.4', '0', '0.4', '0.8'], amount: ['0.5', '1', '1.6'] })) { assert.ok(me.includes(`id="w_${k}"`), k); assert.deepEqual(value('w_' + k), list, k); } assert.deepEqual(WISHES, ['hair', 'bangs', 'wave', 'dye', 'eye', 'tone', 'amount']);
-  for (const id of ['far', 'near', 'zoom']) assert.ok(buttons(room).includes(id), id); assert.match(opening('turn'), /type="range" min="-180" max="180"/, '옆모습과 뒷모습까지 돌려 본다'); assert.ok(me.includes('id="turn"'));
+  for (const id of ['far', 'near', 'zoom']) assert.ok(buttons(room).includes(id), id); assert.match(opening('turn'), /type="range" min="-180" max="180"/, '옆모습과 뒷모습까지 돌려 본다'); assert.ok(me.includes('id="turn"')); assert.deepEqual([...block('turns').matchAll(/<button id="(\w+)"[^>]*aria-pressed="(\w+)">([^<]+)</g)].map((m) => m.slice(1)), [['turn_front', 'true', '앞모습'], ['turn_side', 'false', '옆모습'], ['turn_back', 'false', '뒷모습']]);
   // 내 3D 얼굴 화면: 사진, 점토, 그물, 3D 파일 저장, 읽는 빠르기, 모델 다시 받기(카드를 다시 누르면 된다)
   for (const k of COATS) assert.ok(buttons(block('mePanel')).includes('coat_' + k), k); assert.ok(buttons(block('mePanel')).includes('me_save')); assert.ok(set.includes('id="pace"')); assert.ok(buttons(set).includes('copy')); assert.ok(buttons(dock).includes('cam'));
   // 나를 읽는 단추는 "내 모습 읽기" 하나뿐이다. 재기, 빚기, 다시 읽기 같은 다른 이름의 단추가 없다

@@ -161,7 +161,7 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
       await say('Page.navigate', { url: 'about:blank' }); await nap(300); await say('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/room#${name}` }); assert.ok(await arrive(), name + ' 로 열리지 않았다'); await nap(1000);
       assert.deepEqual(await open(), drawers, name); assert.equal(await run('location.pathname + location.hash'), '/room', name); const told = await run(`document.getElementById('hint').textContent`); if (word) assert.match(told, word); else assert.doesNotMatch(told, /합쳤어요/);
     }
-    const mine = (await shown()).map((b) => b.id); for (const id of ['body3d', 'link_soft', 'link_clay', 'read']) assert.ok(mine.includes(id), id); for (const id of ['toon', 'like', 'big', 'turn']) assert.ok(!mine.includes(id), id + ' 는 캐릭터 파일이 없고 방에 아무도 없으면 나오지 않는다');
+    const mine = (await shown()).map((b) => b.id); for (const id of ['body3d', 'link_soft', 'link_clay', 'read']) assert.ok(mine.includes(id), id); for (const id of ['toon', 'like', 'big', 'turn', 'turn_side']) assert.ok(!mine.includes(id), id + ' 는 캐릭터 파일이 없고 방에 아무도 없으면 나오지 않는다');
     assert.deepEqual(await run(`[...document.querySelectorAll('button, a')].filter((e) => /읽기/.test(e.textContent)).map((e) => e.id)`), ['go_me', 'read', 'gnm'], '나를 읽는 단추는 하나다 (메뉴의 설명 글과 GNM 으로 읽기 스위치는 읽는 방법일 뿐이다)'); assert.deepEqual(await run(`['link_soft', 'link_clay', 'go_lab'].map((id) => new URL(document.getElementById(id).href).pathname)`), ['/3d', '/clay', '/depth']);
     assert.deepEqual(wrong, [], '화면에서 오류가 났다');
     t.diagnostic(`덮는 넓이: 658×585 웹캠 끔 ${off.cover}%, 웹캠 켬 ${on.cover}%, 가장 긴 알림 ${long.cover}% / 390×844 ${phone.cover}% / 1440×810 ${wide.cover}% (늘 보이는 단추 ${on.buttons}개)`);

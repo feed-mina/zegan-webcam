@@ -5,8 +5,8 @@ export const CHOICES = { me_hair: 'hair', me_fringe: 'fringe', me_outfit: 'outfi
 /** 글을 파일로 내려받게 한다 */
 const give = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 
-/** sample: 예시 인물 { start, stop, on }. onShow: 켜고 끌 때마다 부를 것. save(이름, 글): 파일로 내주는 길. 카드를 눌렀을 때 할 일은 read.js 가 정한다 */
-export function connectMe({ $, press, whole, face, follow, fail, sample = null, onShow = () => {}, save = give }) {
+/** sample: 예시 인물 { start, stop, on }. onShow: 켜고 끌 때마다 부를 것. save(이름, 글): 파일로 내주는 길. saved(글): 저장한 뒤의 안내를 보낼 곳. 카드를 눌렀을 때 할 일은 read.js 가 정한다 */
+export function connectMe({ $, press, whole, face, follow, fail, sample = null, onShow = () => {}, saved = () => {}, save = give }) {
   let busy = false, turn = 0; const show = () => { press('body3d', whole.on || busy); $('mePanel').hidden = !whole.on; if ($('me_save')) $('me_save').disabled = !face.fit; offer(); onShow(); };
   /** 3D 나를 켠다. 얼굴을 재어 둔 적이 있으면 그 얼굴로 만들고, 없으면 웹캠을 켜고 잰다. again: 켜져 있어도 얼굴을 새로 잰다. say: 재는 동안의 안내를 받을 곳. 모델을 받는 사이에 껐으면 오류도 알리지 않는다 */
   async function open(again = false, say = undefined) {
@@ -36,7 +36,7 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null, 
   // 겉모습: 사진을 입힌 것, 점토 한 색, 그물(선으로 이은 점). 옷과 머리카락도 함께 바뀐다
   for (const k of COATS) if ($('coat_' + k)) $('coat_' + k).onclick = () => { whole.look = k; for (const o of COATS) press('coat_' + o, o === k); };
   // 3D 파일 저장: 지금 표정 그대로의 내 얼굴을 블렌더 같은 프로그램에서 여는 파일로 내려받는다
-  if ($('me_save')) $('me_save').onclick = () => { if (face.fit) save('my-face.obj', face.head.obj()); };
+  if ($('me_save')) $('me_save').onclick = () => { if (!face.fit) return; save('my-face.obj', face.head.obj()); saved('my-face.obj 로 저장했어요. 블렌더 같은 3D 프로그램에서 열 수 있어요'); };
   // 내 몸 비율로: 켜면 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 내 것에 맞추고, 끄면 처음 비율로 되돌린다. 재는 중에 다시 누르면 그만 잰다
   const body = $('me_body'), fitted = () => press('me_body', !!(whole.fitted || whole.fitting));
   if (body) body.onclick = async () => { if (whole.fitted || whole.fitting) whole.unfit(); else { if (!follow.on) $('cam').onclick(); const done = whole.fitBody(); fitted(); await done; } fitted(); };

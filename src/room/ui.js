@@ -105,6 +105,12 @@ export function firstDay({ today, read = () => null, write = () => {} }) {
 /** 열린 칸이 화면의 왼쪽에 붙어 있는지. 좁은 창에서는 오른쪽에 붙은 칸도 절반을 넘게 차지하므로, 가운데가 아니라 양쪽에 남은 자리로 가른다 */
 export const onLeft = (side, W) => side.left < W - side.right;
 
+/* ---------- 돌려 보기 ---------- */
+/** 앞모습(front), 옆모습(side), 뒷모습(back) 단추를 눌렀을 때 갈 각도(도). 옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다. now 는 지금 각도 */
+export const turnBy = (name, now) => (name === 'front' ? 0 : name === 'back' ? 180 : now === 90 ? -90 : 90);
+/** 지금 각도(도)에 불이 들어올 단추: 앞(0), 옆(±90), 뒤(±180). 그 사이면 '' */
+export const turnName = (deg) => (deg === 0 ? 'front' : Math.abs(deg) === 90 ? 'side' : Math.abs(deg) === 180 ? 'back' : '');
+
 /* ---------- 말풍선 ---------- */
 /**
  * 말풍선을 둘 자리를 정한다. 머리 바로 위가 좋지만, 열린 서랍이나 메뉴 단추, 웹캠 그림과 겹치면 글을 읽을 수 없어서 비켜 선다.

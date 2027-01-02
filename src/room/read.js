@@ -61,7 +61,7 @@ export function connectRead({ $, press, video, loadSegmenter, face, whole, follo
   /** 카드, 단추 이름, 고르는 칸을 지금 상태에 맞춘다 */
   function show() {
     const reading = busy(), known = !!me.look || (face.taken && !sample.on), own = toon.own && !in3d();
-    press('toon', !own && !in3d()); press('like', own); $('like').hidden = !toon.ready; $('like_panel').hidden = !own; $('read_tip').textContent = TIP(toon.ready); $('big').hidden = $('turn_row').hidden = !toon.ready && !whole.on;      // 방에 아무도 없으면 움직임을 키우거나 돌려 볼 것도 없다
+    press('toon', !own && !in3d()); press('like', own); $('like').hidden = !toon.ready; $('like_panel').hidden = !own; $('read_tip').textContent = TIP(toon.ready); $('big').hidden = $('turn_row').hidden = $('turns').hidden = !toon.ready && !whole.on;      // 방에 아무도 없으면 움직임을 키우거나 돌려 볼 것도 없다
     $('read').textContent = reading ? '그만 읽기' : known ? '내 모습 다시 읽기' : '내 모습 읽기'; $('read').disabled = making; $('read_tip').hidden = known || reading; $('erase').hidden = reading || making || !known;
     $('make').disabled = making || reading; $('make').textContent = making ? '만드는 중…' : '이대로 만들기';
     for (const k of WISHES) { const s = $('w_' + k), v = me.wish[k]; s.value = k === 'wave' ? (v ? '1' : '') : numeric(k) ? [...s.options].reduce((a, b) => (Math.abs(b.value - v) < Math.abs(a.value - v) ? b : a)).value : v ?? 'auto'; }      // 찰흙 병아리에서는 막대로 고르므로, 숫자는 가장 가까운 칸으로 보여 준다

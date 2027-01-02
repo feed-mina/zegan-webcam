@@ -22,7 +22,7 @@ function page({ toonFile = true, kept = null, camera = true, tool = true, server
   $('cam').onclick = async () => { log.push('웹캠'); follow.on = true; await null; if (!state.camera) { follow.on = false; reader.stop(); } };      // 진짜처럼 조금 뒤에 안 된다고 알린다
   const sample = { on: false, start() { this.on = true; follow.on = true; }, stop() { this.on = false; }, async leave() { log.push('예시 내림'); this.on = false; face.forget(); follow.on = state.camera; return state.camera; } }, files = [];
   const say = (text, bad = false, ms = 0) => { said.push(text); if (bad) log.push('오류'); }, sent = []; let clock = 0;
-  const solid = connectMe({ $, press, whole, face, follow, sample, onShow: () => reader.show(), fail: (e) => say('실패 ' + e.message, true), save: (name, text) => files.push([name, text]) });
+  const solid = connectMe({ $, press, whole, face, follow, sample, onShow: () => reader.show(), saved: (t) => said.push(t), fail: (e) => say('실패 ' + e.message, true), save: (name, text) => files.push([name, text]) });
   const reader = connectRead({ $, press, video: {}, loadSegmenter() {}, face, whole, follow, toon, solid, sample, say, wrong: (w) => log.push('까닭 ' + w), sure: (() => { let until = -1; return () => { const ok = clock <= until; until = ok ? -1 : clock + 8000; return ok; }; })(), create: (o) => { hear = o.onRead; return me; }, send: async (at, o) => { sent.push([o.method, at, o.body]); return { ok: state.server, status: 500, text: async () => '만들지 못했어요' }; } }); reader.show();
   return { els, $, on, said, log, sent, files, me, numbers, face, shots, whole, toon, follow, sample, solid, reader, gate, state, click: async (id) => { assert.ok(!$(id).hidden && !$(id).disabled, id + ' 를 누를 수 없다'); await $(id).onclick(); await soon(); }, pass: (ms) => { clock += ms; }, cards: () => ['toon', 'like', 'body3d'].filter(on), panels: () => ['like_panel', 'mePanel'].filter((id) => !$(id).hidden) };
 }
@@ -64,7 +64,7 @@ test('웹캠을 못 켜거나, 도구를 못 받거나, 만들지 못하면 까�
   const only = page({ tool: false }); await only.click('body3d'); only.shots.done(); await only.click('read'); only.shots.done(); assert.equal(only.whole.made, 2); assert.ok(!only.said.some((t) => /도구를 받지 못했어요/.test(t)));
 });
 test('만화 캐릭터 파일이 없는 곳(내려받은 파일, 누구나 보는 판)에서는 3D 나만 읽고, 16MB 도구를 받지 않는다', async () => {
-  const p = page({ toonFile: false }); assert.equal(p.$('like').hidden, true); assert.match(p.$('read_tip').textContent, /^정면 얼굴을 잠깐 보여 주면 3D 나를 만들어요\./); assert.equal(p.$('turn_row').hidden, true, '아무도 없으면 돌려 볼 것도 없다'); await p.click('read'); assert.deepEqual(p.log, ['웹캠', '3D 새로']); assert.equal(p.me.reading, false); p.shots.at(0.5); assert.match(p.said.at(-1), / 50%$/); p.shots.done(); assert.equal(p.said.at(-1), '', '다 쟀으면 마지막 %를 거둔다'); assert.equal(p.whole.made, 1); assert.deepEqual([p.$('turn_row').hidden, p.$('big').hidden], [false, false]); assert.equal(p.$('read').textContent, '내 모습 다시 읽기');
+  const p = page({ toonFile: false }); assert.equal(p.$('like').hidden, true); assert.match(p.$('read_tip').textContent, /^정면 얼굴을 잠깐 보여 주면 3D 나를 만들어요\./); assert.deepEqual([p.$('turn_row').hidden, p.$('turns').hidden], [true, true], '아무도 없으면 돌려 볼 것도 없다'); await p.click('read'); assert.deepEqual(p.log, ['웹캠', '3D 새로']); assert.equal(p.me.reading, false); p.shots.at(0.5); assert.match(p.said.at(-1), / 50%$/); p.shots.done(); assert.equal(p.said.at(-1), '', '다 쟀으면 마지막 %를 거둔다'); assert.equal(p.whole.made, 1); assert.deepEqual([p.$('turn_row').hidden, p.$('big').hidden], [false, false]); assert.equal(p.$('read').textContent, '내 모습 다시 읽기');
 });
 test('예시 인물을 보다가 읽으면 예시를 내리고 진짜 웹캠으로 읽는다. 예시 얼굴은 내 모습으로 치지 않는다', async () => {
   const p = page(); await p.click('sample'); p.shots.done(); assert.equal(p.sample.on, true); assert.equal(p.whole.made, 1); assert.equal(p.$('read').textContent, '내 모습 읽기'); assert.equal(p.$('erase').hidden, true);
@@ -83,7 +83,7 @@ test('머리와 색: 고른 것을 남겼다가 "이대로 만들기"를 누르�
 
 test('3D 나의 칸: 겉모습은 하나만 눌려 있고, 파일 저장은 얼굴을 잰 뒤에만 되고, 내 몸 비율로는 켜고 끄는 스위치다', async () => {
   const p = page(); await p.click('body3d'); assert.equal(p.$('me_save').disabled, true, '아직 저장할 얼굴이 없다'); p.shots.done(); for (const k of ['clay', 'wire', 'photo']) { await p.click('coat_' + k); assert.equal(p.whole.look, k); assert.deepEqual(COATS.filter((c) => p.on('coat_' + c)), [k]); }
-  await p.click('me_save'); assert.deepEqual(p.files, [['my-face.obj', 'v 0 0 0\n']]);
+  await p.click('me_save'); assert.deepEqual(p.files, [['my-face.obj', 'v 0 0 0\n']]); assert.match(p.said.at(-1), /저장했어요/);
   let done; Object.assign(p.whole, { fitBody() { this.fitting = true; return new Promise((ok) => { done = () => { this.fitting = false; this.fitted = {}; ok(true); }; }); }, unfit() { this.fitting = false; this.fitted = null; } });
   const first = p.$('me_body').onclick(); await soon(); assert.equal(p.on('me_body'), true, '재는 동안에도 켜진 것으로 보인다'); done(); await first; assert.equal(p.on('me_body'), true); await p.click('me_body'); assert.equal(p.on('me_body'), false); assert.equal(p.whole.fitted, null);
 });
