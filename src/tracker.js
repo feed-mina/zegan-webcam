@@ -23,7 +23,7 @@ const ROOMY = 1.8;
 export const FRAMES = { request: (f) => requestAnimationFrame(f), cancel: (id) => cancelAnimationFrame(id) };
 
 /** frames: 읽을 때를 알려 주는 시계 (방송 화면은 가려져도 멈추지 않는 시계를 넣는다). apart: 읽기를 따로 돌려서 그리기를 막지 않는다. onPeople(사람들): 두 사람 보기(setPeople)를 켰을 때 누가 어디 있는지. onFirst(): 1번이 다른 사람이 되었거나 읽는 방법이 바뀌어서 정면을 다시 잡아야 할 때. onSecond({ face, pose, dt, fresh }, 시각): 2번을 읽을 때마다. 2번이 나가면 null. 나머지 on…은 늘 1번만 받는다 */
-export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, onPeople = () => {}, onFirst = () => {}, onSecond = () => {}, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = (from = video) => createImageBitmap(from) }) {
+export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBody = null, onPoseFrame = () => {}, onPeople = () => {}, onFirst = () => {}, onSecond = () => {}, fingers = false, wantsFace = () => false, onPoints = () => {}, bodyAlone = false, gnm = null, size = { width: 640, height: 480 }, every = 45, loadVision = () => import(/* @vite-ignore */ LIBRARY + '/vision_bundle.mjs'), frames = FRAMES, apart = false, makeApart = () => createApart({ library: LIBRARY }), picture = (from = video) => createImageBitmap(from) }) {
   let vision = null, files = null, face = null, pose = null, hand = null, stream = null, running = false, raf = 0, session = 0;
   let memory = {}, act = null, lastTime = -1, lastStamp = 0, lastSeen = 0, turn = 0, lastPose = null, lastHands = [], status = '';
   let far = null, busy = false, useGnm = false, wasLinked = false, answered = false, gnmFace = null, gnmStamp = 0, faceStamp = 0, faceJob = null, misses = 0, quiet = 0, slips = 0, setup = Promise.resolve(), moving = false;
@@ -137,7 +137,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     let seen;
     try {
       seen = useGnm ? readGnm(stamp) : borrowFace(stamp);
-      if (body === 'pose') lastPose = poseOf(pose.detectForVideo(video, stamp)); else if (body === 'hand') lastHands = handsOf(hand.detectForVideo(video, stamp));
+      if (body === 'pose') { lastPose = poseOf(pose.detectForVideo(video, stamp)); onPoseFrame(lastPose, stamp); } else if (body === 'hand') lastHands = handsOf(hand.detectForVideo(video, stamp));
     } catch (error) { info.error = String(error?.message || error); return; }
     settle(seen, stamp, dt, performance.now() - stamp);
   }
@@ -146,7 +146,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     const mine = session; busy = true;
     try {
       const eye = face.key, limb = { pose, hand }[body]?.key, { out, cost } = await far.look(await picture(), stamp, [eye, ...(limb ? [limb] : [])]); if (mine !== session || !running) return;
-      if (body === 'pose') lastPose = poseOf(out[limb]); if (body === 'hand') lastHands = handsOf(out[limb]); slips = 0; settle(faceOf(out[eye]), stamp, dt, cost, ROOMY);
+      if (body === 'pose') { lastPose = poseOf(out[limb]); onPoseFrame(lastPose, stamp); } if (body === 'hand') lastHands = handsOf(out[limb]); slips = 0; settle(faceOf(out[eye]), stamp, dt, cost, ROOMY);
     } catch (error) { if (mine === session && far && ++slips > 2) nearby(error); } finally { busy = false; }
   }
   /** 읽은 것을 연기 값으로 바꿔 넘긴다. slack: 따로 돌릴 때는 읽기가 느려도 화면이 안 끊기므로, 팔과 손가락을 늦게 끈다 */
