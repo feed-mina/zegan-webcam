@@ -1,3 +1,4 @@
+import { connectStudioCameras } from '../studio/cameras-panel.js';
 /* 화면: 3D 방에 사람 캐릭터를 세우고, 웹캠에서 읽은 표정, 고개, 팔, 손가락을 넘긴다. 테마를 고르면 방과 캐릭터가 받는 빛이 함께 바뀐다. 마법사 서재는 3D 방 전체와 방송용 정면 구도를 함께 가진 장면(seat.js)을, 내 방은 폰으로 찍은 점 묶음(scan.js)을 쓴다. 늘 보이는 단추는 "메뉴"와 아래의 웹캠, 나, 방, 방송뿐이고 나머지는 서랍(ui.js) 안에 있다. 따로 있던 애니메이션 캐릭터 화면과 내 3D 얼굴 화면은 "나" 서랍(read.js, whole/panel.js)으로 합쳤다. 5초 동안 손을 떼면 그 단추들도 숨고, 웹캠이 켜져 있다는 표시만 남는다. 방 안의 모니터, 창문, 캐릭터도 단추라서 누르면 방송, 방, 나가 열린다. "방송"을 누르면 그 자리에서 방송 칸(src/live)이 열려 같은 방을 유튜브로 보낸다. */
 import * as THREE from 'three'; import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'; import { VRMUtils } from '@pixiv/three-vrm';
 import { createGnm } from '../gnm.js'; import { createFollower, HINTS } from '../anime/follow.js'; import { loadPerson } from '../anime/stage.js'; import { pose } from '../anime/drive.js';
@@ -259,8 +260,9 @@ let sampling = false, fading = 0; const onText = (text, bad = false, ms = 0) => 
 /** 집에서 GNM 서버(gnm/server.py)로 열었을 때만 있다. 그때는 얼굴을 GNM 이 읽고, 몸과 손가락은 그대로 읽는다 */
 const gnmMode = document.documentElement.dataset.gnm || '', gnm = gnmMode ? createGnm({ url: `ws://${location.host}/ws` }) : null;
 const follow = createFollower({ video: $('webcam'), gnm, gnmMode, wantsFace: () => reader.busy || whole.on, onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { reader.see(s, stamp); if (whole.on || face.learning) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow; if (live) tracker.move(live.camera); tall = () => (whole.shown ? (headTop || 1.74) / 1.596 : 1);      // 3D 나는 캐릭터보다 키가 크고, 고른 키에 따라 다르다. 보통 키(머리카락까지 1.74m)면 1.09 배다
+const studioCameras = connectStudioCameras({ primary: $('webcam'), isSample: () => sampling });
 const nameCam = () => { const show = sampling && follow.on; $('cam_name').textContent = !follow.on ? '웹캠 켜기' : sampling ? '예시 끄기' : '웹캠 끄기'; document.body.classList.toggle('sample', show); $('cam_mark').textContent = show ? '예시' : ''; };      // 예시 인물을 볼 때는 카메라가 켜진 것이 아니므로 빨간 점을 보이지 않는다
-function setCam(on) { follow.set(on); nameCam(); press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; if (!on) reader.stop(); talk.w = 0; showHint(); }
+function setCam(on) { follow.set(on); nameCam(); if (!on || sampling) studioCameras.stop(); else studioCameras.refresh(); press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; if (!on) reader.stop(); talk.w = 0; showHint(); }
 $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => { follow.recenter(); turnTo(0); };      // 돌려 세운 캐릭터도 다시 앞을 본다
 $('arms').onclick = () => { const on = $('arms').getAttribute('aria-pressed') !== 'true'; press('arms', on); follow.setArms(on); };
