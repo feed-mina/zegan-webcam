@@ -2,7 +2,7 @@ name: Studio pipeline checks
 on:
   push:
     branches:
-      - 'feat/studio-camera-pipeline-*'
+      - 'feat/studio-camera-*'
   pull_request:
   workflow_dispatch:
 concurrency:
