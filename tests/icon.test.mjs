@@ -1,7 +1,7 @@
 // 브라우저 탭에 보이는 작은 그림: 모든 화면에 한 번씩 들어가는지, 그림이 바깥 것을 부르지 않는지, 올려 둔 화면 파일과 비밀번호 서버의 화면에도 같은 그림이 있는지 본다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { icon, make } from '../build.mjs'; import { createServer } from '../server.mjs';
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), svg = fs.readFileSync(path.join(root, 'src/icon.svg'), 'utf8').trim();
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), svg = fs.readFileSync(path.join(root, 'src/icon.svg'), 'utf8').replace(/\r\n/g, '\n').trim();      // 윈도우에서 받으면 줄 끝이 \r\n 이다. 화면에 넣을 때와 같이 \n 으로 맞춰 견준다
 const links = (page) => page.match(/<link rel="icon"[^>]*>/g) || [], drawn = (page) => decodeURIComponent(/ href="data:image\/svg\+xml,([^"]+)"/.exec(links(page)[0])[1]);
 /** 화면의 머리글 안에 그림이 꼭 하나 있고, 그 그림이 src/icon.svg 와 같다 */
 const has = (page, name) => { const end = page.indexOf('</head>'), head = page.slice(0, end); assert.ok(end > 0, name); assert.equal(links(head).length, 1, name); assert.equal(drawn(head), svg, name); };
@@ -13,7 +13,7 @@ test('그림은 작고, 스스로 다 그리며 바깥 것을 부르지 않는�
 test('제목 앞에 한 번만 넣고, 글자를 바꾸지 않고, 제목이 없는 글은 그대로 둔다', () => {
   const page = icon('<head><meta charset="utf-8"><title>방</title></head><body><title>그림 속 제목</title></body>'); has(page, '보기');
   assert.equal(page.replace(links(page)[0] + '\n', ''), '<head><meta charset="utf-8"><title>방</title></head><body><title>그림 속 제목</title></body>'); assert.match(links(page)[0], /^<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,%3Csvg[^"<> ]+">$/);
-  assert.equal(icon('page src/room'), 'page src/room');
+  assert.equal(icon('page src/room'), 'page src/room'); assert.doesNotMatch(page, /%0D/i, '줄 끝의 \\r 은 넣지 않는다');
 });
 test('화면 틀마다 그림이 들어간다', () => {
   const folders = fs.readdirSync(path.join(root, 'src'), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(root, 'src', d.name, 'index.html'))).map((d) => path.join('src', d.name, 'index.html'));

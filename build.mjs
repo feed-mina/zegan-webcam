@@ -10,8 +10,8 @@ const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'depth.
 export const MOVED = { '/anime': '/room#near', '/me': '/room#face' };
 /** 옛 화면 파일의 이름 → [그 화면의 이름, 새 자리]. 내려받아 둔 파일이나 걸어 둔 링크로 와도 새 자리를 찾게 한다 */
 const OLD = { 'anime.html': ['애니메이션 캐릭터', 'room.html#near'], 'my-face.html': ['내 3D 얼굴', 'room.html#face'] };
-/** 브라우저 탭에 보이는 작은 그림(src/icon.svg)을 화면의 제목 앞에 넣는다. 그림이 화면 안에 들어 있어서 서버에 길을 따로 내지 않아도 되고, 파일 하나만 내주는 사이트에서도 보인다 */
-export const icon = (page) => page.replace('<title>', () => `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(fs.readFileSync(path.join(here, 'src/icon.svg'), 'utf8').trim())}">\n<title>`);
+/** 브라우저 탭에 보이는 작은 그림(src/icon.svg)을 화면의 제목 앞에 넣는다. 그림이 화면 안에 들어 있어서 서버에 길을 따로 내지 않아도 되고, 파일 하나만 내주는 사이트에서도 보인다. 윈도우에서 받은 파일은 줄 끝이 \r\n 이라서, 어디서 만들어도 같은 글이 되게 \n 으로 맞춘다 */
+export const icon = (page) => page.replace('<title>', () => `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(fs.readFileSync(path.join(here, 'src/icon.svg'), 'utf8').replace(/\r\n/g, '\n').trim())}">\n<title>`);
 /** 옛 화면 파일: 어디로 옮겼는지 알려 주고 새 자리로 보낸다 */
 export const moved = ([name, to]) => icon(fs.readFileSync(path.join(here, 'src/door/moved.html'), 'utf8')).replaceAll('{이름}', name).replaceAll('{자리}', to);
 export async function make(folder = 'src') {

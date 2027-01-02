@@ -2,7 +2,7 @@
 // 5초 동안 손을 떼면 단추가 숨고 움직이면 돌아오는지, 처음 온 날에만 세 걸음을 알려 주는지,
 // 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
-import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, firstDay, onLeft, picture, raised, turnBy, turnName, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
+import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, easeTurn, firstDay, onLeft, picture, raised, turnBy, turnName, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js'; import { WISHES } from '../src/room/read.js'; import { COATS } from '../src/whole/coat.js'; import { MOVED } from '../build.mjs';
 /** 윈도우에서는 git 이 줄 끝을 \r\n 으로 바꿔 받을 수 있다. 어느 쪽이든 같은 글로 읽는다 */
 const here = import.meta.dirname, read = (name) => fs.readFileSync(path.join(here, name), 'utf8').replaceAll('\r\n', '\n'), html = read('../src/room/index.html'), app = read('../src/room/app.js');
 
@@ -137,6 +137,8 @@ test('세 걸음은 웹캠 켜기, 손 흔들기, 방 바꾸기이고, 가리키
 test('돌려 보기: 앞모습, 옆모습, 뒷모습 단추와 막대가 같은 각도를 쓰고, 방송을 열면 앞모습으로 돌아온다', () => {
   assert.deepEqual([turnBy('front', 135), turnBy('back', 0), turnBy('side', 0), turnBy('side', 90), turnBy('side', -90), turnBy('side', 35)], [0, 180, 90, -90, 90, 90], '옆모습은 누를 때마다 왼쪽과 오른쪽이 바뀐다');
   assert.deepEqual([0, 90, -90, 180, -180, 35, -10].map(turnName), ['front', 'side', 'side', 'back', 'back', '', '']);
+  // 천천히 돌아서 바라는 각도에 닿고, 지나치지 않는다. 1초에 15번만 그리는 PC 에서도 한 그림에 24도를 넘게 건너뛰지 않는다. 움직임 줄이기에서는 바로 간다
+  for (const fps of [15, 24, 60]) { let a = 0, far = 0; for (let i = 0; i < fps * 3; i++) { const next = easeTurn(a, Math.PI, 1 / fps); assert.ok(next >= a && next <= Math.PI); far = Math.max(far, next - a); a = next; } assert.equal(a, Math.PI); assert.ok(far * 180 / Math.PI <= 24.1, `${fps}: ${far * 180 / Math.PI}`); } assert.equal(easeTurn(0, -Math.PI, 1 / 24, true), -Math.PI);
   assert.match(app, /turned = Math\.abs\(deg\) < 8 \? 0 : deg \* Math\.PI \/ 180; \$\('turn'\)\.value = deg; for \(const k of TURNS\) press\('turn_' \+ k, k === turnName\(turned && deg\)\);/); assert.match(app, /\$\('turn_' \+ k\)\.onclick = \(\) => turnTo\(turnBy\(k, Number\(\$\('turn'\)\.value\)\)\);/);
   assert.match(/function openLive\(\) \{[\s\S]*?\n\}/.exec(app)[0], /turnTo\(0\); enter\(\);/, '돌려 둔 뒷모습이 그대로 방송에 나가지 않는다');
 });

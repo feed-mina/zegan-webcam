@@ -59,7 +59,8 @@ export function createWhole({ face, onText = () => {}, onMade = () => {} }) {
       const mine = ++turn; hear = true; if (!face.learning) face.listen(tell); await face.ready(); await (loading ||= load().catch((error) => { loading = null; throw error; })); if (mine !== turn) return; on = true;
       const show = () => { if (!on) return; make(); group.visible = true; }; if (!face.fit || again) face.learn(say, show); else { face.listen(tell); onText(''); show(); }
     },
-    stop() { turn++; on = hear = false; face.quit(); face.listen(() => {}); onText(''); group.visible = false; },
+    /** 3D 나를 끈다. 몸 비율을 재던 중이면 조용히 그만둔다 (끈 뒤에 "몸이 잘 안 보여서" 같은 글이 뒤늦게 뜨지 않게) */
+    stop() { turn++; on = hear = false; face.quit(); face.listen(() => {}); if (gauge) { const { done, timer } = gauge; gauge = null; clearTimeout(timer); done(false); } onText(''); group.visible = false; },
     /** 겉모습: photo 사진을 입힌다, clay 점토, wire 그물. 옷과 머리카락도 함께 바뀐다 */
     set look(k) { coat.kind = k; if (made && face.fit) coatOn(); }, get look() { return coat.kind; },
     change(next) { Object.assign(wish, next); if (on && face.fit) make(); },

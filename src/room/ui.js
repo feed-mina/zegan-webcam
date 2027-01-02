@@ -110,6 +110,8 @@ export const onLeft = (side, W) => side.left < W - side.right;
 export const turnBy = (name, now) => (name === 'front' ? 0 : name === 'back' ? 180 : now === 90 ? -90 : 90);
 /** 지금 각도(도)에 불이 들어올 단추: 앞(0), 옆(±90), 뒤(±180). 그 사이면 '' */
 export const turnName = (deg) => (deg === 0 ? 'front' : Math.abs(deg) === 90 ? 'side' : Math.abs(deg) === 180 ? 'back' : '');
+/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 1초에 한 바퀴보다 빨리 돌지 않는다: 1초에 15번쯤 그리는 PC 에서도 한 그림에 24도 아래로 고르게 돈다 */
+export const easeTurn = (now, want, dt, quick = false) => { const left = want - now; return quick || Math.abs(left) < 1e-3 ? want : now + Math.sign(left) * Math.min(Math.abs(left) * (1 - Math.exp(-dt * 8)), 2 * Math.PI * dt); };
 
 /* ---------- 말풍선 ---------- */
 /**
