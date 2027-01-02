@@ -8,7 +8,7 @@
   :root { --ink: #46331f; --card: #fffaf0; --line: #d9d3bf; --go: #d9860f; }
   * { box-sizing: border-box; } [hidden] { display: none !important; } html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; background: linear-gradient(#dfe7f3, #f6f1f5); color: var(--ink); font: 15px/1.5 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; }
-  header { padding: 14px 20px 0; } h1 { margin: 0; font-size: 20px; } header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 20px 0; } .back { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-weight: 700; text-decoration: none; } .back:hover { border-color: var(--go); } .back:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; } h1 { margin: 0; font-size: 20px; } header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
   main { flex: 1; min-height: 0; position: relative; } #stage { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
   #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; pointer-events: none; transition: opacity .3s; }
   #hint { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 3px 14px; border-radius: 999px; background: rgba(255,250,240,.9); text-align: center; }
@@ -34,8 +34,9 @@
 </head>
 <body>
 <header>
-  <h1>나를 따라 하는 애니메이션 캐릭터</h1>
-  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요.</p>
+  <a id="toroom" class="back" href="/room" hidden>방으로</a>
+  <div><h1>나를 따라 하는 애니메이션 캐릭터</h1>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요.</p></div>
 </header>
 <main>
   <canvas id="stage" role="img" aria-label="웹캠을 따라 하는 애니메이션 캐릭터"></canvas>
@@ -69,8 +70,8 @@
     <label>키 <input id="me_height" type="range" min="-1.8" max="1.8" step="0.1" value="0"></label>
     <label>체형 <input id="me_build" type="range" min="-1" max="2.6" step="0.1" value="0"></label>
     <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
-    <button id="me_again" type="button">얼굴 다시 재기</button>
-    <button id="me_body" type="button">내 몸 비율 재기</button>
+    <button id="me_read" type="button">내 모습 읽기</button>
+    <button id="me_unfit" type="button" hidden>몸 비율 되돌리기</button>
   </section>
   <div id="hint" aria-live="polite"></div>
 </main>

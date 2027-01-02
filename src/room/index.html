@@ -182,7 +182,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <button id="go_live" class="item" type="button" hidden><svg class="ic"><use href="#i-live"/></svg><span>방송<small>유튜브로 보내기</small></span></button>
     <hr>
     <a id="link_phone" class="item" href="/phone" hidden><svg class="ic"><use href="#i-phone"/></svg><span>내 방 찍기<small>핸드폰으로 열기</small></span></a>
-    <button id="go_lab" class="item" type="button" hidden><svg class="ic"><use href="#i-lab"/></svg><span>실험실<small>입체 화면, 내 3D 얼굴, 캐릭터 크게 보기</small></span></button>
+    <button id="go_lab" class="item" type="button" hidden><svg class="ic"><use href="#i-lab"/></svg><span>실험실<small>입체 화면, 캐릭터 크게 보기</small></span></button>
     <button id="go_set" class="item" type="button"><svg class="ic"><use href="#i-set"/></svg><span>설정<small>가볍게, 상태 복사, 쓰인 자료</small></span></button>
     <form id="leave" method="post" action="/logout" hidden><button class="item"><svg class="ic"><use href="#i-out"/></svg><span>나가기<small>비밀번호 화면으로</small></span></button></form>
   </div>
@@ -203,22 +203,23 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
 
 <section id="drawer_lab" class="drawer left glass" tabindex="-1" aria-label="실험실" hidden>
   <div class="head"><button id="back_lab" class="x back" type="button" aria-label="메뉴로 돌아가기"><svg class="ic"><use href="#i-back"/></svg></button><h2>실험실</h2><button id="x_lab" class="x" type="button" aria-label="실험실 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <p class="tip">아직 방과 합치지 않은 화면이에요. 누르면 그 화면으로 가고, 브라우저의 뒤로 가기로 돌아와요.</p>
+  <p class="tip">아직 방과 합치지 않은 화면이에요. 누르면 그 화면으로 가고, 그 화면의 "방으로" 단추로 돌아와요. 내 3D 얼굴은 "나"의 3D 나로 옮겼어요.</p>
   <div class="list">
     <a class="item" href="/depth"><span>입체 화면<small>카메라 영상을 가깝고 먼 대로 입체로 보여줘요</small></span></a>
-    <a class="item" href="/me"><span>내 3D 얼굴<small>카메라로 내 얼굴을 빚어요</small></span></a>
     <a class="item" href="/anime"><span>캐릭터 크게 보기<small>캐릭터가 나를 따라 해요</small></span></a>
   </div>
 </section>
 
 <section id="drawer_me" class="drawer right glass" tabindex="-1" aria-label="나" hidden>
   <div class="head"><h2>나</h2><button id="x_me" class="x" type="button" aria-label="나 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <p id="me_moved" class="tip" hidden>내 3D 얼굴 화면은 여기로 옮겼어요. <b>내 모습 읽기</b>를 누르면 웹캠으로 내 얼굴을 빚어요. 점토와 그물, 얼굴 3D 파일 저장은 3D 나를 고르면 아래에 나와요.</p>
   <div class="cards" role="group" aria-label="캐릭터 고르기">
     <button id="toon" class="card" type="button" aria-pressed="true"><i class="pic"><svg class="ic"><use href="#i-toon"/></svg></i><span>만화 캐릭터</span></button>
     <button id="body3d" class="card" type="button" aria-pressed="false"><i class="pic"><svg class="ic"><use href="#i-me"/></svg></i><span id="body3d_name">3D 나</span></button>
     <a id="link_soft" class="card" href="/3d" hidden><i class="pic"><svg class="ic"><use href="#i-chick"/></svg></i><span>3D 병아리</span></a>
     <a id="link_clay" class="card" href="/clay" hidden><i class="pic"><svg class="ic"><use href="#i-clay"/></svg></i><span>찰흙 병아리</span></a>
   </div>
+  <button id="me_read" class="btn" type="button">내 모습 읽기</button>
   <div id="me_try"></div>
   <section id="mePanel" hidden aria-label="3D 나 고르기">
     <details id="me_more"><summary>옷과 머리 고르기</summary>
@@ -235,8 +236,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
     </details>
     <div id="me_looks" class="seg" role="group" aria-label="3D 나의 겉모습"><button id="me_look_photo" type="button" aria-pressed="true">사진</button><button id="me_look_clay" type="button" aria-pressed="false">점토</button><button id="me_look_wire" type="button" aria-pressed="false">그물</button></div>
-    <button id="me_again" class="btn" type="button">얼굴 다시 재기</button>
-    <button id="me_body" class="btn" type="button">내 몸 비율 재기</button>
+    <button id="me_unfit" class="btn" type="button" hidden>몸 비율 되돌리기</button>
     <button id="me_save" class="btn" type="button">얼굴 3D 파일 저장</button>
   </section>
   <button id="arms" class="sw" type="button" aria-pressed="true" hidden><span>몸도 따라 하기</span><i></i></button>

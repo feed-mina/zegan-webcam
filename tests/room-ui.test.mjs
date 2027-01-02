@@ -185,15 +185,16 @@ test('옛 목록의 갈 곳과 옮겨 온 단추가 모두 메뉴와 서랍 안�
   const menu = block('drawer_menu'), set = block('drawer_set'), lab = block('drawer_lab'), me = block('drawer_me'), room = block('drawer_room');
   // 메뉴: 방, 나, 방송, 내 방 찍기, 실험실, 설정, 나가기
   assert.deepEqual(buttons(menu), ['x_menu', 'go_room', 'go_me', 'go_live', 'go_lab', 'go_set', '']); assert.match(menu, /<a id="link_phone"[^>]* href="\/phone" hidden>/); assert.match(menu, /<form id="leave" method="post" action="\/logout" hidden><button class="item">/);
-  for (const at of ['/depth', '/me', '/anime']) assert.ok(lab.includes(`href="${at}"`), at); for (const [id, at] of [['link_soft', '/3d'], ['link_clay', '/clay']]) assert.match(me, new RegExp(`<a id="${id}"[^>]* href="${at}" hidden>`));
-  // 다른 화면으로 가는 길, 나가기, 지우기, 방송은 숨긴 채로 시작한다. 서버가 있다고 답한 곳에서만 app.js 가 드러낸다 (파일 하나로 올린 누구나 보는 판에는 없다)
+  for (const at of ['/depth', '/anime']) assert.ok(lab.includes(`href="${at}"`), at); assert.ok(!html.includes('href="/me"'), '내 3D 얼굴은 "나"의 3D 나로 옮겨서, 가는 길이 따로 없다'); for (const [id, at] of [['link_soft', '/3d'], ['link_clay', '/clay']]) assert.match(me, new RegExp(`<a id="${id}"[^>]* href="${at}" hidden>`));
+  // 다른 화면으로 가는 길, 나가기, 지우기, 방송은 숨긴 채로 시작한다. 서버가 있다고 답한 곳에서만 app.js 가 드러낸다 (파일 하나로 올린 누구나 보는 판에는 없다).
+  // 방송, 실험실, 병아리 카드는 다른 화면이 함께 있는 곳(내 컴퓨터에서 켠 서버, 비밀번호 서버) 어디서나, 내 방 찍기와 나가기와 지우기는 비밀번호 서버에서만 보인다
   for (const id of ['golive', 'go_live', 'link_phone', 'go_lab', 'link_soft', 'link_clay', 'leave', 'danger']) { assert.match(opening(id), /\shidden>$/, id); assert.ok(app.includes(`'${id}'`), id + ' 를 드러내는 곳'); }
-  assert.match(app, /fetch\('\/live\/status'\)[^\n]*if \(!s\?\.where\) return;[^\n]*\['golive', 'go_live'\][^\n]*if \(s\.where === 'server'\) for \(const id of \['link_phone', 'go_lab', 'link_soft', 'link_clay', 'leave', 'danger'\]\)/);
+  assert.match(app, /fetch\('\/live\/status'\)[^\n]*if \(!s\?\.where\) return;[^\n]*\['golive', 'go_live'\][^\n]*for \(const id of \['go_lab', 'link_soft', 'link_clay'\]\) \$\(id\)\.hidden = false; if \(s\.where === 'server'\) for \(const id of \['link_phone', 'leave', 'danger'\]\)/);
   // 설정: 가볍게, 예시 인물, 상태 복사, 쓰인 자료, 개인정보, 내 방 모두 지우기
   assert.deepEqual(buttons(set), ['back_set', 'x_set', 'light', 'sample', 'copy', 'wipe']); assert.ok(set.includes('3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body"'), '캐릭터 모델의 출처 글'); assert.ok(set.includes('<a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0)')); assert.ok(set.includes('저장하거나 보내지 않아요'));
   assert.ok(block('danger').includes('id="wipe"')); assert.doesNotMatch(app, /confirm\(/, '지우기는 창을 띄워 묻지 않고 두 번 누르게 한다'); assert.match(app, /fetch\('\/scan\/room', \{ method: 'DELETE' \}\)/);
   // 나: 캐릭터 카드, 옷과 머리, 몸도 따라 하기, 두 사람 보기, 지금을 정면으로. 방: 보는 거리(방 전체, 가까이, 얼굴), 방 카드, 내 방 꾸미기
-  for (const id of ['toon', 'body3d', 'me_again', 'me_body', 'arms', 'two', 'center']) assert.ok(buttons(me).includes(id), id); assert.ok(me.includes('<details id="me_more"><summary>옷과 머리 고르기</summary>')); for (const id of ['me_try', 'mePanel', 'me_outfit', 'me_doll']) assert.ok(me.includes(`id="${id}"`), id);
+  for (const id of ['toon', 'body3d', 'me_read', 'me_unfit', 'arms', 'two', 'center']) assert.ok(buttons(me).includes(id), id); for (const id of ['me_again', 'me_body']) assert.ok(!html.includes(`id="${id}"`), id + ' 는 "내 모습 읽기" 하나로 합쳤다'); assert.ok(me.includes('<details id="me_more"><summary>옷과 머리 고르기</summary>')); for (const id of ['me_try', 'mePanel', 'me_outfit', 'me_doll']) assert.ok(me.includes(`id="${id}"`), id);
   assert.deepEqual(buttons(room), ['x_room', 'far', 'near', 'face', 'clean', 'plan']); for (const id of ['themes', 'roomtools', 'space']) assert.ok(room.includes(`id="${id}"`), id);
 });
 test('방송 칸이 옮겨 가는 것들은 서랍 밖의 제자리에 있고, 화면 아래에는 footer 가 하나 있다', () => {

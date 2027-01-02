@@ -26,7 +26,15 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null }
     if (fine) { e.value = v; if (doll) whole.polish(Number(v) / 100); else first[key] = range ? Number(v) : v; } if (doll) e.oninput = tell; else e.onchange = tell;
   }
   if (Object.keys(first).length) whole.change(first); able();
-  $('me_again').onclick = () => { if (!follow.on) $('cam').onclick(); whole.start(true).catch(fail); };
+  // 내 모습 읽기: 나를 읽는 단추는 이것 하나다 (얼굴을 다시 재던 단추와 몸 비율을 재던 단추를 합쳤다). 얼굴형을 새로 재고, 몸도 따라 하는 중이면 이어서 몸 비율까지 잰다.
+  // 3D 나를 쓰지 않던 중이면 3D 나로 바꾸면서 읽고, 예시 인물을 보던 중이면 진짜 웹캠으로 바꿔서 읽는다. 맞춘 몸 비율은 "몸 비율 되돌리기"로 처음 비율로 되돌린다
+  const undo = $('me_unfit'), fitted = () => { if (undo) undo.hidden = !whole.fitted; }, mine = () => whole.read(!!follow.tracker?.info.arms, fitted);
+  if ($('me_read')) $('me_read').onclick = async () => {
+    if (busy) return; busy = true; press('body3d', true);
+    try { if (sample?.on) await sample.toMe(mine); else { if (!follow.on) $('cam').onclick(); await mine(); } } catch (error) { console.warn(error); fail(error); }
+    busy = false; show(); fitted();
+  };
+  if (undo) undo.onclick = () => { whole.unfit(); fitted(); };
   // 겉모습: 사진, 점토, 그물. 점토와 그물은 색을 걷어 내고 모양만 보여 준다 (옛 "내 3D 얼굴" 화면에서 왔다). 이 칸이 없는 화면에서는 건너뛴다
   for (const k of LOOKS) if ($('me_look_' + k)) $('me_look_' + k).onclick = () => { whole.look = k; for (const o of LOOKS) press('me_look_' + o, whole.look === o); };
   // 캐릭터가 있을 때만 그 옷을 고를 수 있다. 캐릭터가 없는 곳에서는 골라 둔 "캐릭터의 옷"을 사진 속 옷으로 보여 준다
@@ -34,9 +42,6 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null }
   // 좁은 화면(핸드폰)에서는 고르는 칸이 인물을 가리므로 접어 둔다. 단추로 펴고 접는다
   const fold = $('me_fold'), folded = (yes) => { $('mePanel').classList.toggle('folded', yes); fold.textContent = yes ? '3D 나 고르기' : '고르는 칸 접기'; fold.setAttribute('aria-expanded', String(!yes)); };
   if (fold) { fold.onclick = () => folded(!$('mePanel').classList.contains('folded')); if (globalThis.matchMedia?.('(max-width: 640px)').matches) folded(true); }
-  // 내 몸 비율 재기: 다시 누르면 처음 비율로 되돌린다
-  const body = $('me_body'), name = () => { if (body) body.textContent = whole.fitted ? '몸 비율 되돌리기' : '내 몸 비율 재기'; };
-  if (body) body.onclick = async () => { if (whole.fitted) whole.unfit(); else { if (!follow.on) $('cam').onclick(); await whole.fitBody(); } name(); };
   // 예시를 끝내면 예시 얼굴을 잊고 만화 캐릭터로 돌아간다. 그래야 다음에 누를 때 내 얼굴을 새로 잰다
   return { show, endSample() { if (whole.on) whole.stop(); face.forget(); show(); } };
 }

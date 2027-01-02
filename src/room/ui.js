@@ -113,8 +113,9 @@ export const turnName = (deg) => (deg === 0 ? 'front' : Math.abs(deg) === 90 ? '
 export const faceFar = (fov, aspect, two = false) => (two ? 0.7 : 0.21) / (Math.tan(fov * Math.PI / 360) * aspect);
 /** 제자리에서 확대해 볼 때(서재) 같은 것이 다 들어오는 세로 시야각(도). far: 눈에서 캐릭터까지의 거리(m) */
 export const faceWide = (far, aspect, two = false) => 2 * Math.atan((two ? 0.7 : 0.21) / (far * aspect)) * 180 / Math.PI;
-/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 막대의 값 그대로 가므로 −180 에서 180 으로는 한 바퀴를 돈다 */
-export const easeTurn = (now, want, dt, quick = false) => (quick || Math.abs(want - now) < 1e-3 ? want : now + (want - now) * (1 - Math.exp(-dt * 8)));
+/** 각도(라디안)를 바라는 쪽으로 조금 옮긴다. quick 이면 바로 간다. 막대의 값 그대로 가므로 −180 에서 180 으로는 한 바퀴를 돈다.
+ * 1초에 한 바퀴보다 빨리 돌지 않는다: 1초에 15번쯤 그리는 PC 에서 한 그림에 40~60도씩 성큼성큼 넘어가던 것을 24도 아래로 고르게 한다 */
+export const easeTurn = (now, want, dt, quick = false) => { const left = want - now; return quick || Math.abs(left) < 1e-3 ? want : now + Math.sign(left) * Math.min(Math.abs(left) * (1 - Math.exp(-dt * 8)), 2 * Math.PI * dt); };
 
 /** 열린 칸이 화면의 왼쪽에 붙어 있는지. 좁은 창에서는 오른쪽에 붙은 칸도 절반을 넘게 차지하므로, 가운데가 아니라 양쪽에 남은 자리로 가른다 */
 export const onLeft = (side, W) => side.left < W - side.right;
