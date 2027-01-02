@@ -106,7 +106,7 @@ export function createLive({ $, press, renderer, still = false }) {
     /** 방송 칸을 연다. 웹캠 단추와 내 얼굴을 칸 안으로 옮긴다 */
     enter() {
       if (open) return; open = true; agreed = false; title = document.title; document.title = '3D 캐릭터로 방송하기'; document.body.classList.add('live'); $('livePanel').hidden = false;
-      spots = ['cam', 'center', 'webcam'].map((id) => [$(id), $(id).parentNode, $(id).nextSibling]); $('live_cam').append($('cam'), $('center')); $('live_eye').prepend($('webcam')); $('webcam').play?.()?.catch?.(() => {}); look();
+      spots = ['cam', 'center', 'webcam', 'tags', 'pair'].map((id) => [$(id), $(id).parentNode, $(id).nextSibling]); $('live_cam').append($('cam'), $('center')); $('live_eye').prepend($('webcam'), $('tags')); $('live_eye').after($('pair')); $('webcam').play?.()?.catch?.(() => {}); look();
     },
     /** 방송 칸을 닫고 방 화면으로 되돌린다. 보내는 중에는 부르지 않는다 */
     leave() {

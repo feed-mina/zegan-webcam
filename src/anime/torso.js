@@ -50,20 +50,22 @@ export function compare(now, base) {
 function shrug(now, base, bow) { return now.neck == null || base.neck == null ? 0 : cl((base.neck - now.neck - 0.035 - 0.4 * Math.abs(bow)) / 0.13, 0, 1); }
 
 const START = 1, SLOW = 45;      // 처음 1초를 기준으로 삼고, 고쳐 앉으면 45초쯤에 걸쳐 새 자리에 맞춘다
-const KEYS = ['twist', 'tilt', 'side', 'far', 'neck'];
+const KEYS = ['twist', 'tilt', 'side', 'far', 'neck'], MOVED = 1.5;      // 옆으로 옮겨 앉은 채 이만큼(초) 지나면 새 자리를 기준으로 삼는다
+/** 기운 것이 아니라 옆으로 옮겨 앉은 것인가: 어깨는 10cm 넘게 옆으로 갔는데 어깨선은 거의 그대로다 */
+export const slid = (now, base) => { if (now.hips || base?.side == null) return false; const go = now.side - base.side; return Math.abs(go) > 0.1 && Math.abs(now.tilt - base.tilt) < 0.25 * Math.asin(cl(Math.abs(go) / BACK, 0, 0.8)); };
 export function createTorso() {
   const copy = (l) => ({ up: nm(l.up), low: nm(l.low), toe: nm(l.toe) });
-  let base = null, age = 0, want = null, head0 = null, stood = 0; const now = { ...NONE, legs: { on: 0, L: copy(STAND.L), R: copy(STAND.R) }, head: null };
+  let base = null, age = 0, want = null, head0 = null, stood = 0, beside = 0; const now = { ...NONE, legs: { on: 0, L: copy(STAND.L), R: copy(STAND.R) }, head: null };
   // 조금 움직이면 천천히(떨림 줄이기), 크게 움직이면 바로 따라간다
   const chase = (a, b, dt, size, tau = 0.16) => { const gap = Array.isArray(b) ? len(b.map((v, i) => v - a[i])) : Math.abs(b - a), k = 1 - Math.exp(-dt / (tau / (1 + 3 * gap / size))); return Array.isArray(b) ? nm(b.map((v, i) => a[i] + (v - a[i]) * k)) : a + (b - a) * k; };
   const learn = (m, k) => { for (const key of m.hips ? ['twist'] : KEYS) if (m[key] != null) base[key] = base[key] == null ? m[key] : base[key] + (m[key] - base[key]) * k; if (m.hips) { base.hips ||= { ...m.hips }; for (const key of ['lean', 'bow']) base.hips[key] += (m.hips[key] - base.hips[key]) * k; } if (m.head) head0 = head0 == null ? m.head.nod : head0 + (m.head.nod - head0) * k; };
   return {
-    recenter() { base = null; age = stood = 0; want = null; head0 = null; },
+    recenter() { base = null; age = stood = beside = 0; want = null; head0 = null; },
     /** 웹캠이 몸을 읽을 때마다. pose 가 없으면 천천히 바로 선다 */
     see(pose, aspect, dt) {
       const m = measure(pose, aspect); if (!m) { want = null; return; }
-      // 온몸을 보이다가 책상으로 돌아오면 앉은 자리가 달라졌을 테니, 앉은 기준을 처음부터 다시 잡는다
-      if (m.hips) stood += dt; else { if (stood > 2 && base) { for (const key of KEYS) delete base[key]; age = 0; } stood = 0; }
+      // 온몸을 보이다가 책상으로 돌아왔거나, 친구가 와서 옆으로 옮겨 앉았으면 앉은 기준을 처음부터 다시 잡는다
+      beside = slid(m, base) ? beside + dt : 0; if ((!m.hips && stood > 2 && base) || beside > MOVED) { for (const key of KEYS) delete base[key]; age = beside = 0; } stood = m.hips ? stood + dt : 0;
       if (!base) { base = {}; learn(m, 1); } else learn(m, age < START ? Math.min(1, dt / (age + dt)) : Math.min(1, dt / SLOW));
       age += dt; want = age < START ? { ...NONE, legs: m.legs } : { ...compare(m, base), legs: m.legs };
       want.head = m.head && { ...m.head, nod: cl(m.head.nod - head0, -0.5, 0.5) };
