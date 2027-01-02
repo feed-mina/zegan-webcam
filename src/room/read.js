@@ -20,7 +20,7 @@ const TIP = (both) => `정면 얼굴을 잠깐 보여 주면 ${both ? '나 닮�
 export function connectRead({ $, press, video, loadSegmenter, face, whole, follow, toon, solid, sample, say, wrong = () => {}, sure = twice(8000), send = (...a) => fetch(...a), create = createMe }) {
   // turn: 몇 번째 읽기인지. 도구를 받는 사이에 그만뒀다 다시 누른 것과 섞이지 않게 한다. want: 다 읽으면 보여 줄 것(toon, solid)
   let turn = 0, tool = false, making = false, want = '', at = { state: '', count: 0 }, asked = 0, was = false;
-  const me = create({ video, loadSegmenter, onRead }), busy = () => tool || me.reading || face.learning, in3d = () => whole.on || solid.busy;
+  const me = create({ video, loadSegmenter, onRead }), busy = () => tool || me.reading || face.learning || !!whole.fitting, in3d = () => whole.on || solid.busy;
 
   /** 두 가지를 얼마나 쟀는지 한 줄로 합쳐 알려 준다. 다 쟀으면 마지막 %를 거둔다 */
   function tell() {
@@ -30,23 +30,25 @@ export function connectRead({ $, press, video, loadSegmenter, face, whole, follo
   }
   function onRead({ state, count }) {
     at = { state, count };
-    if (state === 'done') { me.turn(was); if (want === 'toon') { face.quit(); build(); } else if (!face.learning) say('다 읽었어요', false, 3000); }
-    else if (state === 'stuck' || state === 'broken') { if (state === 'broken') wrong('모습을 재지 못함: ' + me.info.error); if (want === 'toon') { stop(); say(state === 'stuck' ? '정면 얼굴을 다 재지 못했어요. 밝은 곳에서 정면을 보고 다시 눌러 주세요' : '모습을 재지 못했어요. 설정의 "상태 복사"를 눌러 알려 주세요', true, 10_000); } }
+    if (state === 'done') { me.turn(was); if (want === 'toon') { face.quit(); build(); } else if (!face.learning) { say('다 읽었어요', false, 3000); more(); } }
+    else if (state === 'stuck' || state === 'broken') { if (state === 'broken') wrong('모습을 재지 못함: ' + me.info.error); if (want === 'toon') { stop(); say(state === 'stuck' ? '정면 얼굴을 다 재지 못했어요. 밝은 곳에서 정면을 보고 다시 눌러 주세요' : '모습을 재지 못했어요. 설정의 "상태 복사"를 눌러 알려 주세요', true, 10_000); } else more(); }
     else tell();
     show();
   }
+  /** 3D 나의 얼굴까지 다 읽었고 몸도 따라 하는 중이면, 이어서 몸 비율을 잰다. 생김새 숫자와 3D 나 가운데 늦게 끝난 쪽에서 한 번만 잰다 */
+  function more() { if (want !== 'solid' || busy() || !whole.shown || sample.on) return; want = ''; if (follow.tracker?.info.arms) solid.measure(true); }
   /** 읽기 시작. 3D 나를 보고 있으면 그것을 새로 만들고, 아니면 나 닮은 캐릭터를 만든다. 만화 캐릭터 파일이 없는 곳에서는 3D 나에 쓸 것만 잰다 */
   async function start(to) {
     const mine = ++turn; want = to; was = me.on;      // was: 찰흙 병아리 화면에서 병아리와 나 가운데 무엇을 골라 두었는지. 여기서 읽는다고 그 화면의 고른 것이 바뀌지 않게 되돌린다
     if (sample.on) { want = 'solid'; if (!await sample.leave() || mine !== turn) { show(); return; } } else if (!follow.on) $('cam').onclick();
-    if (want === 'solid') solid.open(true, tell); else face.learn(tell, show);
+    if (want === 'solid') solid.open(true, tell, more); else face.learn(tell, show);
     if (!toon.ready) { show(); return; }
     tool = true; show(); tell(); const ok = await me.ready().then(() => true, (error) => { console.warn(error); return false; }); if (mine !== turn) return; tool = false;
-    if (ok) me.start(); else { wrong('모습 읽는 도구를 받지 못함: ' + me.info.error); if (want === 'toon') { stop(); say('모습 읽는 도구를 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요', true, 10_000); } }
+    if (ok) me.start(); else { wrong('모습 읽는 도구를 받지 못함: ' + me.info.error); if (want === 'toon') { stop(); say('모습 읽는 도구를 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요', true, 10_000); } else more(); }
     show();
   }
   /** 그만 읽기. 전에 읽은 것은 그대로 둔다. 웹캠을 못 켜거나 껐을 때도 불린다. 3D 나의 모델을 받는 중이고 재어 둔 얼굴이 없으면 그것도 그만둔다. 그냥 두면 다 받은 뒤에 꺼진 웹캠 앞에서 계속 기다린다 */
-  function stop() { turn++; const waiting = solid.busy && !face.taken; if (!busy() && !waiting) return; tool = false; me.cancel(); face.quit(); if (waiting || (whole.on && !face.fit)) solid.close(); say(''); show(); }
+  function stop() { turn++; const waiting = solid.busy && !face.taken; if (!busy() && !waiting) return; tool = false; want = ''; me.cancel(); face.quit(); if (whole.fitting) whole.unfit(); if (waiting || (whole.on && !face.fit)) solid.close(); say(''); show(); }
 
   /** 읽은 숫자와 고른 칸으로 캐릭터를 만들어 입는다 */
   async function build() {

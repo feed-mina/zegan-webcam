@@ -8,10 +8,10 @@ const give = (name, text) => { const a = document.createElement('a'); a.href = U
 /** sample: 예시 인물 { start, stop, on }. onShow: 켜고 끌 때마다 부를 것. save(이름, 글): 파일로 내주는 길. saved(글): 저장한 뒤의 안내를 보낼 곳. 카드를 눌렀을 때 할 일은 read.js 가 정한다 */
 export function connectMe({ $, press, whole, face, follow, fail, sample = null, onShow = () => {}, saved = () => {}, save = give }) {
   let busy = false, turn = 0; const show = () => { press('body3d', whole.on || busy); $('mePanel').hidden = !whole.on; if ($('me_save')) $('me_save').disabled = !face.fit; offer(); onShow(); };
-  /** 3D 나를 켠다. 얼굴을 재어 둔 적이 있으면 그 얼굴로 만들고, 없으면 웹캠을 켜고 잰다. again: 켜져 있어도 얼굴을 새로 잰다. say: 재는 동안의 안내를 받을 곳. 모델을 받는 사이에 껐으면 오류도 알리지 않는다 */
-  async function open(again = false, say = undefined) {
+  /** 3D 나를 켠다. 얼굴을 재어 둔 적이 있으면 그 얼굴로 만들고, 없으면 웹캠을 켜고 잰다. again: 켜져 있어도 얼굴을 새로 잰다. say: 재는 동안의 안내를 받을 곳. 모델을 받는 사이에 껐으면 오류도 알리지 않는다. then: 온몸이 나온 뒤에 부를 것 */
+  async function open(again = false, say = undefined, then = undefined) {
     if (busy || (whole.on && !again)) return; const mine = ++turn; busy = true; show(); if (!follow.on && !face.taken) $('cam').onclick();
-    try { await whole.start(again, say); } catch (error) { console.warn(error); if (mine === turn) fail(error); } if (mine === turn) { busy = false; show(); }
+    try { await whole.start(again, say, then); } catch (error) { console.warn(error); if (mine === turn) fail(error); } if (mine === turn) { busy = false; show(); }
   }
   /** 3D 나를 끈다. 모델을 받는 중이어도 그만 기다린다 */
   function close() { turn++; busy = false; whole.stop(); show(); }
@@ -37,10 +37,12 @@ export function connectMe({ $, press, whole, face, follow, fail, sample = null, 
   for (const k of COATS) if ($('coat_' + k)) $('coat_' + k).onclick = () => { whole.look = k; for (const o of COATS) press('coat_' + o, o === k); };
   // 3D 파일 저장: 지금 표정 그대로의 내 얼굴을 블렌더 같은 프로그램에서 여는 파일로 내려받는다
   if ($('me_save')) $('me_save').onclick = () => { if (!face.fit) return; save('my-face.obj', face.head.obj()); saved('my-face.obj 로 저장했어요. 블렌더 같은 3D 프로그램에서 열 수 있어요'); };
-  // 내 몸 비율로: 켜면 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 내 것에 맞추고, 끄면 처음 비율로 되돌린다. 재는 중에 다시 누르면 그만 잰다
-  const body = $('me_body'), fitted = () => press('me_body', !!(whole.fitted || whole.fitting));
-  if (body) body.onclick = async () => { if (whole.fitted || whole.fitting) whole.unfit(); else { if (!follow.on) $('cam').onclick(); const done = whole.fitBody(); fitted(); await done; } fitted(); };
-  return { show, open, close, /** 모델을 받거나 만드는 중인지 */ get busy() { return busy; },
+  // 내 몸 비율로: 켜면 몇 초 동안 몸 점을 모아 어깨, 팔, 다리 길이를 내 것에 맞추고, 끄면 처음 비율로 되돌린다. 재는 중에 다시 누르면 그만 잰다.
+  // "내 모습 읽기"로 3D 나를 새로 만들면 몸도 따라 하는 중일 때 이어서 잰다 (read.js). 그때도 이 스위치가 함께 켜진다
+  const body = $('me_body'), fitted = () => { press('me_body', !!(whole.fitted || whole.fitting)); onShow(); };
+  async function measure(after = false) { const done = whole.fitBody(undefined, after); fitted(); await done; fitted(); }
+  if (body) body.onclick = async () => { if (whole.fitted || whole.fitting) { whole.unfit(); fitted(); return; } if (!follow.on) $('cam').onclick(); await measure(); };
+  return { show, open, close, measure, /** 모델을 받거나 만드는 중인지 */ get busy() { return busy; },
     /** 예시를 끝내면 예시 얼굴을 잊고 만화 캐릭터로 돌아간다. 그래야 다음에 누를 때 내 얼굴을 새로 잰다 */
     endSample() { close(); face.forget(); show(); } };
 }
