@@ -5,68 +5,207 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>나를 따라 하는 캐릭터가 사는 방</title>
 <style>
-:root{--bg:#f3d9b8;--ink:#3b2417;--panel:#fff8ee;--accent:#c8553d;--on:#fff}
+/* 늘 보이는 것은 왼쪽 위 "메뉴"와 아래 단추 네 개(웹캠, 나, 방, 방송)뿐이다. 나머지는 눌렀을 때 열리는 서랍 안에 있다. --camW 는 웹캠 그림의 너비, --camR 은 오른쪽에서 떨어진 거리 */
+:root{--bg:#f3d9b8;--ink:#3b2417;--panel:#fff8ee;--accent:#c8553d;--on:#fff;--camW:112px;--camR:14px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;transition:background .8s,color .8s}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all;transition:background .8s,color .8s}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #view:active{cursor:grabbing}
-header{position:fixed;top:20px;left:24px;right:24px;pointer-events:none}
-h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1;font-weight:700}
-header p{margin:6px 0 0;font-size:15px}
-#tag{position:fixed;left:0;top:0;padding:6px 14px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[hidden]{display:none!important}a{color:inherit}
+button{min-height:44px;border:0;border-radius:13px;background:none;color:inherit;font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+/* 비치는 칸: 방이 뒤로 보인다 */
+.glass{background:var(--panel);background:color-mix(in srgb,var(--panel) 82%,transparent);border:1px solid color-mix(in srgb,var(--ink) 16%,transparent);box-shadow:0 8px 28px rgb(0 0 0/.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--ink)}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
+#tag{position:fixed;left:0;top:0;z-index:2;padding:6px 14px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}
 #tag i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-2px;border:1px solid var(--ink)}
-footer{position:fixed;left:16px;right:16px;bottom:10px;display:flex;flex-direction:column;align-items:center;gap:6px}
-#spaces{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 18px;border-radius:30px;background:var(--panel);font-weight:700}#space{min-height:44px;max-width:240px;padding:0 12px;border:0;border-radius:22px;background:var(--accent);color:var(--on);font:inherit}#space option{background:#fff;color:#1d2b26}
-#themes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;width:min(600px,100%);padding:6px;border-radius:30px;background:var(--panel)}
-button{min-height:48px;border:0;border-radius:24px;background:none;color:var(--ink);font:inherit;cursor:pointer}
-button[aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:700}
-button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-footer p{margin:0;padding:3px 12px;border-radius:12px;background:var(--panel);font-size:13px;text-align:center}
-#hint{padding:4px 14px;border-radius:16px;background:var(--panel);font-size:15px;text-align:center}
-#tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}#tools button{min-height:44px;padding:0 16px;background:var(--panel)}#tools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}#tools #cam{background:var(--accent);color:var(--on);font-weight:700}
-#webcam{position:fixed;right:16px;top:16px;width:180px;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:4px solid var(--panel);background:#222}
+/* 방 이름: 방을 바꿨을 때 2초만 보인다 */
+#mood{position:fixed;left:50%;top:16px;z-index:2;box-sizing:border-box;max-width:calc(100vw - 284px);margin:0;padding:7px 16px;border-radius:18px;font-size:14px;font-weight:700;text-align:center;transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;pointer-events:none}
+#mood.show{opacity:1;visibility:visible;transition:opacity .3s}
+
+/* ---------- 늘 보이는 것: 메뉴, 아래 단추 줄, 말풍선 ---------- */
+footer{position:fixed;left:0;right:0;bottom:16px;z-index:4;display:flex;justify-content:center;pointer-events:none}
+#menu{position:fixed;left:14px;top:14px;z-index:5;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 12px;border-radius:22px;font-weight:700;pointer-events:auto}
+#dock{display:flex;gap:4px;padding:6px;border-radius:24px;pointer-events:auto}
+#dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:68px;height:56px;min-height:56px;padding:0;border-radius:18px;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap}
+#dock button:hover,#menu:hover,.drawer .x:hover,.item:hover,.sw:hover,.card:hover{background-color:color-mix(in srgb,var(--ink) 12%,transparent)}
+#dock button[aria-pressed=true],#dock button[aria-pressed=true]:hover,#dock #cam[aria-pressed=false],#dock #cam[aria-pressed=false]:hover{background:var(--accent);color:var(--on)}
+/* 웹캠을 켜기 전에는 할 일이 이것 하나라서 크게 보여 준다 */
+#dock #cam[aria-pressed=false]{flex-direction:row;gap:9px;width:auto;padding:0 22px;font-size:16px;font-weight:700}
+/* 안내 글은 캐릭터 머리 위의 말풍선이다. 자리는 app.js 가 머리를 따라 옮긴다 */
+#hint{position:fixed;left:0;top:0;z-index:2;max-width:min(260px,calc(100vw - 24px));padding:8px 15px;border-radius:17px;background:#fff;color:#2a1650;font-size:14px;font-weight:700;line-height:1.3;text-align:center;box-shadow:0 6px 18px rgb(0 0 0/.3);pointer-events:none;transform:translate(-200vw,0)}
+#hint:empty{display:none}
+#hint::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-6px;width:13px;height:13px;margin-left:-6.5px;background:#fff;transform:rotate(45deg);border-radius:2px}
+
+/* ---------- 웹캠 그림: 오른쪽 위. 빨간 점은 웹캠이 켜져 있다는 표시라서 숨기지 않는다 ---------- */
+#webcam{position:fixed;right:var(--camR);top:14px;z-index:3;width:var(--camW);aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:2px solid rgb(255 255 255/.65);background:#222}
+#camdot{position:fixed;right:calc(var(--camR) + var(--camW) - 19px);top:23px;z-index:3;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 3px rgb(255 59 78/.35);pointer-events:none}
+#webcam[hidden]+#camdot{display:none}
 /* 두 사람 보기: 미리보기 위의 번호표와, 바로 아래의 안내와 맞바꾸기 단추. 자리는 people/panel.js 가 미리보기에 맞춘다 */
 #tags,#pair{position:fixed;z-index:3}#webcam[hidden]~#tags,#webcam[hidden]~#pair,#arms[hidden]~#two{display:none}
 #tags{overflow:hidden;pointer-events:none}#tags span{--c:#4f46e5;position:absolute;left:0;top:0;transition:transform .12s linear,opacity .2s;z-index:1}#tags span[data-id="2"]{--c:#047857;z-index:0}
 #tags i{position:absolute;left:calc(-1*var(--r));top:calc(-1.2*var(--r));width:calc(2*var(--r));height:calc(2.4*var(--r));border:2px solid var(--c);border-radius:45%;box-shadow:0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.7)}
 #tags b{position:absolute;left:0;bottom:calc(1.2*var(--r) + 2px);transform:translateX(-50%);padding:0 7px;border-radius:9px;background:var(--c);color:#fff;font-size:12px;line-height:18px;white-space:nowrap}#tags span[data-low=true] b{bottom:auto;top:calc(1.2*var(--r) + 2px)}
-#pair p{margin:0;padding:4px 10px;border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;text-align:center;word-break:keep-all}#pair button{width:100%;min-height:44px;margin-top:4px;padding:0 8px;background:var(--panel);font-size:14px;line-height:1.3;word-break:keep-all}
+#pair p{margin:0;padding:4px 10px;border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;text-align:center}
+/* 미리보기가 작아서, 안내는 미리보기의 오른쪽 끝에 맞춰 조금 더 넓게 둔다 */
+body:not(.live) #pair{left:auto!important;right:var(--camR);width:184px!important}
+
+/* ---------- 서랍: 메뉴, 설정, 실험실은 왼쪽에서, 나와 방은 오른쪽에서 열린다. 한 번에 하나만 열린다 (ui.js) ---------- */
+.drawer{position:fixed;top:12px;z-index:6;display:flex;flex-direction:column;gap:10px;width:254px;max-height:calc(100% - 24px);padding:14px;border-radius:20px;overflow:auto;overscroll-behavior:contain}
+.drawer.left{left:12px}.drawer.right{right:12px}.drawer:focus{outline:0}
+.drawer .head{display:flex;align-items:center;gap:4px;padding-left:4px}.drawer h2{flex:1;margin:0;font-size:18px;line-height:1.3}
+.drawer .x{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:12px;margin:-9px -8px -9px 0}.drawer .x.back{margin:-9px 0 -9px -12px}
+.drawer h3{margin:6px 0 0;font-size:13px}.drawer p{margin:0;font-size:13px;line-height:1.5}#credits a{word-break:break-all}.drawer .tip{opacity:.85}
+.list{display:flex;flex-direction:column;gap:2px}.list hr{width:100%;border:0;border-top:1px solid color-mix(in srgb,var(--ink) 16%,transparent);margin:5px 0}.list form{display:contents}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:5px 10px;border-radius:13px;font-weight:600;line-height:1.3;text-align:left;text-decoration:none}
+.item small,.sw small{display:block;font-size:12px;font-weight:400;opacity:.85}
+/* 그림 카드: 방 고르기와 캐릭터 고르기 */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{display:block;padding:0;border:2px solid transparent;border-radius:13px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);font-size:13px;font-weight:600;line-height:1.3;text-align:center;text-decoration:none}
+.card .pic{display:grid;place-items:center;height:64px;background:center/cover no-repeat}.card .pic svg{width:40px;height:40px}.card span{display:block;padding:5px 4px 6px}
+.card[aria-pressed=true]{border-color:var(--accent);font-weight:700}
+/* 켜고 끄는 줄, 둘 중 하나 고르기, 보통 단추 */
+.sw{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:2px 4px;font-size:14px;line-height:1.3;text-align:left}
+.sw i{position:relative;flex:none;width:40px;height:24px;border-radius:12px;background:color-mix(in srgb,var(--ink) 30%,transparent)}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.35)}
+.sw[aria-pressed=true] i{background:var(--accent)}.sw[aria-pressed=true] i::after{left:19px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.seg button{border-radius:11px;font-size:13px;font-weight:600}.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.btn{width:100%;padding:0 12px;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:14px;font-weight:700;line-height:1.3}.btn:hover{background:color-mix(in srgb,var(--ink) 22%,transparent)}
+.btn.warn,.btn.warn:hover{background:#b3261e;color:#fff}
+.drawer select,.drawer input[type=number]{min-height:44px;padding:0 8px;border:1px solid color-mix(in srgb,var(--ink) 40%,transparent);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit}.drawer option{background:#fff;color:#1d2b26}
+/* 나 서랍: 3D 나를 켰을 때만 나오는 고르는 칸 */
+#drawer_me .cards{grid-template-columns:1fr 1fr}#toon[hidden]+#body3d{grid-column:1/-1}#me_try:empty,#set_try:empty{display:none}
+#mePanel{display:flex;flex-direction:column;gap:6px;font-size:13px}#mePanel label{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:6px;min-height:44px}#mePanel select,#mePanel input{width:100%}#mePanel input[type=range]{min-height:44px;accent-color:var(--accent)}
+#me_more summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:13px;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:14px;font-weight:700;cursor:pointer;list-style:none}#me_more summary::-webkit-details-marker{display:none}#me_more[open] summary{margin-bottom:6px}
+#arms:not([hidden])~#me_tip{display:none}
+/* 방 서랍: 내 방을 골랐을 때만 나오는 꾸미기 */
+#roomtools{display:flex;flex-direction:column;gap:8px}#spaces{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}#space{flex:1}
+#wipe_say:empty{display:none}#danger{display:flex;flex-direction:column;gap:8px}
+
+/* ---------- 가구 놓기 ---------- */
+#planPanel{position:fixed;right:16px;top:12px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 24px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#planPanel p{margin:0 0 8px}#plan_map{display:block;width:100%;border-radius:8px;touch-action:none;cursor:crosshair}
+#planPanel .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}#planPanel label{display:flex;align-items:center;gap:6px}#planPanel select,#planPanel input{min-height:44px;font:inherit;color:inherit;max-width:130px}
+#planPanel button{padding:0 12px;border-radius:22px;background:var(--bg);color:var(--ink)}#planPanel button:disabled{opacity:.45;cursor:default}#planPanel #plan_done{background:var(--accent);color:var(--on);font-weight:700}
+
+/* ---------- 서랍이나 가구 놓기가 열려 있을 때 ---------- */
+body[data-open]:not(.live) #dock,body.planning #dock{display:none}
+@media(min-width:641px){body[data-open=menu] #menu,body[data-open=set] #menu,body[data-open=lab] #menu{visibility:hidden}body[data-open]:not(.live) #mood{top:auto;bottom:24px;max-width:calc(100vw - 302px)}body[data-open=me]:not(.live) #mood,body[data-open=room]:not(.live) #mood{left:calc(50% - 139px)}body[data-open=menu]:not(.live) #mood,body[data-open=set]:not(.live) #mood,body[data-open=lab]:not(.live) #mood{left:calc(50% + 139px)}body[data-open=me]:not(.live),body[data-open=room]:not(.live){--camR:278px}body.planning:not(.live){--camR:calc(min(380px,100vw - 32px) + 28px)}}
+
+/* ---------- 핸드폰: 단추 줄은 화면 너비에 맞추고, 서랍은 아래에서 절반까지만 올라온다 ---------- */
+@media(max-width:640px){
+:root{--camW:84px}
+footer{left:12px;right:12px;bottom:14px}#dock{width:100%}#dock button{flex:1 1 0;width:auto}#dock #cam[aria-pressed=false]{flex:2.1 1 0;padding:0 6px}
+#mood{top:88px;max-width:calc(100vw - 24px)}
+.drawer,.drawer.left,.drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:50vh}
+.cards{grid-template-columns:repeat(3,1fr)}#drawer_me .cards{grid-template-columns:repeat(4,1fr);gap:6px;font-size:12px}#drawer_me .card{font-size:12px}
+#planPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh}
+}
+
+/* ---------- 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸. 메뉴, 안내, 나와 방 단추는 그림 아래로 간다 ---------- */
+body.live #looks,body.live #light,body.live #tag,body.live #golive,body.live #go_live,body.live #mood,body.live #camdot{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
+body.live footer{left:16px;right:372px;bottom:10px;flex-wrap:wrap;align-items:center;gap:8px}body.live #menu{position:static;visibility:visible;order:1}body.live #dock{order:2;gap:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}body.live #dock button{flex-direction:row;gap:7px;width:auto;height:44px;min-height:44px;padding:0 16px 0 12px;border-radius:22px;background:color-mix(in srgb,var(--panel) 82%,transparent);font-size:15px;font-weight:700}body.live #hint{position:static;flex:1 1 100%;max-width:none;padding:4px 14px;border-radius:16px;background:var(--panel);color:var(--ink);font-size:15px;font-weight:400;box-shadow:none;transform:none!important}body.live #hint::after{display:none}
+body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}body.live .drawer.right{right:372px}
 /* 방송 칸이 열리면 번호표와 안내도 웹캠 그림을 따라 칸 안으로 들어간다 */
 body.live #live_eye{position:relative}body.live #tags{position:absolute}body.live #pair{position:static;width:auto!important;margin-top:6px}
-[hidden]{display:none!important}a{color:inherit}#mePanel.folded > :not(#me_fold){display:none}#mePanel.folded{width:auto;padding:4px 8px}#mePanel #me_fold{margin-top:0}@media(max-width:640px){#mePanel{left:10px;top:76px;width:190px}#webcam{width:104px;right:10px;top:76px}#themes button{font-size:14px;line-height:1.2;word-break:keep-all}}
-#roomtools{display:flex;gap:6px}#roomtools button{min-height:44px;padding:0 16px;background:var(--panel)}#roomtools button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
-#planPanel{position:fixed;right:16px;top:70px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-#planPanel p{margin:0 0 8px}#plan_map{display:block;width:100%;border-radius:8px;touch-action:none;cursor:crosshair}#plan_map:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-#planPanel .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}#planPanel label{display:flex;align-items:center;gap:6px}#planPanel select,#planPanel input{min-height:40px;font:inherit;color:inherit;max-width:130px}
-#planPanel button{min-height:44px;padding:0 12px;background:var(--bg);color:var(--ink)}#planPanel button:disabled{opacity:.45;cursor:default}#planPanel #plan_done{background:var(--accent);color:var(--on);font-weight:700}
-@media(max-width:640px){#planPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh}}
-#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
-  #mePanel { position: absolute; left: 16px; top: 96px; width: 210px; padding: 10px 14px; border-radius: 14px; background: #fffaf0; color: #46331f; border: 1px solid #d9d3bf; font-size: 13px; z-index: 3; } #mePanel label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 6px 0; } #mePanel select, #mePanel input { font: inherit; color: inherit; width: 100%; } #mePanel button { width: 100%; margin-top: 4px; color: inherit; }
-/* 핸드폰: 버튼을 한 줄로 두고 옆으로 밀어 본다. 그래야 방과 사람이 보인다 */
-@media(max-width:640px){#tools{flex-wrap:nowrap;justify-content:flex-start;width:100%;overflow-x:auto;scrollbar-width:none}#tools button{flex:none;white-space:nowrap}footer{left:8px;right:8px}footer p{font-size:11px;line-height:1.35}}
-/* 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸 */
-body.live header,body.live #near,body.live #light,body.live #tag,body.live #golive{display:none}body.live #view{right:auto;bottom:auto;border-radius:14px;outline:3px solid transparent;outline-offset:3px;background:#000}body.live.onair #view{outline-color:#c81e33}body.live #view:fullscreen{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain;border-radius:0;outline:0}
-body.live footer{right:372px}body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}body.live #mePanel{left:28px;top:28px;max-height:calc(100vh - 260px);overflow:auto}
-#livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4;word-break:keep-all}#live_top{display:flex;align-items:center;justify-content:space-between;gap:8px}#livePanel #live_close{width:auto;padding:0 16px;flex:none}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
+#livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4}#live_top{display:flex;align-items:center;justify-content:space-between;gap:8px}#livePanel #live_close{width:auto;padding:0 16px;flex:none}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
 #livePanel #live_state{position:sticky;top:-16px;z-index:1;margin:8px -18px 0;padding:10px 18px;background:var(--bg);font-size:14px;font-weight:700}#live_last{position:sticky;bottom:-16px;z-index:1;display:grid;grid-template-columns:3fr 2fr;gap:6px;margin:10px -18px -16px;padding:10px 18px 16px;background:var(--panel);border-top:1px solid var(--bg)}#livePanel #live_state[data-state=on]{background:#c81e33;color:#fff}#livePanel #live_state[data-state=bad],#livePanel #live_state[data-state=again]{background:#fde8c8;color:#5a2b00}
 #livePanel button,#livePanel select,#livePanel input[type=password]{width:100%;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font:inherit}#livePanel input[type=password]{border:1px solid var(--ink)}#livePanel button:disabled,#livePanel select:disabled{opacity:.5;cursor:default}#livePanel button[aria-pressed=true]{background:var(--ink);color:var(--panel)}#livePanel #live_go,#livePanel #live_cover{min-height:52px}#livePanel #live_go{background:var(--accent);color:var(--on);font-weight:700;font-size:17px}#livePanel #live_go[aria-pressed=true]{background:#c81e33;color:#fff}
+#livePanel #cam{display:flex;align-items:center;justify-content:center;gap:8px}
 #live_shots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#livePanel .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}#livePanel label{display:flex;align-items:center;gap:8px;margin-top:8px}#livePanel label.tall{display:block}#livePanel input[type=checkbox]{width:20px;height:20px;flex:none}#livePanel input[type=range]{flex:1}#live_level{width:100%;height:12px;margin-top:8px}#live_cam{display:flex;gap:6px}#live_eye{display:flex;gap:10px;align-items:center;margin-top:6px}#live_need{padding:10px 12px;border-radius:10px;background:#fde8c8;color:#5a2b00}#live_need code{display:block;margin-top:4px;user-select:all;font-family:Consolas,monospace}#live_result{width:100%;margin-top:8px;border-radius:10px;background:#000}#livePanel :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 16px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}}
+@media(min-width:900px){body.live footer{bottom:auto;top:calc(var(--under,0px) + 12px)}}
+@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 12px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}body.live .drawer.right{right:12px}}
+@media(max-width:640px){body.live .drawer.right{right:8px}}
+@media(prefers-reduced-motion:reduce){body,#mood,#mood.show,#tag,#tags span{transition:none}}
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="3D 예시 방과 캐릭터. 끌어서 돌리고, 물건을 누르면 이름이 나와요."></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h11"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2.5"/><path d="M15 11l5-3v8l-5-3"/></symbol>
+<symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
+<symbol id="i-room" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/></symbol>
+<symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M5 5a10 10 0 000 14M19 5a10 10 0 010 14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+<symbol id="i-lab" viewBox="0 0 24 24"><path d="M9.5 3h5M10.5 3v6l-5.2 9a2 2 0 001.7 3h10a2 2 0 001.7-3l-5.2-9V3"/><path d="M8 15h8"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 00-2 2v12a2 2 0 002 2h4"/><path d="M15 8l-4 4 4 4M11 12h9"/></symbol>
+<symbol id="i-toon" viewBox="0 0 24 24"><path d="M5.5 14.5c-1.2-6 2-10.5 6.5-10.5s7.7 4.5 6.5 10.5"/><path d="M7.5 10.5c2.5 0 4.5-1.2 5.5-3 .8 1.6 2.2 2.6 3.5 3v2.5a4.5 4.5 0 01-9 0z"/><path d="M8 20c1-1.8 2.4-2.6 4-2.6s3 .8 4 2.6"/></symbol>
+<symbol id="i-chick" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M10.5 5.8c.2-1.6 1.2-2.6 2.6-2.8"/><path d="M10.5 14.5l1.5 1.8 1.5-1.8z"/><path d="M9 11.5v.1M15 11.5v.1"/></symbol>
+<symbol id="i-clay" viewBox="0 0 24 24"><path d="M7 21c-2-1.5-3-4-3-6.5C4 10 7.5 7 12 7s8 3 8 7.5c0 2.5-1 5-3 6.5z"/><path d="M8.5 7.5C8 5 8.5 3.5 10 3M15.5 7.5c.5-2.5 0-4-1.5-4.5"/><path d="M10.5 15.5l1.5 1.8 1.5-1.8z"/><path d="M9 12.5v.1M15 12.5v.1"/></symbol>
+</defs></svg>
+<canvas id="view" aria-label="3D 방과 캐릭터. 끌어서 돌리고, 물건을 누르면 이름이 나와요."></canvas>
 <div id="msg" role="status">방과 캐릭터를 불러오는 중이에요…</div>
-<header>
-  <h1>캐릭터가 사는 방</h1>
-  <p id="mood"></p>
-</header>
-<video id="webcam" playsinline muted hidden></video>
+<h1 class="sr">캐릭터가 사는 방</h1>
+<footer>
+  <button id="menu" class="glass" type="button" aria-expanded="false" aria-controls="drawer_menu"><svg class="ic"><use href="#i-menu"/></svg>메뉴</button>
+  <div id="hint" aria-live="polite"></div>
+  <nav id="dock" class="glass" aria-label="자주 쓰는 단추">
+    <button id="cam" type="button" aria-pressed="false"><svg class="ic"><use href="#i-cam"/></svg><span id="cam_name">웹캠 켜기</span></button>
+    <button id="open_me" type="button" aria-expanded="false" aria-controls="drawer_me"><svg class="ic"><use href="#i-me"/></svg><span>나</span></button>
+    <button id="open_room" type="button" aria-expanded="false" aria-controls="drawer_room"><svg class="ic"><use href="#i-room"/></svg><span>방</span></button>
+    <button id="golive" type="button" hidden><svg class="ic"><use href="#i-live"/></svg><span>방송</span></button>
+  </nav>
+</footer>
+<p id="mood" class="glass" role="status"></p>
+<video id="webcam" playsinline muted hidden></video><i id="camdot" aria-hidden="true"></i>
 <div id="tags" aria-hidden="true" hidden></div>
-<div id="pair" hidden><p id="pair_note" role="status"></p><button id="pair_swap" type="button">1번 2번 맞바꾸기</button></div>
+<div id="pair" hidden><p id="pair_note" role="status"></p></div>
+<div id="tag" role="status"></div>
+
+<section id="drawer_menu" class="drawer left glass" tabindex="-1" aria-label="메뉴" hidden>
+  <div class="head"><h2>메뉴</h2><button id="x_menu" class="x" type="button" aria-label="메뉴 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="list">
+    <button id="go_room" class="item" type="button"><svg class="ic"><use href="#i-room"/></svg><span>방<small>방 바꾸기, 가구 놓기</small></span></button>
+    <button id="go_me" class="item" type="button"><svg class="ic"><use href="#i-me"/></svg><span>나<small>캐릭터, 옷, 내 모습 읽기</small></span></button>
+    <button id="go_live" class="item" type="button" hidden><svg class="ic"><use href="#i-live"/></svg><span>방송<small>유튜브로 보내기</small></span></button>
+    <hr>
+    <a id="link_phone" class="item" href="/phone" hidden><svg class="ic"><use href="#i-phone"/></svg><span>내 방 찍기<small>핸드폰으로 열기</small></span></a>
+    <button id="go_lab" class="item" type="button" hidden><svg class="ic"><use href="#i-lab"/></svg><span>실험실<small>입체 화면, 내 3D 얼굴, 캐릭터 크게 보기</small></span></button>
+    <button id="go_set" class="item" type="button"><svg class="ic"><use href="#i-set"/></svg><span>설정<small>가볍게, 상태 복사, 쓰인 자료</small></span></button>
+    <form id="leave" method="post" action="/logout" hidden><button class="item"><svg class="ic"><use href="#i-out"/></svg><span>나가기<small>비밀번호 화면으로</small></span></button></form>
+  </div>
+  <p class="tip">방은 끌어서 돌리고, 휠이나 두 손가락으로 크게 봐요. 물건을 누르면 이름이 나와요.</p>
+</section>
+
+<section id="drawer_set" class="drawer left glass" tabindex="-1" aria-label="설정" hidden>
+  <div class="head"><button id="back_set" class="x back" type="button" aria-label="메뉴로 돌아가기"><svg class="ic"><use href="#i-back"/></svg></button><h2>설정</h2><button id="x_set" class="x" type="button" aria-label="설정 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <button id="light" class="sw" type="button" aria-pressed="false"><span>가볍게<small>화면을 덜 촘촘하게 그려요</small></span><i></i></button>
+  <div id="set_try"><button id="sample" class="btn" type="button">예시 인물 보기</button></div>
+  <button id="copy" class="btn" type="button">상태 복사</button>
+  <h3>쓰인 자료</h3>
+  <p id="credits">3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0)<br>3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></p>
+  <h3>개인정보</h3>
+  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요.</p>
+  <div id="danger" hidden><h3>서버에 있는 내 방</h3><button id="wipe" class="btn warn" type="button">서버에 있는 내 방 모두 지우기</button><p id="wipe_say" role="status"></p></div>
+</section>
+
+<section id="drawer_lab" class="drawer left glass" tabindex="-1" aria-label="실험실" hidden>
+  <div class="head"><button id="back_lab" class="x back" type="button" aria-label="메뉴로 돌아가기"><svg class="ic"><use href="#i-back"/></svg></button><h2>실험실</h2><button id="x_lab" class="x" type="button" aria-label="실험실 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <p class="tip">아직 방과 합치지 않은 화면이에요. 누르면 그 화면으로 가고, 브라우저의 뒤로 가기로 돌아와요.</p>
+  <div class="list">
+    <a class="item" href="/depth"><span>입체 화면<small>카메라 영상을 가깝고 먼 대로 입체로 보여줘요</small></span></a>
+    <a class="item" href="/me"><span>내 3D 얼굴<small>카메라로 내 얼굴을 빚어요</small></span></a>
+    <a class="item" href="/anime"><span>캐릭터 크게 보기<small>캐릭터가 나를 따라 해요</small></span></a>
+  </div>
+</section>
+
+<section id="drawer_me" class="drawer right glass" tabindex="-1" aria-label="나" hidden>
+  <div class="head"><h2>나</h2><button id="x_me" class="x" type="button" aria-label="나 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="cards" role="group" aria-label="캐릭터 고르기">
+    <button id="toon" class="card" type="button" aria-pressed="true"><i class="pic"><svg class="ic"><use href="#i-toon"/></svg></i><span>만화 캐릭터</span></button>
+    <button id="body3d" class="card" type="button" aria-pressed="false"><i class="pic"><svg class="ic"><use href="#i-me"/></svg></i><span id="body3d_name">3D 나</span></button>
+    <a id="link_soft" class="card" href="/3d" hidden><i class="pic"><svg class="ic"><use href="#i-chick"/></svg></i><span>3D 병아리</span></a>
+    <a id="link_clay" class="card" href="/clay" hidden><i class="pic"><svg class="ic"><use href="#i-clay"/></svg></i><span>찰흙 병아리</span></a>
+  </div>
+  <div id="me_try"></div>
   <section id="mePanel" hidden aria-label="3D 나 고르기">
-    <button id="me_fold" type="button" aria-expanded="true">고르는 칸 접기</button>
+    <details id="me_more"><summary>옷과 머리 고르기</summary>
     <label>머리 모양 <select id="me_hair"><option value="auto">사진에서 짐작</option><option value="short">짧은 머리</option><option value="bob">단발</option><option value="long">긴 머리</option><option value="tied">묶은 머리</option></select></label>
     <label>앞머리 <select id="me_fringe"><option value="auto">사진에서 짐작</option><option value="yes">있음</option><option value="no">없음</option></select></label>
     <label>옷 <select id="me_outfit"><option value="photo">사진 속 옷</option><option value="anime" id="me_lent" hidden disabled>캐릭터의 옷</option><option value="knit">니트와 긴바지</option><option value="summer">반팔과 반바지</option><option value="sleeveless">민소매와 반바지</option><option value="skirt">긴팔과 치마</option><option value="dress">원피스</option><option value="wizard">마법사 의상</option></select></label>
@@ -78,9 +217,29 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
     <label>키 <input id="me_height" type="range" min="-1.8" max="1.8" step="0.1" value="0"></label>
     <label>체형 <input id="me_build" type="range" min="-1" max="2.6" step="0.1" value="0"></label>
     <label>어깨 <input id="me_shoulder" type="range" min="-0.9" max="2" step="0.1" value="0"></label>
-    <button id="me_again" type="button">얼굴 다시 재기</button>
-    <button id="me_body" type="button">내 몸 비율 재기</button>
+    </details>
+    <button id="me_again" class="btn" type="button">얼굴 다시 재기</button>
+    <button id="me_body" class="btn" type="button">내 몸 비율 재기</button>
   </section>
+  <button id="arms" class="sw" type="button" aria-pressed="true" hidden><span>몸도 따라 하기</span><i></i></button>
+  <button id="two" class="sw" type="button" aria-pressed="false"><span>두 사람 보기</span><i></i></button>
+  <button id="pair_swap" class="btn" type="button" hidden>1번 2번 맞바꾸기</button>
+  <button id="center" class="btn" type="button" hidden>지금을 정면으로</button>
+  <p id="me_tip" class="tip">웹캠을 켜면 몸도 따라 하기, 두 사람 보기, 지금을 정면으로가 여기에 나와요.</p>
+</section>
+
+<section id="drawer_room" class="drawer right glass" tabindex="-1" aria-label="방" hidden>
+  <div class="head"><h2>방</h2><button id="x_room" class="x" type="button" aria-label="방 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div id="looks" class="seg" role="group" aria-label="보는 거리"><button id="far" type="button" aria-pressed="true">방 전체</button><button id="near" type="button" aria-pressed="false">가까이</button></div>
+  <div id="themes" class="cards" role="group" aria-label="방 고르기"></div>
+  <div id="roomtools" hidden>
+    <h3>내 방 꾸미기</h3>
+    <label id="spaces" hidden>공간 <select id="space"></select></label>
+    <button id="clean" class="btn" type="button" aria-pressed="false">깔끔한 방으로 보기</button>
+    <button id="plan" class="btn" type="button">가구 놓기</button>
+  </div>
+</section>
+
   <section id="planPanel" hidden aria-label="가구 놓기">
     <p>위에서 본 내 방이에요. 가구가 있는 자리를 끌어서 네모로 그린 다음, 아래에서 종류를 골라요. 빨간 동그라미는 캐릭터 자리, 세모는 가구의 앞쪽이에요.</p>
     <canvas id="plan_map" tabindex="0" aria-label="위에서 본 내 방. 끌어서 가구 자리를 그려요. 자판으로는 Enter 로 다음 가구를 고르고, 화살표로 옮기고, Delete 로 지워요."></canvas>
@@ -88,7 +247,6 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
     <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_ok" type="button" hidden>맞아요</button><button id="plan_del" type="button" disabled>지우기</button><button id="plan_done" type="button">다 했어요</button></div>
     <p id="plan_note" role="status"></p>
   </section>
-<div id="tag" role="status"></div>
 <section id="livePanel" hidden aria-label="유튜브로 방송하기">
   <div id="live_top"><h2>유튜브로 방송하기</h2><button id="live_close" type="button">닫기</button></div>
   <p id="live_state" role="status">아직 아무 데도 보내지 않아요</p>
@@ -113,25 +271,6 @@ body.live footer{right:372px}body.live #webcam{position:static;width:128px;borde
   <div class="two"><button id="live_credit" type="button">설명란 글 복사</button><button id="live_full" type="button">화면만 크게</button></div>
   <div id="live_last"><button id="live_go" type="button" aria-pressed="false" disabled>방송 시작</button><button id="live_cover" type="button" aria-pressed="false">잠깐 가리기</button></div>
 </section>
-<footer>
-  <div id="hint" aria-live="polite"></div>
-  <div id="tools">
-    <button id="cam" type="button" aria-pressed="false">웹캠 켜기</button>
-    <button id="body3d" type="button" aria-pressed="false">3D 나로 바꾸기</button>
-    <button id="sample" type="button">예시 인물 보기</button>
-  <button id="center" type="button" hidden>지금을 정면으로</button>
-    <button id="arms" type="button" aria-pressed="true" hidden>몸도 따라 하기</button>
-    <button id="two" type="button" aria-pressed="false">두 사람 보기</button>
-    <button id="near" type="button">가까이 보기</button>
-    <button id="light" type="button" aria-pressed="false">가볍게</button>
-    <button id="copy" type="button">상태 복사</button>
-    <button id="golive" type="button" hidden>유튜브로 방송하기</button>
-  </div>
-  <div id="roomtools" hidden><button id="clean" type="button" aria-pressed="false">깔끔한 방으로 보기</button><button id="plan" type="button">가구 놓기</button></div>
-  <label id="spaces" hidden>공간 <select id="space"></select></label>
-  <div id="themes" role="group" aria-label="테마 고르기"></div>
-  <p>웹캠 영상은 이 컴퓨터 안에서만 읽고, 저장하거나 보내지 않아요 · 3D 나: <a href="https://github.com/google/gnm" target="_blank" rel="noopener">Google GNM</a> (Apache-2.0) · 3D model: anime-body (Model Data Terms 1.1) <a href="https://github.com/aigamedev916/anime-body" target="_blank" rel="noopener">https://github.com/aigamedev916/anime-body</a></p>
-</footer>
 <!--APP-->
 </body>
 </html>

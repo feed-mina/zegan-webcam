@@ -38,7 +38,7 @@ python scan/tidy.py 내방.ply
 npm run room
 ```
 
-http://localhost:5173/room 에서 **내 방**을 눌러요. 다듬은 파일이 있을 때만 이 버튼이 나와요.
+http://localhost:5173/room 에서 **방**을 누르고 **내 방**을 골라요. 다듬은 파일이 있을 때만 이 카드가 나와요.
 
 찍기 전에 먼저 해 보려면 `python scan/practice.py`로 연습용 방을 만들고 `python scan/tidy.py scan/out/practice.ply`를 돌려요.
 
