@@ -223,6 +223,10 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
       <button class="btn" type="button" id="studio_calibration_apply">보정 검증 및 적용</button>
       <button class="btn" type="button" id="studio_calibration_clear">보정 해제</button>
       <p class="tip" id="studio_sync_status" role="status"></p>
+      <h3>3D 통합 관절 미리보기 (D)</h3>
+      <canvas id="studio_fusion_canvas" width="320" height="230" style="width:100%;max-width:320px" aria-label="통합 관절 정면 및 위쪽 투영"></canvas>
+      <p id="studio_fusion_status" class="tip" role="status">동기화된 보정 결과 대기</p>
+      <p class="tip">같은 인물이 양쪽 카메라에 보여야 합니다. 불확실한 관절은 표시하지 않습니다. 기존 캐릭터는 아직 통합 결과로 움직이지 않습니다.</p>
     </details>
   </details>
   <h3>쓰인 자료</h3>

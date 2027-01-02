@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {project} from '../src/studio/calibration.js';import {fusePose,triangulate} from '../src/studio/fusion.js';
+const P=[[.6,0,.5,1],[0,.6,.5,1],[0,0,1,2]],Q=[[.6,0,.5,.4],[0,.6,.5,1],[0,0,1,2]];
+const cameras={primary:{matrix:P},aux:{matrix:Q}};
+const points=Array.from({length:33},(_,i)=>[.2+(i%2)*.25,.2+(i%5)*.12,.8]);
+points[23]=[.2,.5,.8];points[24]=[.45,.5,.8];points[11]=[.15,1,.8];points[12]=[.5,1,.8];
+const obs=(p)=>points.map(w=>{const [x,y]=project(p,w);return {x,y,visibility:.99,presence:.99}});
+const pair=()=>({primary:{image:obs(P)},aux:{image:obs(Q)},stamp:100,skewMs:12});
+test('D: recovers 33 metric landmarks, root and posture from two calibrated views',()=>{const r=fusePose(pair(),cameras);assert.equal(r.valid,33);assert.equal(r.usable,true);assert.ok(r.root.every((v,i)=>Math.abs(v-[.325,.5,.8][i])<1e-8));assert.ok(r.joints[11].xyz.every((v,i)=>Math.abs(v-points[11][i])<1e-8));});
+test('D: reject low-angle rays and incompatible observations',()=>{const a=project(P,points[0]);assert.equal(triangulate(P,P,a,a),null);const b=project(Q,points[0]);assert.equal(triangulate(P,Q,a,[b[0],b[1]+.2]),null);});
+test('D: low visibility and missing torso never invent root',()=>{const p=pair();p.aux.image[23].visibility=.1;const r=fusePose(p,cameras);assert.equal(r.joints[23],null);assert.equal(r.root,null);assert.equal(r.usable,false);});
+test('D: offscreen or missing landmarks return null',()=>{const p=pair();p.aux.image[0].x=-.1;p.primary.image[1]=null;const r=fusePose(p,cameras);assert.equal(r.joints[0],null);assert.equal(r.joints[1],null);});
