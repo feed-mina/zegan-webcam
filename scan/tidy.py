@@ -184,16 +184,27 @@ def settle(q, box, high=0.08):
 
 
 def flatten(q, box, real, reach=0.03):
-    """벽, 바닥, 천장에서 reach 안쪽의 점을 그 면에 붙인다. 벽이 조금 비뚤면 비뚤어진 그대로 편다. 나머지 점은 건드리지 않는다"""
-    q = q.copy(); rough = {}
+    """벽, 바닥, 천장에서 reach 안쪽의 점을 그 면에 붙인다. 벽이 조금 비뚤면 비뚤어진 그대로 편다. 나머지 점은 건드리지 않는다. (점, 면마다 들쭉날쭉한 정도, 면에 붙은 점인지)"""
+    q = q.copy(); rough, on = {}, np.zeros(len(q), bool)
     for name, (k, s) in SIDES.items():
         if not real[name]: continue
         a, b = [i for i in range(3) if i != k]; at = box[k, int(s > 0)]; near = np.flatnonzero(np.abs(q[:, k] - at) < SKIN)
         A = np.c_[q[near][:, [a, b]], np.ones(len(near))]; fit, use = np.array([0, 0, at]), np.abs(q[near, k] - at) < reach
         for _ in range(4):
             fit = np.linalg.lstsq(A[use], q[near[use], k], rcond=None)[0]; off = q[near, k] - A @ fit; use = np.abs(off) < reach
-        rough[name] = float(np.sqrt(np.mean(off[use] ** 2))); q[near[use], k] = A[use] @ fit
-    return q, rough
+        rough[name] = float(np.sqrt(np.mean(off[use] ** 2))); q[near[use], k] = A[use] @ fit; on[near[use]] = True
+    return q, rough, on
+
+
+def drop_lone(p, good, box, real, few=5, reach=0.1):
+    """외딴 점을 지운다. good 은 보통 잣대로 남길 점의 번호다.
+    한두 번만 비춘 벽과 바닥은 점이 드물어서, 허공에 뜬 점과 같은 잣대로 재면 진짜 벽까지 지워져 구멍이 난다.
+    그래서 벽, 바닥, 천장에 붙은 점은 둘레 reach(m) 안에 그 면의 이웃이 few 개만 있어도 남긴다. 그만큼도 없으면 잘못 잰 점이다"""
+    q = np.asarray(p.points); keep = np.zeros(len(q), bool); keep[np.asarray(good, int)] = True; on = flatten(q, box, real)[2]; rare = np.flatnonzero(on & ~keep)
+    if len(rare):                                                               # 지워질 점만 다시 본다. 센 수에는 자기도 들어간다
+        wall = o3d.core.nns.NearestNeighborSearch(o3d.core.Tensor(q[on])); wall.hybrid_index(reach)
+        keep[rare[wall.hybrid_search(o3d.core.Tensor(q[rare]), reach, few + 1)[2].numpy().ravel() > few]] = True
+    return p.select_by_index(np.flatnonzero(keep))
 
 
 # ---------- 설 자리 찾기 ----------
@@ -252,11 +263,11 @@ def tidy(raw, up=None, ceiling=None, width=None, voxel=0.02, level=False, floor=
     # 찾은 자리를 원본 점에 적용한다. 작게 줄인 점은 자리를 찾는 데만 쓴다
     q, rgb = (xyz @ R.T - move) * k, np.asarray(raw.colors); inside = np.ones(len(q), bool)
     for name, (a, s) in SIDES.items(): inside &= (q[:, a] - box[a, int(s > 0)]) * s < 0.06
-    p = cloud(q[inside], rgb[inside]).voxel_down_sample(voxel / 2); p, _ = p.remove_statistical_outlier(24, 2.0)
-    near = np.asarray(p.compute_point_cloud_distance(cloud((pts @ R.T - move) * k, np.zeros_like(pts)))); p = p.select_by_index(np.flatnonzero(near < max(voxel, unit * k) * 2.5))
+    p = cloud(q[inside], rgb[inside]).voxel_down_sample(voxel / 2); good = np.asarray(p.remove_statistical_outlier(24, 2.0)[1], int)
+    near = np.asarray(p.compute_point_cloud_distance(cloud((pts @ R.T - move) * k, np.zeros_like(pts)))); p = drop_lone(p, good[near[good] < max(voxel, unit * k) * 2.5], box, real)
     if level and real['floor']: p.points = o3d.utility.Vector3dVector(settle(np.asarray(p.points), box))
-    flat, rough = flatten(np.asarray(p.points), box, real); p = cloud(flat, p.colors).voxel_down_sample(voxel)
-    p, _ = p.remove_radius_outlier(7, voxel * 2.2)                              # 면에 붙지 않고 혼자 뜬 점을 마지막으로 지운다
+    flat, rough, _ = flatten(np.asarray(p.points), box, real); p = cloud(flat, p.colors).voxel_down_sample(voxel)
+    p = drop_lone(p, p.remove_radius_outlier(7, voxel * 2.2)[1], box, real)     # 면에 붙지 않고 혼자 뜬 점을 마지막으로 지운다
     q, rgb = np.asarray(p.points), np.asarray(p.colors); x, z, gap = find_spot(q, box)
     if gap < 0.3: notes.append('캐릭터가 설 만큼 빈 바닥을 찾지 못했어요. 가장 나은 자리에 세웠어요.')
 

@@ -6,12 +6,15 @@ import open3d as o3d
 import pytest
 
 import tidy as T
-from practice import TILT, YAW, practice
+from practice import SHIFT, TILT, YAW, practice, turned
 
 AXES = {'y': np.eye(3), 'z': np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), '-y': np.diag([1, -1, -1])}
 
 
 def near(info, truth, slack=0.02): return all(abs(info['size'][k] - truth[k]) < slack for k in 'wdh')
+
+
+def apart(a, b): return np.asarray(T.cloud(a, np.zeros_like(a)).compute_point_cloud_distance(T.cloud(b, np.zeros_like(b))))      # a 의 점마다 가장 가까운 b 까지의 거리 (m)
 
 
 @pytest.mark.parametrize('up', AXES)
@@ -31,6 +34,15 @@ def test_바닥과_벽의_떨림이_줄어든다():
 def test_공중에_뜬_점을_지운다():
     p, truth = practice(); q, _, info, box = T.tidy(p); x, z = info['spot']['x'], info['spot']['z']
     empty = (np.hypot(q[:, 0] - x, q[:, 2] - z) < 0.5) & (q[:, 1] > 0.1) & (q[:, 1] < truth['h'] - 0.1); assert empty.sum() == 0      # 원래는 300개쯤 떠 있다
+    F = np.array(info['frame']); real = np.asarray(practice(noise=0, mess=False)[0].points) @ F[:3, :3].T + F[:3, 3]; assert (apart(q, real) > 0.04).sum() == 0      # 방 어디에도 진짜 면에서 4cm 넘게 떨어진 점이 없다
+    s = ((q - F[:3, 3]) @ F[:3, :3] - SHIFT) @ turned(); window = (np.abs(s[:, 2] + truth['d'] / 2) < 0.06) & (np.abs(s[:, 0] + 0.2) < 0.4) & (np.abs(s[:, 1] - 1.55) < 0.4); assert window.sum() < 3      # 뚫린 창문 자리의 먼지를 벽으로 알고 남기지 않는다
+
+
+def test_한두_번만_비춘_비뚤어진_벽과_바닥도_남긴다():
+    """앞벽의 오른쪽 절반과 그 앞 바닥은 점이 둘레 10cm 에 30개쯤뿐이다. 허공의 점과 같은 잣대로 재면 진짜 벽이 지워져 구멍이 난다. 핸드폰은 떠다니는 점을 미리 걸러 보내서, 먼지가 없을 때 더 까다롭다"""
+    p, truth = practice(mess=False); q, c, r = (np.asarray(p.points) - SHIFT) @ turned(), np.asarray(p.colors), np.random.default_rng(3); wall = np.abs(q[:, 2] - truth['d'] / 2) < 0.03
+    thin = (q[:, 0] > 0) & (wall | ((np.abs(q[:, 1]) < 0.03) & (q[:, 2] > 1.05))); q[wall, 2] += np.tan(np.radians(1.5)) * q[wall, 0]; keep = ~thin | (r.random(len(q)) < 0.1); q = q[keep] @ turned().T + SHIFT; thin = thin[keep]
+    got, _, info, _ = T.tidy(T.cloud(q, c[keep]), 'y'); F = np.array(info['frame']); gone = apart(q[thin] @ F[:3, :3].T + F[:3, 3], got) > 0.03; assert near(info, truth, 0.05), info['size']; assert gone.mean() < 0.05, gone.mean()
 
 
 def test_줄자로_잰_천장_높이에_크기를_맞춘다():
@@ -58,7 +70,7 @@ def test_폰_앱처럼_로그로_적힌_얼룩_크기를_바르게_읽는다(tmp
 def test_면으로_된_파일을_읽는다(tmp_path):
     m = o3d.geometry.TriangleMesh.create_box(3, 2.4, 4); m.paint_uniform_color([0.8, 0.3, 0.2]); m.compute_vertex_normals()
     file = str(tmp_path / 'box.obj'); assert o3d.io.write_triangle_mesh(file, m); assert np.allclose(np.ptp(np.asarray(T.load(file).points), axis=0), [3, 2.4, 4], atol=0.02)
-    broom = T.load(T.OUT.parents[1] / 'src/room/assets/broom.glb'); assert len(broom.points) > 1_000_000 and np.asarray(broom.colors).std(0).min() > 0.1      # 그림이 입혀진 파일은 색도 온다
+    face = T.load(T.OUT.parents[1] / 'src/soft/chick-face.glb'); assert len(face.points) > 1_000_000 and np.asarray(face.colors).std(0).min() > 0.1      # 그림이 입혀진 파일은 색도 온다
 
 
 def test_저장한_파일이_서로_맞고_잘못된_파일은_까닭을_말한다(tmp_path, capsys):
