@@ -31,7 +31,7 @@ export function createAuxPose({ makeApart = () => createApart({ library }), bitm
       const { out } = await current.look(picture, stamp, ['PoseLandmarker']);
       if (token !== generation) return false;
       const pose = out.PoseLandmarker || {};
-      latest = { sourceId: frame.sourceId, sequence: frame.sequence, stamp: frame.stamp, clock: frame.clock,
+      latest = { sourceId: frame.sourceId, sequence: frame.sequence, stamp: frame.stamp, clock: frame.clock, width: frame.video.videoWidth, height: frame.video.videoHeight,
         image: copyPoints(pose.landmarks?.[0]), world: copyPoints(pose.worldLandmarks?.[0]) };
       processed++; onChange(info()); return true;
     } catch { if (token === generation) stop('error'); return false; }

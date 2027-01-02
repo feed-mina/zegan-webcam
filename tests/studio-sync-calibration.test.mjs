@@ -1,0 +1,15 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createFrameSync} from '../src/studio/sync.js';
+import {calibrateCamera,project,calibratePair} from '../src/studio/calibration.js';
+export const P=[[.6,0,.5,1],[0,.6,.5,1],[0,0,1,2]], Q=[[.6,0,.5,.4],[0,.6,.5,1],[0,0,1,2]];
+export const points=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1],[.2,.3,.6],[.7,.6,.4]];
+export const data=p=>({fit:points.slice(0,8).map(world=>({world,image:project(p,world)})),check:points.slice(8).map(world=>({world,image:project(p,world)}))});
+test('C: pairs only fresh distinct frames with explicit clock offset',()=>{let now=1000;const s=createFrameSync({now:()=>now,maxSkew:20});s.reset({primary:0,aux:-100});
+ const f=(sourceId,stamp)=>({sourceId,stamp,clock:'browser-arrival'});
+ assert.equal(s.push(f('primary',850)),null);assert.equal(s.push(f('aux',955)).skewMs,5);
+ assert.equal(s.push(f('aux',955)),null);assert.equal(s.push(f('primary',860)),null);
+ now=3000;assert.equal(s.push(f('aux',970)),null);assert.equal(s.info().queued,0);
+});
+test('C: queue bounded and offset reset removes old frames',()=>{const s=createFrameSync({now:()=>1000,capacity:2});for(let i=0;i<5;i++)s.push({sourceId:'primary',stamp:900+i,clock:'browser-arrival'});assert.equal(s.info().queued,2);s.reset();assert.equal(s.info().queued,0);});
+test('C: solves known camera projection and held-out points',()=>{const c=calibratePair({primary:data(P),aux:data(Q)});assert.ok(c.primary.maxCheck<1e-7);assert.ok(c.aux.maxCheck<1e-7);assert.ok(project(c.aux.matrix,[.3,.5,.1]).every((v,i)=>Math.abs(v-project(Q,[.3,.5,.1])[i])<1e-7));});
+test('C: rejects planar marks, reused holdout and wrong held-out data',()=>{const d=data(P);const flat={fit:d.fit.map(s=>({world:[s.world[0],s.world[1],0],image:s.image})),check:d.check};assert.throws(()=>calibrateCamera(flat));assert.throws(()=>calibrateCamera({fit:d.fit,check:d.fit.slice(0,2)}));assert.throws(()=>calibrateCamera({fit:d.fit,check:d.check.map(x=>({...x,image:[.1,.1]}))}));});
