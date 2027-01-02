@@ -23,7 +23,7 @@ let status = 'off', person = null, solo = false, problem = '', shot = 'room', be
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }), FOV = 34, camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), home = createRoom(), seat = createSeat(), scan = createScan(), clean = createClean(scan), seated = () => theme in SEATS, scanned = () => theme in SCANS;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
 /** 방송 칸(studio)은 처음 열 때 한 번 만든다. live 는 열려 있는 동안에만 있다. /live 주소로 들어오면 처음부터 열려 있다 */
-let live = null, studio = null; const enter = () => { studio ||= createLive({ $, press, renderer, still }); studio.connect({ retake() { limit(); move = place(); }, person: () => !!person, close: closeLive }); studio.enter(); live = studio; };
+let live = null, studio = null; const enter = () => { studio ||= createLive({ $, press, renderer, still }); studio.connect({ retake() { limit(); move = place(); }, person: () => !!person, close: closeLive, magicState: () => seat.wizardState() }); studio.enter(); live = studio; };
 if (globalThis.location?.pathname === '/live') enter();
 // 가구는 움직이지 않으므로 그림자는 필요할 때 한 번만 계산한다
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -92,8 +92,8 @@ $('light').onclick = () => setLight(!light);
 /** 지금 테마가 쓰는 장면: 코드로 만든 방, 앉아서 보는 자리, 폰으로 찍은 방 */
 const magicUi = () => { const s=seat.wizardState(); $('wizard_light').value=s.preset; for(const k of ['candles','books','orb'])press('wizard_'+k,s[k]); };
 for(const [id,label] of Object.entries(WIZARD_PRESETS))$('wizard_light').add(new Option(label,id));
-$('wizard_light').onchange=()=>{seat.setLighting($('wizard_light').value);renderer.shadowMap.needsUpdate=true;magicUi();};
-for(const k of ['candles','books','orb'])$('wizard_'+k).onclick=()=>{seat.toggleMagic(k);magicUi();};
+$('wizard_light').onchange=()=>{seat.setLighting($('wizard_light').value);renderer.shadowMap.needsUpdate=true;magicUi(); live?.resetPreflight();};
+for(const k of ['candles','books','orb'])$('wizard_'+k).onclick=()=>{seat.toggleMagic(k);magicUi();live?.resetPreflight();};
 $('wizard_reset').onclick=()=>{seat.resetMagic();renderer.shadowMap.needsUpdate=true;magicUi();};
 magicUi();
 const place3d = () => (seated() ? seat : scanned() ? scan : home), dressLive = () => live?.dress(seated() ? 'seat' : scanned() ? 'scan' : 'home', place3d().scene, ALL[theme].page);

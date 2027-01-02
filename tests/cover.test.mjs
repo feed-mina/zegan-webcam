@@ -133,7 +133,9 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     await size(390, 844); await nap(1400); const calmPhone = await measure(); await size(1440, 810); const calmWide = await measure(); assert.ok(calmPhone.buttons === 0 && calmPhone.cover <= 1.5, '390×844, 손을 뗀 뒤: ' + JSON.stringify(calmPhone)); assert.ok(calmWide.buttons === 0 && calmWide.cover <= 0.6, '1440×810, 손을 뗀 뒤: ' + JSON.stringify(calmWide));
     await size(658, 585); await key('h', 72, 'KeyH'); assert.deepEqual(await run(`[document.body.classList.contains('rest'), globalThis.__room.rest.bare]`), [false, false], 'H 를 다시 누르면 돌아온다'); assert.equal((await measure()).buttons, 5);
     // 웹캠을 끄면 표시도 남지 않는다
-    await run(`globalThis.__room.setCam(false)`); await key('h', 72, 'KeyH'); await nap(2400); const dark = await measure(); assert.deepEqual([dark.buttons, dark.cover], [0, 0], '웹캠을 껐는데 남은 것이 있다: ' + JSON.stringify(dark)); await key('h', 72, 'KeyH');
+    await run(`globalThis.__room.setCam(false)`); await key('h', 72, 'KeyH');
+    // 타이머와 CSS 전환이 끝날 때까지 실제 화면을 기다린다. 느린 CI에서 고정 대기 시간만으로 재면 안내가 사라지는 중에 잴 수 있다.
+    const dark = await settle(0); assert.ok(dark, '화면만 보기 상태에 들어가지 못했다'); assert.deepEqual([dark.buttons, dark.cover], [0, 0], '웹캠을 껐는데 남은 것이 있다: ' + JSON.stringify(dark)); await key('h', 72, 'KeyH');
     // 7. 처음 온 날: 세 걸음을 말풍선으로 알려 주고, 눌러야 할 단추를 가리킨다. 캐릭터 파일이 없는 곳이라 첫 걸음은 "나"이다. 다음 날부터는 알려 주지 않는다
     await say('Page.removeScriptToEvaluateOnNewDocument', { identifier: old.identifier }); await run(`localStorage.clear()`); await say('Page.reload'); await nap(500); assert.ok(await arrive(), '다시 열리지 않았다'); await nap(1500);
     assert.equal(await run(`document.getElementById('hint').textContent`), STEPS[0].solo); assert.deepEqual(await run(`[...document.querySelectorAll('.nudge')].map((e) => e.id)`), [STEPS[0].soloAt]); assert.match(await run(`localStorage.getItem('room-first')`), /^\d{4}-\d{2}-\d{2}$/); assert.equal((await measure()).buttons, 5);

@@ -345,6 +345,13 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
   <h3>4. 보내기</h3>
   <button id="live_try" type="button" disabled>연습 녹화 10초 (나만 봐요)</button>
   <video id="live_result" controls playsinline hidden aria-label="연습 녹화"></video>
+  <section id="live_wizard_preflight" hidden aria-label="마법사 방송 준비">
+    <h3>마법사 방송 전 점검</h3>
+    <p id="live_preflight_status" class="tip" role="status">연습 녹화와 영상 확인이 필요합니다.</p>
+    <label><input id="live_reviewed" type="checkbox" disabled> 연습 영상을 재생해 화면과 소리(마이크 사용 시)를 확인했습니다.</label>
+    <label><input id="live_private" type="checkbox"> YouTube Studio에서 방송 공개 범위를 직접 비공개로 확인했습니다.</label>
+    <p class="tip">조명, 소품, 화면 구도, 화질, 마이크 설정을 바꾸면 다시 녹화하세요. 공개 범위는 이 앱이 확인하지 못합니다.</p>
+  </section>
   <label class="tall">스트림 키 <input id="live_key" type="password" autocomplete="off" spellcheck="false" placeholder="유튜브 스튜디오에서 복사"></label>
   <p><span id="live_keep">키는 비밀번호와 같아서 저장하지 않아요.</span> 처음에는 유튜브에서 공개 범위를 비공개로 두고 해 보세요.</p>
   <div class="two"><button id="live_credit" type="button">설명란 글 복사</button><button id="live_full" type="button">화면만 크게</button></div>
