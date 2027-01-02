@@ -23,3 +23,13 @@ export function launch(exe, folder, flags = []) {
   return { send, hear: (f) => heard.push(f), async close() { send('Browser.close').catch(() => {}); await left(5000); fail('닫음'); if (!gone()) { child.kill(); await left(3000); } } };
 }
 export const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** 꾸미기 화면을 볼 때 쓰는 작은 가짜 방 (가로 3m, 세로 2.4m): 바닥, 뒷벽, 왼쪽 벽, 그리고 방 안의 상자 하나. 진짜 방을 찍은 것이 아니다 */
+export function tinyRoom() {
+  const parts = { inside: [], floor: [], back: [], left: [] }, put = (part, x, y, z, c) => parts[part].push(`${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)} ${c}`);
+  for (let x = -1.5; x <= 1.501; x += 0.1) for (let z = -1.2; z <= 1.201; z += 0.1) put('floor', x, 0, z, '176 141 98'); for (let x = -1.5; x <= 1.501; x += 0.1) for (let y = 0; y <= 2.201; y += 0.1) put('back', x, y, -1.2, '226 220 208');
+  for (let z = -1.2; z <= 1.201; z += 0.1) for (let y = 0; y <= 2.201; y += 0.1) put('left', -1.5, y, z, '226 220 208'); for (let x = -1.3; x <= -0.499; x += 0.1) for (let z = -1; z <= -0.399; z += 0.1) put('inside', x, 0.5, z, '60 100 170');
+  const names = Object.keys(parts), all = names.flatMap((n) => parts[n]); let start = 0;
+  const info = { size: { w: 3, d: 2.4, h: 2.2 }, voxel: 0.05, points: all.length, spot: { x: 0.3, z: 0.3, gap: 0.6 }, parts: names.map((name) => { const one = { name, start, count: parts[name].length }; start += one.count; return one; }), notes: [] };
+  return { info, ply: `ply\nformat ascii 1.0\nelement vertex ${all.length}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n${all.join('\n')}\n` };
+}

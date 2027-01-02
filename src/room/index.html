@@ -12,6 +12,8 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all;transition:background .8s,color .8s}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #view:active{cursor:grabbing}
+/* 방 안의 물건 가운데 단추 노릇을 하는 것(모니터, 창문, 캐릭터)에 마우스를 올렸을 때 */
+body.hot #view,body.hot #view:active{cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [hidden]{display:none!important}a{color:inherit}
 button{min-height:44px;border:0;border-radius:13px;background:none;color:inherit;font:inherit;cursor:pointer}
@@ -96,19 +98,24 @@ body.rest #camrest{opacity:1;visibility:visible;transition:opacity .45s}body.res
 .more summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:13px;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:14px;font-weight:700;cursor:pointer;list-style:none}.more summary::-webkit-details-marker{display:none}.more[open] summary,.more label{margin-bottom:6px}
 .both{display:flex;gap:6px}.both .btn{flex:1}.both #erase{flex:none;width:auto}#read{background:var(--accent);color:var(--on)}#read:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}.btn:disabled{opacity:.55;cursor:default}
 #arms:not([hidden])~#me_tip{display:none}
-/* 방 서랍: 내 방을 골랐을 때만 나오는 꾸미기 */
-#roomtools{display:flex;flex-direction:column;gap:8px}#spaces{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}#space{flex:1}
+/* 방 서랍: 내 방을 골랐을 때만 나오는 "꾸미기 시작" */
+#roomtools{display:flex;flex-direction:column;gap:8px}#plan{background:var(--accent);color:var(--on)}#plan:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}
 #wipe_say:empty{display:none}#danger{display:flex;flex-direction:column;gap:8px}
 
-/* ---------- 가구 놓기 ---------- */
-#planPanel{position:fixed;right:16px;top:12px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 24px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-#planPanel p{margin:0 0 8px}#plan_map{display:block;width:100%;border-radius:8px;touch-action:none;cursor:crosshair}
+/* ---------- 꾸미기 화면: 방 서랍의 "꾸미기 시작"으로 열고 "다 했어요"나 Esc 로 나간다. 내 방에서만 쓰는 세 가지(공간, 깔끔한 방으로 보기, 가구 놓기)가 모여 있다. "다 했어요"와 "깔끔한 방으로 보기"는 칸을 내려도 맨 위에 붙어 있다. 핸드폰에서는 제목을 빼고 그 둘을 한 줄에 놓아, 가구 단추까지 한 화면에 들어오게 한다 ---------- */
+#planPanel{position:fixed;right:16px;top:12px;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 24px);overflow:auto;padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.18)}#planPanel:focus{outline:0}
+#plan_top{position:sticky;top:-12px;z-index:1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 8px;margin:-12px -14px 0;padding:10px 14px 8px;background:var(--panel)}#planPanel h2{margin:0;font-size:18px;line-height:1.3}#clean{justify-self:start}#planPanel h3{margin:10px 0 6px;font-size:13px}#spaces{margin:8px 0;font-weight:700}
+#planPanel p{margin:0 0 8px}#plan_map{display:block;width:100%;border-radius:8px;touch-action:none;cursor:crosshair}#planPanel[aria-busy=true] #plan_map{opacity:.45}
 #planPanel .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}#planPanel label{display:flex;align-items:center;gap:6px}#planPanel select,#planPanel input{min-height:44px;font:inherit;color:inherit;max-width:130px}
-#planPanel button{padding:0 12px;border-radius:22px;background:var(--bg);color:var(--ink)}#planPanel button:disabled{opacity:.45;cursor:default}#planPanel #plan_done{background:var(--accent);color:var(--on);font-weight:700}
+#planPanel button{padding:0 12px;border-radius:22px;background:var(--bg);color:var(--ink)}#planPanel button:disabled{opacity:.45;cursor:default}#planPanel #plan_done{background:var(--accent);color:var(--on);font-weight:700}#planPanel button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 
-/* ---------- 서랍이나 가구 놓기가 열려 있을 때 ---------- */
+/* ---------- 서랍이나 꾸미기 화면이 열려 있을 때 ---------- */
 body[data-open]:not(.live) #dock,body.planning #dock{display:none}
-@media(min-width:641px){body[data-open=menu] #menu,body[data-open=set] #menu{visibility:hidden}body[data-open]:not(.live) #mood{top:auto;bottom:24px;max-width:calc(100vw - 302px)}body[data-open=me]:not(.live) #mood,body[data-open=room]:not(.live) #mood{left:calc(50% - 139px)}body[data-open=menu]:not(.live) #mood,body[data-open=set]:not(.live) #mood{left:calc(50% + 139px)}body[data-open=me]:not(.live) #msg,body[data-open=room]:not(.live) #msg{padding-right:302px}body[data-open=menu]:not(.live) #msg,body[data-open=set]:not(.live) #msg{padding-left:302px}body[data-open=me]:not(.live),body[data-open=room]:not(.live){--camR:278px}body.planning:not(.live){--camR:calc(min(380px,100vw - 32px) + 28px)}}
+/* 꾸미는 동안에는 다른 단추(메뉴, 아래 단추 줄)와 웹캠 그림, 말풍선이 숨고 가구 도구만 남는다. 숨은 메뉴 단추에는 Tab 으로도 가지 않는다. 웹캠이 켜져 있다는 표시와 오류 안내(.keep)는 남고, 표시는 칸에 가리지 않게 왼쪽 위로 온다 */
+body.planning #menu,body.live.planning #menu{visibility:hidden}body.planning:not(.live) #webcam,body.planning:not(.live) #camdot,body.planning:not(.live) #tags,body.planning:not(.live) #pair,body.planning:not(.live) #hint:not(.keep){opacity:0;pointer-events:none}
+body.planning:not(.live) #camrest{left:14px;right:auto;opacity:1;visibility:visible}
+/* 방송 칸이 열려 있을 때(body.live)는 방송 칸에 옮겨 둔 것(나만 보는 웹캠 그림, 두 사람 이름표, 안내 글)을 숨기지 않는다. 꾸미기 칸은 서랍과 같은 자리에서 방송 칸 위로 올라오고, 맨 아래의 방송 시작과 가리기 줄은 가리지 않는다 (아래 방송 칸의 줄) */
+@media(min-width:641px){body[data-open=menu] #menu,body[data-open=set] #menu{visibility:hidden}body[data-open]:not(.live) #mood{top:auto;bottom:24px;max-width:calc(100vw - 302px)}body[data-open=me]:not(.live) #mood,body[data-open=room]:not(.live) #mood{left:calc(50% - 139px)}body[data-open=menu]:not(.live) #mood,body[data-open=set]:not(.live) #mood{left:calc(50% + 139px)}body[data-open=me]:not(.live) #msg,body[data-open=room]:not(.live) #msg{padding-right:302px}body[data-open=menu]:not(.live) #msg,body[data-open=set]:not(.live) #msg{padding-left:302px}body[data-open=me]:not(.live),body[data-open=room]:not(.live){--camR:278px}}
 
 /* ---------- 핸드폰: 단추 줄은 화면 너비에 맞추고, 서랍은 아래에서 절반까지만 올라온다 ---------- */
 @media(max-width:640px){
@@ -117,7 +124,7 @@ footer{left:12px;right:12px;bottom:14px}#dock{width:100%}#dock button{flex:1 1 0
 #mood{top:88px;max-width:calc(100vw - 24px)}
 .drawer,.drawer.left,.drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:50vh;max-height:50dvh}
 .cards{grid-template-columns:repeat(3,1fr)}#drawer_me .cards{grid-template-columns:repeat(5,1fr)}
-#planPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh}
+#planPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:70vh;max-height:70dvh}#planPanel h2,#planPanel h3{display:none}#clean{grid-area:1/1}#plan_done{grid-area:1/2}
 }
 
 /* ---------- 방송 칸을 열었을 때: 왼쪽은 방송에 나가는 그림, 오른쪽은 나만 보는 칸. 메뉴, 안내, 나와 방 단추는 그림 아래로 간다 ---------- */
@@ -125,7 +132,7 @@ body.live #looks,body.live #light,body.live #tag,body.live #golive,body.live #go
 body.live footer{left:16px;right:372px;bottom:10px;flex-wrap:wrap;align-items:center;gap:8px}body.live #menu{position:static;visibility:visible;order:1}body.live #dock{order:2;gap:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}body.live #dock button{flex-direction:row;gap:7px;width:auto;height:44px;min-height:44px;padding:0 16px 0 12px;border-radius:22px;background:color-mix(in srgb,var(--panel) 82%,transparent);font-size:15px;font-weight:700}body.live #hint{position:static;flex:1 1 100%;max-width:none;padding:4px 14px;border-radius:16px;background:var(--panel);color:var(--ink);font-size:15px;font-weight:400;box-shadow:none;transform:none!important}body.live #hint::after{display:none}
 body.live #webcam{position:static;width:128px;border-width:0;border-radius:10px;flex:none}
 /* 방송 칸에서 서랍은 나만 보는 칸 위에 열린다. 방송에 나가는 그림(둘이 나와 있을 때의 두 캐릭터)을 가리지 않는다. 아래의 방송 시작과 잠깐 가리기도 가리지 않는다 */
-body.live .drawer.left,body.live .drawer.right{left:auto;right:16px;top:16px;width:340px;max-height:calc(100dvh - 118px);background:linear-gradient(var(--panel),var(--panel)),var(--bg)}
+body.live .drawer.left,body.live .drawer.right,body.live #planPanel{left:auto;right:16px;top:16px;width:340px;max-height:calc(100dvh - 118px);background:linear-gradient(var(--panel),var(--panel)),var(--bg)}body.live #planPanel{z-index:6}
 /* 방송 칸이 열리면 번호표와 안내도 웹캠 그림을 따라 칸 안으로 들어간다 */
 body.live #live_eye{position:relative}body.live #tags{position:absolute}body.live #pair{position:static;width:auto!important;margin-top:6px}
 #livePanel{position:fixed;right:16px;top:16px;width:340px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--panel);color:var(--ink);font-size:15px;line-height:1.5;z-index:4}#live_top{display:flex;align-items:center;justify-content:space-between;gap:8px}#livePanel #live_close{width:auto;padding:0 16px;flex:none}#livePanel h2{margin:0;font-size:20px;line-height:1.3}#livePanel h3{margin:18px 0 6px;font-size:15px}#livePanel p{margin:6px 0;font-size:13px}
@@ -134,7 +141,9 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
 #livePanel #cam{display:flex;align-items:center;justify-content:center;gap:8px}
 #live_shots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#livePanel .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}#livePanel label{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:8px}#livePanel label.tall{display:block}#livePanel input[type=checkbox]{width:20px;height:20px;flex:none}#livePanel input[type=range]{flex:1;min-height:44px}#live_level{width:100%;height:12px;margin-top:8px}#live_cam{display:flex;gap:6px}#live_eye{display:flex;gap:10px;align-items:center;margin-top:6px}#live_need{padding:10px 12px;border-radius:10px;background:#fde8c8;color:#5a2b00}#live_need code{display:block;margin-top:4px;user-select:all;font-family:Consolas,monospace}#live_result{width:100%;margin-top:8px;border-radius:10px;background:#000}#livePanel :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 @media(min-width:900px){body.live footer{bottom:auto;top:calc(var(--under,0px) + 12px)}}
-@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 12px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}body.live .drawer.left,body.live .drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:min(50dvh,calc(100dvh - var(--under,50dvh) - 20px))}body.live #themes,body.live #drawer_me .cards{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}body.live #themes{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
+@media(max-width:899px){body.live{overflow:auto;height:auto;min-height:100%}body.live footer{position:static;padding:0 8px 12px}body.live #livePanel{position:static;width:auto;max-height:none;margin:0 8px 12px;overflow:visible}body.live #livePanel #live_state{top:0}body.live #live_last{bottom:0}body.live #view{position:absolute}body.live .drawer.left,body.live .drawer.right{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:min(50dvh,calc(100dvh - var(--under,50dvh) - 20px))}body.live #planPanel{top:12px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 110px)}body.live #themes,body.live #drawer_me .cards{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}body.live #themes{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
+/* 좁은 창에서는 방송 칸이 화면 아래로 이어지고 방송 시작과 가리기 줄이 창 바닥에 붙는다. 꾸미기 칸은 그 줄 위에서 끝나고, 핸드폰에서는 방송에 나가는 그림 아래에서 시작한다 */
+@media(max-width:640px){body.live #planPanel{left:8px;right:8px;top:auto;bottom:86px;width:auto;max-height:calc(100dvh - var(--under,30dvh) - 98px)}}
 /* 움직임 줄이기를 켠 사람에게는 스르르 없이 바로 바꾸고, 깜박이지 않는다 */
 @media(prefers-reduced-motion:reduce){body,#mood,#mood.show,#tag,#tags span,body.rest #menu,body.rest #dock,body.rest #webcam,body.rest #camdot,body.rest #camrest,body.rest #tags,body.rest #pair,body.rest #hint:not(.keep){transition:none}#dock button.nudge{animation:none}}
 </style>
@@ -157,7 +166,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
 <symbol id="i-chick" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M10.5 5.8c.2-1.6 1.2-2.6 2.6-2.8"/><path d="M10.5 14.5l1.5 1.8 1.5-1.8z"/><path d="M9 11.5v.1M15 11.5v.1"/></symbol>
 <symbol id="i-clay" viewBox="0 0 24 24"><path d="M7 21c-2-1.5-3-4-3-6.5C4 10 7.5 7 12 7s8 3 8 7.5c0 2.5-1 5-3 6.5z"/><path d="M8.5 7.5C8 5 8.5 3.5 10 3M15.5 7.5c.5-2.5 0-4-1.5-4.5"/><path d="M10.5 15.5l1.5 1.8 1.5-1.8z"/><path d="M9 12.5v.1M15 12.5v.1"/></symbol>
 </defs></svg>
-<canvas id="view" aria-label="3D 방과 캐릭터. 끌어서 돌리고, 물건을 누르면 이름이 나와요."></canvas>
+<canvas id="view" aria-label="3D 방과 캐릭터. 끌어서 돌려요. 방 안의 창문을 누르면 방, 캐릭터를 누르면 나가 열려요."></canvas>
 <div id="msg" role="status">방과 캐릭터를 불러오는 중이에요…</div>
 <h1 class="sr">캐릭터가 사는 방</h1>
 <footer>
@@ -179,7 +188,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
 <section id="drawer_menu" class="drawer left glass" tabindex="-1" aria-label="메뉴" hidden>
   <div class="head"><h2>메뉴</h2><button id="x_menu" class="x" type="button" aria-label="메뉴 닫기"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="list">
-    <button id="go_room" class="item" type="button"><svg class="ic"><use href="#i-room"/></svg><span>방<small>방 바꾸기, 가구 놓기</small></span></button>
+    <button id="go_room" class="item" type="button"><svg class="ic"><use href="#i-room"/></svg><span>방<small>방 바꾸기, 내 방 꾸미기</small></span></button>
     <button id="go_me" class="item" type="button"><svg class="ic"><use href="#i-me"/></svg><span>나<small>캐릭터, 옷, 내 모습 읽기</small></span></button>
     <button id="go_live" class="item" type="button" hidden><svg class="ic"><use href="#i-live"/></svg><span>방송<small>유튜브로 보내기</small></span></button>
     <hr>
@@ -188,7 +197,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <button id="go_set" class="item" type="button"><svg class="ic"><use href="#i-set"/></svg><span>설정<small>가볍게, 상태 복사, 쓰인 자료</small></span></button>
     <form id="leave" method="post" action="/logout" hidden><button class="item"><svg class="ic"><use href="#i-out"/></svg><span>나가기<small>비밀번호 화면으로</small></span></button></form>
   </div>
-  <p class="tip">방은 끌어서 돌리고, 휠이나 두 손가락으로 크게 봐요. 물건을 누르면 이름이 나와요. 5초 동안 건드리지 않으면 단추가 숨고, 움직이면 돌아와요.<span class="keys"> 자판의 H 를 누르면 단추 없이 방만 볼 수 있어요.</span></p>
+  <p class="tip">방은 끌어서 돌리고, 휠이나 두 손가락으로 크게 봐요. 방 안의 <span id="tip_live" hidden>모니터는 방송, </span>창문은 방, 캐릭터는 나를 여는 단추예요. 다른 물건을 누르면 이름이 나와요. 5초 동안 건드리지 않으면 단추가 숨고, 움직이면 돌아와요.<span class="keys"> 자판의 H 를 누르면 단추 없이 방만 볼 수 있어요.</span></p>
 </section>
 
 <section id="drawer_set" class="drawer left glass" tabindex="-1" aria-label="설정" hidden>
@@ -262,18 +271,19 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
   <div id="looks" class="seg" role="group" aria-label="보는 거리"><button id="far" type="button" aria-pressed="true">방 전체</button><button id="near" type="button" aria-pressed="false">가까이</button><button id="zoom" type="button" aria-pressed="false">얼굴</button></div>
   <div id="themes" class="cards" role="group" aria-label="방 고르기"></div>
   <div id="roomtools" hidden>
-    <h3>내 방 꾸미기</h3>
-    <label id="spaces" hidden>공간 <select id="space"></select></label>
-    <button id="clean" class="btn" type="button" aria-pressed="false">깔끔한 방으로 보기</button>
-    <button id="plan" class="btn" type="button">가구 놓기</button>
+    <button id="plan" class="btn" type="button">꾸미기 시작</button>
+    <p class="tip">공간 고르기, 깔끔한 방으로 보기, 가구 놓기가 이 안에 있어요.</p>
   </div>
 </section>
 
-  <section id="planPanel" hidden aria-label="가구 놓기">
+  <section id="planPanel" tabindex="-1" hidden aria-label="내 방 꾸미기">
+    <div id="plan_top"><h2>내 방 꾸미기</h2><button id="plan_done" type="button">다 했어요</button><button id="clean" type="button" aria-pressed="false">깔끔한 방으로 보기</button></div>
+    <label id="spaces" hidden>공간 <select id="space"></select></label>
+    <h3>가구 놓기</h3>
     <p>위에서 본 내 방이에요. 가구가 있는 자리를 끌어서 네모로 그린 다음, 아래에서 종류를 골라요. 빨간 동그라미는 캐릭터 자리, 세모는 가구의 앞쪽이에요.</p>
     <canvas id="plan_map" tabindex="0" aria-label="위에서 본 내 방. 끌어서 가구 자리를 그려요. 자판으로는 Enter 로 다음 가구를 고르고, 화살표로 옮기고, Delete 로 지워요."></canvas>
     <div class="row"><label>종류 <select id="plan_kind"></select></label><label>높이(m) <input id="plan_h" type="number" min="0.02" max="3" step="0.05" disabled></label></div>
-    <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_ok" type="button" hidden>맞아요</button><button id="plan_del" type="button" disabled>지우기</button><button id="plan_done" type="button">다 했어요</button></div>
+    <div class="row"><button id="plan_add" type="button">가운데에 하나 놓기</button><button id="plan_turn" type="button" disabled>앞쪽 돌리기</button><button id="plan_ok" type="button" hidden>맞아요</button><button id="plan_del" type="button" disabled>지우기</button></div>
     <p id="plan_note" role="status"></p>
   </section>
 <section id="livePanel" hidden aria-label="유튜브로 방송하기">

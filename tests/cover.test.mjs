@@ -1,10 +1,11 @@
 // 방 화면에서 단추와 글이 방을 얼마나 덮는지 진짜 크롬(또는 엣지)으로 잰다. 가짜 브라우저로는 크기와 자리를 알 수 없어서, 컴퓨터에 깔린 브라우저를 창 없이 띄워 쓴다.
 // 기준: 658×585 창에서 웹캠을 켰을 때 늘 보이는 단추는 다섯 개(메뉴, 웹캠, 나, 방, 방송)이고, 단추와 글이 덮는 넓이는 15% 아래다.
 // 손을 떼고 5초가 지나면 단추는 하나도 남지 않고, 웹캠이 켜져 있다는 표시만 남아 덮는 넓이가 1% 안팎이 된다. 움직이면 바로 돌아온다.
+// 방 안의 물건(창문, 모니터)을 누르면 아래 단추와 같은 곳이 열리는지, 꾸미기 화면에서 다른 단추가 모두 숨는지도 여기서 진짜로 눌러 본다.
 // 브라우저를 찾지 못하면 이 시험은 건너뛴다 (서버처럼 브라우저가 없는 곳). 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 준다: CHROME_PATH="C:\...\chrome.exe" npm test
 // 웹캠은 켜지 않는다. 웹캠을 켰을 때의 겉모습(오른쪽 위 그림, 빨간 점, 단추 이름)만 화면이 내놓은 손잡이(__room.setCam)로 만든다.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path';
-import { browser, launch, nap } from './browser.mjs'; import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS } from '../src/room/ui.js';
+import { browser, launch, nap, tinyRoom } from './browser.mjs'; import { make } from '../build.mjs'; import { HINTS } from '../src/hints.js'; import { TOGETHER } from '../src/people/panel.js'; import { STEPS, THINGS } from '../src/room/ui.js'; import { PARTS } from '../src/room/themes.js'; import { inWay } from '../src/room/plan.js';
 
 /**
  * 덮는 넓이를 재는 함수. "3D 방 UI·UX 고도화 가이드"의 기술 메모에 있는 것 그대로라서, 가이드의 숫자(고치기 전 13개 41.4%)와 바로 견줄 수 있다.
@@ -35,10 +36,16 @@ function pressable() {
 function onTop(id) { const e = document.getElementById(id), r = e.getBoundingClientRect(), was = e.style.pointerEvents; e.style.pointerEvents = 'auto'; const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); e.style.pointerEvents = was; return r.width > 0 && !!top && (top === e || e.contains(top)); }
 /* eslint-enable no-undef */
 
-test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다', { timeout: 480_000 }, async (t) => {
+test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 웹캠을 켜도 단추와 글이 방의 15%를 넘게 덮지 않는다. 손을 떼면 5초 뒤 단추가 숨는다. 방 안의 창문과 모니터도 단추이고, 꾸미기 화면에서는 가구 도구만 남는다', { timeout: 600_000 }, async (t) => {
   const exe = browser(); if (!exe) return t.skip('크롬이나 엣지를 찾지 못해서 건너뛰어요. 다른 자리에 깔려 있으면 CHROME_PATH 로 알려 주세요');
-  // 화면을 내주는 작은 서버: 내 컴퓨터에서 켰을 때처럼 방송 프로그램은 있다고 답하고(방송 단추가 보인다), 캐릭터 파일과 찍어 둔 방은 없다
-  const page = await make('src/room'), server = http.createServer((req, res) => { const at = req.url.split('?')[0]; if (at === '/room') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page); } if (at === '/live/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ready: false, where: 'home', hasKey: false, state: 'off' })); } res.writeHead(404); res.end(); });
+  // 화면을 내주는 작은 서버: 내 컴퓨터에서 켰을 때처럼 방송 프로그램은 있다고 답하고(방송 단추가 보인다), 캐릭터 파일은 없다. 찍어 둔 방은 맨 끝의 꾸미기 화면을 볼 때만 내준다(mine)
+  const tiny = tinyRoom(), kept = { mine: false, things: null, puts: 0 }, json = (res, body) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
+  const page = await make('src/room'), server = http.createServer((req, res) => {
+    const at = req.url.split('?')[0]; if (at === '/room') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page); } if (at === '/live/status') return json(res, { ready: false, where: 'home', hasKey: false, state: 'off' });
+    if (kept.mine && at === '/scan/room.json') return json(res, tiny.info); if (kept.mine && at === '/scan/room.ply') { res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end(tiny.ply); }
+    if (kept.mine && at === '/scan/things' && req.method === 'PUT') { let body = ''; req.setEncoding('utf8'); req.on('data', (d) => { body += d; }); return req.on('end', () => { kept.things = body; kept.puts++; json(res, {}); }); }
+    if (kept.mine && at === '/scan/things' && kept.things) return json(res, kept.things); res.writeHead(404); res.end();
+  });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cover-')), chrome = launch(exe, folder), wrong = [];
   try {
     // 브라우저가 창 없이 뜨지 않거나 말을 받지 않는 곳에서는 잴 수 없으므로 건너뛴다
@@ -140,6 +147,63 @@ test('방 화면: 늘 보이는 단추는 다섯 개이고, 658×585 창에서 �
     }
     const mine = (await shown()).map((b) => b.id); for (const id of ['body3d', 'link_soft', 'link_clay', 'read']) assert.ok(mine.includes(id), id); for (const id of ['toon', 'like', 'big', 'turn', 'turn_side']) assert.ok(!mine.includes(id), id + ' 는 캐릭터 파일이 없고 방에 아무도 없으면 나오지 않는다');
     assert.deepEqual(await run(`[...document.querySelectorAll('button, a')].filter((e) => /읽기/.test(e.textContent)).map((e) => e.id)`), ['go_me', 'read', 'gnm'], '나를 읽는 단추는 하나다 (메뉴의 설명 글과 GNM 으로 읽기 스위치는 읽는 방법일 뿐이다)'); assert.deepEqual(await run(`['link_soft', 'link_clay', 'go_lab'].map((id) => new URL(document.getElementById(id).href).pathname)`), ['/3d', '/clay', '/depth']);
+    // 9. 방 안의 물건도 단추다 (가이드 5단계): 창문을 누르면 "방" 서랍, 모니터를 누르면 방송 칸이 열린다. 아래 단추나 메뉴로 여는 곳과 같다. 마우스를 올리면 이름이 나온다
+    await say('Page.navigate', { url: 'about:blank' }); await nap(300); await size(658, 585); await say('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/room` }); assert.ok(await arrive(), '다시 열리지 않았다'); await nap(1200);
+    /** 그 물건의 그림(창밖 풍경, 모니터 화면) 한가운데가 화면의 어디인지 */
+    const where = (name) => run(`(() => { const m = __room.home.things[${JSON.stringify(name)}].at(-1), v = m.getWorldPosition(m.position.clone()).project(__room.camera); return { x: Math.round((v.x + 1) / 2 * innerWidth), y: Math.round((1 - v.y) / 2 * innerHeight) }; })()`);
+    const hot = () => run(`__room.hot`), tag = () => run(`(() => { const e = document.getElementById('tag'), r = e.getBoundingClientRect(); return { text: e.textContent, shown: +getComputedStyle(e).opacity > 0.9, top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`), until = async (f, most = 40) => { for (let i = 0; i < most; i++) { if (await f()) return true; await nap(150); } return false; };
+    // 이름표는 0.2초에 걸쳐 나타나고 사라진다 (느린 컴퓨터에서는 더 걸린다). 그래서 바로 읽지 않고 그렇게 될 때까지 기다려서 본다
+    const tagIs = (on) => until(async () => (await tag()).shown === on);
+    const away = async () => { await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 12 + (++moved % 5), y: 120 }); await until(async () => !(await hot())); };
+    for (const name of ['window', 'monitor']) {
+      const at = await where(name), found = await run(`__room.spot(${at.x}, ${at.y})?.thing`); assert.equal(found, name, name + ' 가 그 자리에 보이지 않는다'); await away(); assert.ok(await tagIs(false), name + ': 마우스가 떠나 있는데 이름표가 남아 있다');
+      await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); assert.ok(await until(async () => await hot() === name), name + ' 에 마우스를 올려도 밝아지지 않는다'); assert.ok(await tagIs(true), name + ' 의 이름이 보이지 않는다'); const label = await tag();
+      assert.equal(label.text, `${THINGS[name].name} · ${THINGS[name].goes}`); assert.ok(label.shown, name + ' 의 이름이 보이지 않는다'); assert.ok(label.bottom <= at.y || label.top >= at.y, name + ' 의 이름표가 그 물건의 가운데를 가린다: ' + JSON.stringify(label)); assert.ok(label.left >= 0 && label.right <= 658 && label.top >= 0);
+      assert.deepEqual(await run(`[document.body.classList.contains('hot'), getComputedStyle(document.getElementById('view')).cursor]`), [true, 'pointer']); await away(); assert.equal(await hot(), '', '마우스를 떼면 꺼진다'); assert.ok(await tagIs(false), name + ': 마우스를 뗐는데 이름표가 남아 있다');
+    }
+    // 창문: 누르면 "방" 단추로 연 것과 똑같이 열린다 (닫으면 그 단추로 돌아가는 것까지)
+    let win = await where('window'); await stir(win.x - 3, win.y); await tapAt(win.x, win.y); assert.deepEqual(await open(), ['drawer_room'], '창문을 눌러도 방 서랍이 열리지 않는다'); assert.equal(await run(`document.getElementById('open_room').getAttribute('aria-expanded')`), 'true'); assert.equal(await hot(), '');
+    await key('Escape', 27); assert.deepEqual(await open(), []); assert.equal(await run(`document.activeElement.id`), 'open_room');
+    // 모니터: 누르면 "방송" 단추로 연 것과 같은 방송 칸이 열린다
+    const screen = await where('monitor'); await stir(screen.x - 3, screen.y); await tapAt(screen.x, screen.y); await nap(1500); assert.ok(await run(`document.body.classList.contains('live') && !document.getElementById('livePanel').hidden`), '모니터를 눌러도 방송 칸이 열리지 않는다'); await tap('live_close'); await nap(800); assert.equal(await run(`document.body.classList.contains('live')`), false);
+    // 다른 물건은 누르면 이름만 나온다. 서랍은 열리지 않는다
+    const plain = await run(`(() => { for (let y = 200; y < 520; y += 24) for (let x = 120; x < 560; x += 24) { const s = __room.spot(x, y); if (s && !s.thing && s.part) return { x, y, part: s.part }; } return null; })()`); assert.ok(plain, '이름 있는 물건을 찾지 못했다');
+    await stir(plain.x - 3, plain.y); await tapAt(plain.x, plain.y); assert.deepEqual(await open(), []); assert.equal((await tag()).text, PARTS[plain.part], plain.part); assert.ok(await tagIs(true), '이름 있는 물건을 눌러도 이름이 보이지 않는다');
+    // 손을 떼어 단추가 숨으면 밝힌 것도 꺼진다. 그때 창문을 누르면 단추만 돌아오고 이름을 알려 주며, 한 번 더 눌러야 열린다
+    win = await where('window'); await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: win.x, y: win.y }); assert.ok(await until(async () => await hot() === 'window')); const quiet = await settle(0.1); assert.ok(quiet && quiet.buttons === 0 && quiet.cover <= 0.1, '쉬는 동안 남은 것: ' + JSON.stringify(quiet)); assert.equal(await hot(), '');
+    await tapAt(win.x, win.y); assert.deepEqual(await open(), [], '숨어 있던 단추를 깨운 누르기에 서랍이 열렸다'); assert.equal(await resting(), false); assert.equal(await hot(), 'window'); assert.equal((await tag()).text, '창문 · 방 바꾸기');
+    await tapAt(win.x, win.y); assert.deepEqual(await open(), ['drawer_room']); await key('Escape', 27);
+    // 화면만 보기(H)에서는 물건도 단추가 아니다. 돌아오는 법만 알려 준다
+    await key('h', 72, 'KeyH'); await tapAt(win.x, win.y); assert.deepEqual(await open(), []); assert.equal(await hot(), ''); assert.match(await run(`document.getElementById('mood').textContent`), /H 를 누르면/); await key('h', 72, 'KeyH');
+    // 창문 위에서 시작해 끌면 방이 돌 뿐, 서랍은 열리지 않는다
+    await stir(win.x - 3, win.y); await say('Input.dispatchMouseEvent', { type: 'mousePressed', x: win.x, y: win.y, button: 'left', clickCount: 1 }); for (const d of [12, 30, 48]) await say('Input.dispatchMouseEvent', { type: 'mouseMoved', x: win.x + d, y: win.y + 6, button: 'left', buttons: 1 }); await say('Input.dispatchMouseEvent', { type: 'mouseReleased', x: win.x + 48, y: win.y + 6, button: 'left', clickCount: 1 }); await nap(350); assert.deepEqual(await open(), [], '끌었는데 서랍이 열렸다');
+
+    // 10. 꾸미기 화면 (가이드 5단계): 내 방을 고르면 방 서랍에 "꾸미기 시작"이 나온다. 들어가면 다른 단추는 모두 숨고 가구 도구만 남으며, "다 했어요"나 Esc 로 저장하고 돌아온다
+    kept.mine = true; await size(1280, 800); await say('Page.reload'); await nap(500); assert.ok(await arrive(), '다시 열리지 않았다'); await nap(800); await stir(); await tap('open_room'); assert.equal(await run(`document.getElementById('roomtools').hidden`), true, '내 방이 아닐 때는 꾸미기가 없다');
+    await tap('theme-myroom'); assert.ok(await until(async () => await run(`__room.scan.parts.length > 0 && !document.getElementById('roomtools').hidden && document.getElementById('msg').hidden`), 200), '내 방이 열리지 않았다'); await nap(600);
+    assert.equal(await run(`document.getElementById('plan').textContent`), '꾸미기 시작'); await run(`document.getElementById('plan').scrollIntoView({ block: 'center' })`); await tap('plan'); await nap(600);
+    const tools = ['plan_done', 'clean', 'plan_kind', 'plan_h', 'plan_add', 'plan_turn', 'plan_del']; assert.equal(await run(`document.body.classList.contains('planning')`), true); assert.deepEqual(await open(), [], '꾸미기 화면에 들어가면 서랍은 닫힌다'); assert.deepEqual(await names(), tools, '꾸미기 화면에 남은 단추'); await small('꾸미기 화면');
+    assert.equal(await run(`document.activeElement.id`), 'planPanel'); assert.ok(await top('plan_done'), '"다 했어요"가 보이지 않는다'); assert.deepEqual([(await look('menu')).visibility, (await look('dock')).display], ['hidden', 'none']);
+    await key('Tab', 9); assert.equal(await run(`document.activeElement.id`), 'plan_done', '숨은 메뉴 단추로 가지 않고 "다 했어요"로 간다');
+    // "깔끔한 방으로 보기"는 꾸미는 동안에도 누르면 바로 바뀐다: 찍은 점이 꺼지고 지은 방이 나온다. 다시 누르면 돌아온다
+    assert.equal(await run(`__room.scan.shown`), true); await tap('clean'); assert.ok(await until(async () => await run(`__room.clean.on && !__room.scan.shown && document.getElementById('clean').getAttribute('aria-pressed') === 'true' && document.getElementById('clean').textContent === '찍은 점으로 보기'`)), '꾸미는 동안 깔끔한 방으로 바뀌지 않는다'); await tap('clean'); assert.ok(await until(async () => await run(`!__room.clean.on && __room.scan.shown && document.getElementById('clean').textContent === '깔끔한 방으로 보기'`)));
+    // 웹캠이 켜져 있으면 그 표시는 남는다: 웹캠 그림은 숨고 "웹캠 켜짐"이 왼쪽 위에 보인다
+    await run(`globalThis.__room.setCam(true)`); await nap(500); const lamp = await look('camrest'); assert.deepEqual([lamp.opacity, lamp.visibility, lamp.display], [1, 'visible', 'flex'], '꾸미는 동안 웹캠 표시가 사라졌다'); assert.ok(await top('camrest'), '웹캠 켜짐 표시가 가려졌다'); assert.equal((await look('webcam')).opacity, 0); await run(`globalThis.__room.setCam(false)`);
+    // 가구를 하나 놓고 "다 했어요": 가구는 캐릭터가 서는 자리를 비켜서 놓인다. 서버에 저장한 뒤 단추가 돌아오고, 어디에 두었는지 캐릭터가 말해 준다
+    await tap('plan_add'); assert.ok(await until(() => kept.puts === 1), '가구를 서버에 보내지 않았다'); assert.equal(JSON.parse(kept.things).things.length, 1); assert.equal(inWay(JSON.parse(kept.things).things[0], tiny.info.spot), false, '"가운데에 하나 놓기"로 놓은 가구가 캐릭터가 서는 자리를 덮었다: ' + kept.things); assert.doesNotMatch(await run(`document.getElementById('plan_note').textContent`), /겹쳐요/); assert.ok(await until(async () => /서버에 저장했어요\.$/.test(await run(`document.getElementById('plan_note').textContent`))), '어디에 저장했는지 알림 글에 나오지 않는다');
+    await tap('plan_done'); assert.ok(await until(async () => !(await run(`document.body.classList.contains('planning')`))), '"다 했어요"로 나가지 못했다'); await nap(400); assert.deepEqual(await names(), ['menu', 'cam', 'open_me', 'open_room', 'golive']); assert.equal(await run(`document.activeElement.id`), 'open_room');
+    assert.equal(await run(`document.getElementById('hint').textContent`), '가구 1개를 서버에 저장했어요'); assert.equal(kept.puts, 1, '다 넣은 목록을 또 보냈다'); assert.equal(await run(`document.getElementById('planPanel').hidden`), true);
+    // 방송 칸이 열려 있을 때 꾸미기: 꾸미기 칸이 방송 칸 위로 올라와 "다 했어요"가 보이고, 방송 시작과 가리기 단추는 가리지 않는다. 방송 칸의 안내 글은 그대로 보이고, 켜지 않은 웹캠을 켜졌다고 하지 않는다. 좁은 창과 핸드폰 크기에서도 같다
+    await stir(); await tap('golive'); await nap(1500); assert.ok(await run(`document.body.classList.contains('live')`), '방송 칸이 열리지 않았다'); await tap('open_room'); await run(`document.getElementById('plan').scrollIntoView({ block: 'center' })`); await tap('plan'); await nap(600);
+    const onAir = async (at) => { assert.ok(await run(`document.body.classList.contains('live') && document.body.classList.contains('planning')`), at); for (const id of ['plan_done', 'live_go', 'live_cover']) assert.ok(await top(id), `${at}: 방송 칸이 열려 있을 때 ${id} 가 가려졌다`); assert.equal((await look('menu')).visibility, 'hidden', at); assert.equal((await look('hint')).opacity, 1, at); assert.equal((await look('camrest')).visibility, 'hidden', at + ': 웹캠을 켜지 않았는데 켜졌다고 한다'); };
+    await onAir('1280×800'); await size(658, 585); await onAir('658×585'); await size(390, 844); await onAir('390×844'); assert.ok(await run(`document.getElementById('planPanel').getBoundingClientRect().top >= document.getElementById('view').getBoundingClientRect().bottom - 1`), '핸드폰에서 꾸미기 칸이 방송에 나가는 그림을 가린다');
+    await size(1280, 800); await tap('plan_done'); assert.ok(await until(async () => !(await run(`document.body.classList.contains('planning')`))), '방송 칸이 열려 있을 때 "다 했어요"로 나가지 못했다'); assert.equal(await run(`document.activeElement.id`), 'open_room'); await tap('live_close'); await nap(800); assert.equal(await run(`document.body.classList.contains('live')`), false); assert.deepEqual(await names(), ['menu', 'cam', 'open_me', 'open_room', 'golive']);
+    // 다시 들어가서 Esc: "다 했어요"와 같다. 핸드폰 크기에서도 가구 단추까지 한 화면에 들어오고 옆으로 넘치지 않는다
+    const enter = async () => { await stir(); await tap('open_room'); await run(`document.getElementById('plan').scrollIntoView({ block: 'center' })`); await tap('plan'); await nap(600); assert.equal(await run(`document.body.classList.contains('planning')`), true); };
+    await enter(); await key('Escape', 27); assert.ok(await until(async () => !(await run(`document.body.classList.contains('planning')`))), 'Esc 로 나가지 못했다'); assert.deepEqual(await open(), []);
+    await size(390, 844); await enter(); const sheet2 = await run(`(() => { const r = document.getElementById('planPanel').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`); assert.ok(sheet2.top >= 844 * 0.3 - 9 && sheet2.bottom <= 844 && sheet2.left >= 0 && sheet2.right <= 390, JSON.stringify(sheet2));
+    assert.deepEqual(await names(), tools); await small('핸드폰 크기의 꾸미기 화면'); for (const id of ['plan_done', 'clean', 'plan_map', 'plan_kind', 'plan_add', 'plan_del']) assert.ok(await top(id), id + ' 가 한 화면에 들어오지 않는다');
+    assert.ok(await run(`[...document.querySelectorAll('#planPanel button, #planPanel select, #planPanel input, #plan_map')].every((e) => { const r = e.getBoundingClientRect(); return r.width === 0 || (r.left >= 0 && r.right <= innerWidth); })`), '옆으로 넘치는 것이 있다'); await key('Escape', 27); await until(async () => !(await run(`document.body.classList.contains('planning')`)));
     assert.deepEqual(wrong, [], '화면에서 오류가 났다');
     t.diagnostic(`덮는 넓이: 658×585 웹캠 끔 ${off.cover}%, 웹캠 켬 ${on.cover}%, 가장 긴 알림 ${long.cover}% / 390×844 ${phone.cover}% / 1440×810 ${wide.cover}% (늘 보이는 단추 ${on.buttons}개)`);
     t.diagnostic(`손을 떼고 5초 뒤: 658×585 ${calm.cover}% / 390×844 ${calmPhone.cover}% / 1440×810 ${calmWide.cover}% (단추 ${calm.buttons}개, 웹캠 켜짐 표시만 남음)`);

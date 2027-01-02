@@ -1,4 +1,4 @@
-// 캐릭터가 사는 방: 테마 표에 빠진 칸이 없는지, 방의 물건이 모두 아는 이름표를 달고 있는지 본다
+// 캐릭터가 사는 방: 테마 표에 빠진 칸이 없는지, 방의 물건이 모두 아는 이름표를 달고 있는지, 단추 노릇을 하는 창문과 모니터만 따로 밝혀지는지 본다
 import test from 'node:test'; import vm from 'node:vm'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild'; import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { ROOM, PARTS, SEATS, THEMES } from '../src/room/themes.js';
 
@@ -22,6 +22,37 @@ test('테마를 고르면 색이 목표 색까지 옮겨 간다', () => {
   const home = createRoom(), wall = () => { let c = ''; home.room.traverse((o) => { if (o.userData.part === 'wall') c = o.material.color.getHexString(); }); return '#' + c; };
   home.setTheme('cozy', true); assert.equal(wall(), THEMES.cozy.parts.wall); home.setTheme('neon'); assert.equal(wall(), THEMES.cozy.parts.wall);
   home.step(0.2); assert.notEqual(wall(), THEMES.cozy.parts.wall); for (let i = 0; i < 60; i++) home.step(0.1); assert.equal(wall(), THEMES.neon.parts.wall);
+});
+
+/* ---------- 단추 노릇을 하는 물건: 창문과 모니터 (누르면 방 서랍과 방송 칸이 열린다) ---------- */
+/** 방 안에서 조건에 맞는 조각들 */
+const pick = (home, yes) => { const l = []; home.room.traverse((o) => { if (o.isMesh && yes(o)) l.push(o); }); return l; };
+const lit = (m) => (m.material.emissive.getHex() ? m.material.emissiveIntensity : 0), rimOf = (home, name) => pick(home, (o) => o.userData.rim === name)[0];
+test('창문과 모니터는 이름표를 달고, 몸체는 같은 부분의 다른 물건과 재질을 나눠 쓰지 않는다', () => {
+  const home = createRoom(); assert.deepEqual(Object.keys(home.things).sort(), ['monitor', 'window']);
+  for (const [name, part] of [['window', 'trim'], ['monitor', 'metal']]) {
+    const all = home.things[name], bodies = all.slice(0, -1), face = all.at(-1), rest = pick(home, (o) => o.userData.part === part && o.userData.thing !== name);
+    assert.deepEqual(new Set(pick(home, (o) => o.userData.thing === name)), new Set(all), name); assert.ok(bodies.length > 0 && bodies.every((m) => m.userData.part === part), name + ' 의 몸체는 제 부분의 이름을 그대로 갖는다');
+    assert.ok(rest.length > 0, part + ' 부분에 다른 물건도 있다'); assert.ok(bodies.every((m) => rest.every((o) => o.material !== m.material)), name); assert.ok(!face.userData.part && face.material.map, name + ' 의 그림');
+    const rim = rimOf(home, name); assert.ok(rim && !rim.visible && !rim.userData.part && !rim.userData.thing, name + ' 의 테두리는 숨어 있고, 누를 때 찾는 물건이 아니다');
+  }
+});
+test('물건 하나를 밝히면 그 물건만 빛나고 강조색 테두리가 생기며, 끄면 처음으로 돌아간다', () => {
+  const home = createRoom(); home.setTheme('cozy', true); const bodies = (name) => home.things[name].slice(0, -1), face = (name) => home.things[name].at(-1).material.color.r, others = pick(home, (o) => o.userData.part && !o.userData.thing && o.userData.part !== 'lamp');
+  const state = () => ({ window: [Math.max(...bodies('window').map(lit)), face('window'), rimOf(home, 'window').visible], monitor: [Math.max(...bodies('monitor').map(lit)), face('monitor'), rimOf(home, 'monitor').visible], others: Math.max(...others.map(lit)) }), calm = { window: [0, 1, false], monitor: [0, 1, false], others: 0 };
+  assert.deepEqual(state(), calm);
+  home.glow('window'); let s = state(); assert.ok(s.window[0] > 0 && s.window[1] > 1 && s.window[2] === true, JSON.stringify(s)); assert.deepEqual([s.monitor, s.others], [calm.monitor, 0], '창문만 밝아진다'); assert.equal('#' + rimOf(home, 'window').material.color.getHexString(), THEMES.cozy.page.accent);
+  home.glow('monitor'); s = state(); assert.ok(s.monitor[0] > 0 && s.monitor[1] > 1 && s.monitor[2] === true, JSON.stringify(s)); assert.deepEqual([s.window, s.others], [calm.window, 0], '옮겨 가면 앞의 것은 꺼진다');
+  home.glow('chara'); assert.deepEqual(state(), calm, '방이 모르는 이름이면 끈다 (캐릭터는 화면 쪽에서 밝힌다)'); home.glow('window'); home.glow(null); assert.deepEqual(state(), calm);
+  // 테두리 색은 밝힐 때의 테마 강조색이다
+  home.setTheme('neon', true); home.glow('monitor'); assert.equal('#' + rimOf(home, 'monitor').material.color.getHexString(), THEMES.neon.page.accent); home.glow(null);
+});
+test('부분을 살짝 밝힐 때와 테마를 바꿀 때, 창문과 모니터의 몸체도 제 부분을 그대로 따라간다', () => {
+  const home = createRoom(); home.setTheme('cozy', true); const frame = home.things.window[0], stand = home.things.monitor[0], other = (part) => pick(home, (o) => o.userData.part === part && !o.userData.thing)[0];
+  home.light('trim'); assert.deepEqual([lit(frame), lit(other('trim')), lit(stand), lit(other('metal'))], [0.28, 0.28, 0, 0]); home.light('metal'); assert.deepEqual([lit(frame), lit(stand), lit(other('metal'))], [0, 0.28, 0.28]);
+  home.glow('window'); assert.ok(lit(frame) > 0 && lit(other('trim')) === 0, '물건을 밝혀도 같은 부분의 다른 물건은 그대로다'); assert.equal(lit(stand), 0.28, '살짝 밝힌 부분은 그대로 남는다'); home.light(null); home.glow(null); assert.deepEqual([lit(frame), lit(stand)], [0, 0]);
+  home.setTheme('neon'); for (let i = 0; i < 5; i++) { home.step(0.1); for (const [m, part] of [[frame, 'trim'], [stand, 'metal']]) assert.equal(m.material.color.getHex(), other(part).material.color.getHex(), part + ' 색이 옮겨 가는 동안에도 같다'); }
+  for (let i = 0; i < 60; i++) home.step(0.1); assert.equal('#' + frame.material.color.getHexString(), THEMES.neon.parts.trim); assert.equal('#' + stand.material.color.getHexString(), THEMES.neon.parts.metal);
 });
 
 /* ---------- 한자리에서 앞을 보는 테마 ---------- */
