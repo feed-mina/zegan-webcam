@@ -106,7 +106,7 @@ body.rest #camrest{opacity:1;visibility:visible;transition:opacity .45s}body.res
 
 /* ---------- 서랍이나 가구 놓기가 열려 있을 때 ---------- */
 body[data-open]:not(.live) #dock,body.planning #dock{display:none}
-@media(min-width:641px){body[data-open=menu] #menu,body[data-open=set] #menu,body[data-open=lab] #menu{visibility:hidden}body[data-open]:not(.live) #mood{top:auto;bottom:24px;max-width:calc(100vw - 302px)}body[data-open=me]:not(.live) #mood,body[data-open=room]:not(.live) #mood{left:calc(50% - 139px)}body[data-open=menu]:not(.live) #mood,body[data-open=set]:not(.live) #mood,body[data-open=lab]:not(.live) #mood{left:calc(50% + 139px)}body[data-open=me]:not(.live),body[data-open=room]:not(.live){--camR:278px}body.planning:not(.live){--camR:calc(min(380px,100vw - 32px) + 28px)}}
+@media(min-width:641px){body[data-open=menu] #menu,body[data-open=set] #menu,body[data-open=lab] #menu{visibility:hidden}body[data-open]:not(.live) #mood{top:auto;bottom:24px;max-width:calc(100vw - 302px)}body[data-open=me]:not(.live) #mood,body[data-open=room]:not(.live) #mood{left:calc(50% - 139px)}body[data-open=menu]:not(.live) #mood,body[data-open=set]:not(.live) #mood,body[data-open=lab]:not(.live) #mood{left:calc(50% + 139px)}body[data-open=me]:not(.live) #msg,body[data-open=room]:not(.live) #msg{padding-right:302px}body[data-open=menu]:not(.live) #msg,body[data-open=set]:not(.live) #msg,body[data-open=lab]:not(.live) #msg{padding-left:302px}body[data-open=me]:not(.live),body[data-open=room]:not(.live){--camR:278px}body.planning:not(.live){--camR:calc(min(380px,100vw - 32px) + 28px)}}
 
 /* ---------- 핸드폰: 단추 줄은 화면 너비에 맞추고, 서랍은 아래에서 절반까지만 올라온다 ---------- */
 @media(max-width:640px){

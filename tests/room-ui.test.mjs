@@ -3,7 +3,8 @@
 // 그리고 화면 틀(src/room/index.html)에 늘 보이는 단추가 다섯 개뿐이고 옛 목록의 갈 곳이 모두 메뉴 안에 남아 있는지 본다 (진짜 브라우저는 아니다. 진짜 크롬으로 재는 것은 cover.test.mjs)
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { DRAWERS, STEPS, STEPS_DONE, bubble, connectRest, connectUi, firstDay, picture, raised, twice, typing } from '../src/room/ui.js'; import { SCANS, SEATS, THEMES } from '../src/room/themes.js';
-const here = import.meta.dirname, html = fs.readFileSync(path.join(here, '../src/room/index.html'), 'utf8'), app = fs.readFileSync(path.join(here, '../src/room/app.js'), 'utf8');
+/** 윈도우에서는 git 이 줄 끝을 \r\n 으로 바꿔 받을 수 있다. 어느 쪽이든 같은 글로 읽는다 */
+const here = import.meta.dirname, read = (name) => fs.readFileSync(path.join(here, name), 'utf8').replaceAll('\r\n', '\n'), html = read('../src/room/index.html'), app = read('../src/room/app.js');
 
 /* ---------- 서랍 ---------- */
 /** 가짜 화면: 이름표마다 숨김, 속성, 누르기만 있는 조각 */
@@ -206,6 +207,10 @@ test('손을 떼면 숨는 것과 남는 것: 단추와 웹캠 그림은 숨고,
   const still = /@media\(prefers-reduced-motion:reduce\)\{([^{]*)\{transition:none\}#dock button\.nudge\{animation:none\}\}/.exec(html); assert.ok(still, '움직임 줄이기 규칙'); for (const what of [...hidden, '#camrest']) assert.ok(still[1].includes('body.rest ' + what), what);
   // 숨기지 않을 때: 서랍, 가구 놓기, 방송 칸이 열려 있거나 방을 불러오는 중. 오류 안내와 막 바뀐 글은 말풍선을 남긴다
   assert.match(app, /connectRest\(\{ busy: \(\) => !!live \|\| !!ui\.open \|\| planning \|\| !\$\('msg'\)\.hidden,/); assert.match(app, /function draw\(dt, t\) \{\n  rest\.check\(\);/);
+  assert.match(app, /onChange\(open\) \{ talk\.w = 0; if \(open\) rest\.show\(\); if \(begun\) showHint\(\); \}/, '서랍을 열고 닫을 때 안내 글을 바로 고친다. 1초마다 도는 시계를 기다리면 첫날 안내가 열린 서랍 위에 남는다');
+  assert.match(app, /onOpen\(on\) \{ planning = on; if \(on\) ui\.close\(false\);[^}]*if \(begun\) showHint\(\); \}/); assert.match(app, /setTheme\([^;]*\); begun = true; showHint\(\);/);
+  assert.match(app, /stand\.visible = !wait; \$\('hint'\)\.hidden = wait;/, '서재를 짓는 동안에는 캐릭터가 안 보이므로 말풍선도 거둔다');
+  assert.match(html, /body\[data-open=me\]:not\(\.live\) #msg,body\[data-open=room\]:not\(\.live\) #msg\{padding-right:302px\}/, '짓는 중이라는 글이 열린 서랍에 가리지 않는다');
   assert.match(app, /const keep = rest\.bare \? grave\(\) : loud\(\) \|\| now < fresh;/); assert.match(app, /const BAD = new Set\(\['denied', 'nocamera', 'busy', 'offline', 'unsupported'\]\)/);
   assert.match(block('drawer_menu'), /5초 동안 건드리지 않으면 단추가 숨고, 움직이면 돌아와요\.<span class="keys"> 자판의 H 를 누르면/);
 });
