@@ -2,7 +2,7 @@
  * 웹캠을 켜고 얼굴(그리고 원하면 몸)을 읽는다. 2026-12-06 시제품에서 돌아간 것과 같은 버전을 쓴다.
  * 인식 프로그램과 모델 파일만 인터넷에서 받아 온다. 영상은 이 페이지 밖으로 나가지 않는다.
  */
-import { faceOf, handsOf, poseOf } from './results.js'; import { solve, smooth, clamp, nodOf } from './solve.js'; import { createApart } from './apart.js'; import { createCrowd, takeOut } from './people/crowd.js'; import { gap, headOfBody, headOfFace } from './people/heads.js';
+import { faceOf, handsOf, poseOf } from './results.js'; import { solve, smooth, clamp, nodOf } from './solve.js'; import { createApart } from './apart.js'; import { createCrowd, takeOut } from './people/crowd.js'; import { gap, headOfBody, headOfFace } from './people/heads.js'; import { whyNot } from './hints.js';
 
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
@@ -233,7 +233,7 @@ export function createTracker({ video, onAct, onStatus, onFace = () => {}, onBod
     try { opened = given || await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: 'user' }, audio: false }); }
     catch (error) {
       info.error = `${error?.name}: ${error?.message}`;
-      if (mine === session) report({ NotAllowedError: 'denied', SecurityError: 'denied', NotFoundError: 'nocamera', NotReadableError: 'busy' }[error?.name] || 'nocamera');
+      if (mine === session) report(whyNot(error));
       throw error;
     }
     if (mine !== session) { opened.getTracks().forEach((t) => t.stop()); return; }   // 기다리는 동안 껐다

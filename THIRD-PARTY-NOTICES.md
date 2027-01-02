@@ -74,15 +74,15 @@ THE SOFTWARE.
 
 ## GNM 머리 모델을 읽는 코드 (https://github.com/google/xrblocks)
 
-`my-face.html`과 `anime.html` 안의 `GNMModel.js`는 google/xrblocks의 GNM 예제(Copyright Google LLC, Apache License 2.0)를 고치지 않고 옮긴 것이에요. 머리 모델 파일(GNM Head 3.0, Apache License 2.0)은 들어 있지 않고, 열 때 https://github.com/xrblocks/assets-gnm 에서 받아요. `docs/my-face.webp`의 얼굴은 google/gnm 저장소에 든 합성 예시 영상(Copyright Google LLC, Apache License 2.0)에서 뽑은 것이에요.
+`room.html` 안의 `GNMModel.js`는 google/xrblocks의 GNM 예제(Copyright Google LLC, Apache License 2.0)를 고치지 않고 옮긴 것이에요. 머리 모델 파일(GNM Head 3.0, Apache License 2.0)은 들어 있지 않고, 열 때 https://github.com/xrblocks/assets-gnm 에서 받아요. `docs/my-face.webp`의 얼굴은 google/gnm 저장소에 든 합성 예시 영상(Copyright Google LLC, Apache License 2.0)에서 뽑은 것이에요.
 
 ## GNM Body (https://github.com/google/gnm)
 
-`anime.html` 안의 `GNMBodyModel.js`는 google/xrblocks의 온몸 예제(Copyright Google LLC, Apache License 2.0)를 고치지 않고 옮긴 것이에요. 온몸 모델 파일은 들어 있지 않고, 쓸 때 구글의 GNM 안내 페이지(https://google.github.io/GNM/body/)에서 받아요. `tests/gnm-joints.json`은 그 파일에서 뼈 자리만 뽑은 것이에요. `docs/whole-me.webp`의 얼굴은 google/gnm의 합성 예시 영상에서 뽑은 것이에요.
+`room.html` 안의 `GNMBodyModel.js`는 google/xrblocks의 온몸 예제(Copyright Google LLC, Apache License 2.0)를 고치지 않고 옮긴 것이에요. 온몸 모델 파일은 들어 있지 않고, 쓸 때 구글의 GNM 안내 페이지(https://google.github.io/GNM/body/)에서 받아요. `tests/gnm-joints.json`은 그 파일에서 뼈 자리만 뽑은 것이에요. `docs/whole-me.webp`의 얼굴은 google/gnm의 합성 예시 영상에서 뽑은 것이에요.
 
 ## @pixiv/three-vrm 3.7.0 (https://github.com/pixiv/three-vrm)
 
-`anime.html` 안에 들어 있어요.
+`room.html` 안에 들어 있어요.
 
 ```
 Copyright (c) 2019-2026 pixiv Inc.

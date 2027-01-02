@@ -35,7 +35,7 @@ export function createFigure(body, head) {
   geometry.setIndex(new THREE.BufferAttribute(body.visibleTriangles, 1));
 
   // 온몸을 고친 것이 그래픽 카드로 가기 전에 얼굴만 보내면 팔다리가 옛 모양으로 남는다. 다 보낼 때까지 표시해 둔다
-  const waiting = new Set(); for (const k of [at.position, at.normal]) k.onUpload(() => waiting.delete(k));
+  const waiting = new Set(); for (const k of [at.position, at.normal]) k.onUpload(() => waiting.delete(k)); let cuts = 0;
 
   /** 얼굴 점을 머리 모델에서 옮겨 온다. 목에서는 몸 쪽으로 서서히 섞는다 */
   function face2body() {
@@ -56,7 +56,7 @@ export function createFigure(body, head) {
     },
     /** 사진과 색을 옮긴다 */
     paint() {
-      const { skin } = head.tone; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v * 2] = from.cover.array[j * 2] * w; at.cover.array[v * 2 + 1] = from.cover.array[j * 2 + 1]; for (let a = 0; a < 4; a++) at.spot.array[v * 4 + a] = from.spot.array[j * 4 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
+      const skin = head.base; for (let v = 0; v < n; v++) { const j = to[v], w = j < 0 ? 0 : inner[v] ? 1 : ss(1.42, 1.50, body.templateVertices[v * 3 + 1]); for (let a = 0; a < 3; a++) at.color.array[v * 3 + a] = lin(skin[a]) * (1 - w) + (w ? from.color.array[j * 3 + a] * w : 0); if (j >= 0) { at.cover.array[v * 2] = from.cover.array[j * 2] * w; at.cover.array[v * 2 + 1] = from.cover.array[j * 2 + 1]; for (let a = 0; a < 4; a++) at.spot.array[v * 4 + a] = from.spot.array[j * 4 + a]; for (let a = 0; a < 3; a++) at.ball.array[v * 3 + a] = from.ball.array[j * 3 + a]; } }
       for (let v = 0; v < n; v++) if (to[v] >= 0) at.lift.array[v] = from.lift.array[to[v]] * 0.4;      // 머리카락 밑의 두피를 조금 올려 틈이 비치지 않게 한다
       for (let v = 0; v < n; v++) if (to[v] >= 0) at.rouge.array[v] = head.rouge.array[to[v]];
       for (const k of ['color', 'cover', 'spot', 'ball', 'lift', 'rouge']) at[k].needsUpdate = true; this.doll();
@@ -66,6 +66,6 @@ export function createFigure(body, head) {
     /** 표정이 바뀐 만큼만 */
     express() { head.update(); face2body(); },
     /** 옷에 가려진 살은 그리지 않는다. 옷을 뚫고 나오지 않게 하는 가장 쉬운 방법이다 */
-    hide(covered) { const all = body.visibleTriangles, kept = []; for (let i = 0; i < all.length; i += 3) if (!(covered[all[i]] && covered[all[i + 1]] && covered[all[i + 2]])) kept.push(all[i], all[i + 1], all[i + 2]); geometry.setIndex(kept); },
+    hide(covered) { const all = body.visibleTriangles, kept = []; for (let i = 0; i < all.length; i += 3) if (!(covered[all[i]] && covered[all[i + 1]] && covered[all[i + 2]])) kept.push(all[i], all[i + 1], all[i + 2]); geometry.setIndex(kept); geometry.index.version = ++cuts; },      // 번호가 늘어야 그물로 볼 때 쓰는 선도 새로 만들어진다
   };
 }

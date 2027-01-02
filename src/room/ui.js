@@ -5,10 +5,10 @@
  * 글자와 단추는 모두 HTML 이다. 방송에는 그림판(#view)만 나가므로 여기 있는 것은 방송에 섞이지 않는다.
  */
 
-/** 서랍 이름 → 그 서랍이 열려 있다고 알려 줄 단추. 설정과 실험실은 메뉴에서 들어가므로 메뉴 단추가 맡는다 */
-export const DRAWERS = { menu: 'menu', set: 'menu', lab: 'menu', me: 'open_me', room: 'open_room' };
+/** 서랍 이름 → 그 서랍이 열려 있다고 알려 줄 단추. 설정은 메뉴에서 들어가므로 메뉴 단추가 맡는다 */
+export const DRAWERS = { menu: 'menu', set: 'menu', me: 'open_me', room: 'open_room' };
 /** 메뉴의 줄 → 여는 서랍 */
-const GO = { go_room: 'room', go_me: 'me', go_set: 'set', go_lab: 'lab', back_set: 'menu', back_lab: 'menu' };
+const GO = { go_room: 'room', go_me: 'me', go_set: 'set', back_set: 'menu' };
 
 /** 글을 쓰거나 고르는 칸 안에서는 자판을 가로채지 않는다 */
 export const typing = (el) => !!el && (!!el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName || '') || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit)$/.test(el.type || 'text')));
@@ -111,16 +111,22 @@ export const onLeft = (side, W) => side.left < W - side.right;
  * head: 화면에서 머리 꼭대기의 자리(px). w, h: 말풍선 크기. free: 말풍선이 있어도 되는 범위 { left, right, top, bottom }. blocks: 피할 네모들.
  * 돌려주는 값: { x: 말풍선 가운데, y: 말풍선의 아래 끝, tail: 꼬리를 가운데에서 옮길 거리 }.
  * 피할 때는 꼬리가 머리에 닿을 만큼만 옆으로 비키고, 그럴 수 없을 때만 아래로 내려간다. 아래로 내려가면 얼굴을 가리기 때문이다.
+ * 그래도 이마보다 아래를 가리게 되면 턱 밑으로 옮긴다. 얼굴을 크게 볼 때나 서랍이 위쪽을 막을 때 그렇게 된다. chin: 화면에서 턱의 높이(px).
+ * under: 바로 전에 턱 밑에 있었는지. 고개를 끄덕일 때마다 위아래로 오가지 않게 한다. 턱 밑에 있으면 돌려주는 값에도 under 가 붙는다.
  * 자리가 모자라도 숨기지 않는다. 카메라를 쓸 수 없다는 알림도 이 말풍선으로 나오기 때문이다. 그럴 때는 범위의 왼쪽 위에 붙인다.
  */
-export function bubble({ head, w, h, free, blocks = [] }) {
+export function bubble({ head, w, h, free, blocks = [], chin = NaN, under = false }) {
   let x = Math.round(Math.max(free.left + w / 2, Math.min(free.right - w / 2, head.x))), y = Math.round(Math.max(free.top + h, Math.min(free.bottom, head.y - 10)));
   const hits = (b, at) => at - w / 2 < b.right + 6 && at + w / 2 > b.left - 6 && y - h < b.bottom + 6 && y > b.top - 6, clash = (at) => blocks.some((b) => hits(b, at));
   if (clash(x)) {
     const beside = blocks.flatMap((b) => [Math.floor(b.left - 6 - w / 2), Math.ceil(b.right + 6 + w / 2)]).filter((at) => at - w / 2 >= free.left && at + w / 2 <= free.right && Math.abs(at - head.x) <= w / 2 + 24 && !clash(at)).sort((p, q) => Math.abs(p - head.x) - Math.abs(q - head.x))[0];
     if (beside !== undefined) x = beside; else for (const b of blocks) if (hits(b, x)) y = Math.round(b.bottom + 6 + h);
   }
-  return { x, y, tail: Math.round(Math.max(20 - w / 2, Math.min(w / 2 - 20, head.x - x))) };
+  const tail = (at) => Math.round(Math.max(20 - w / 2, Math.min(w / 2 - 20, head.x - at)));
+  if (y > head.y + (chin - head.y) * (under ? 0.15 : 0.3) && chin + 14 + h <= free.bottom) {
+    const was = y, at = Math.round(Math.max(free.left + w / 2, Math.min(free.right - w / 2, head.x))); y = Math.round(chin + 14 + h); if (!clash(at)) return { x: at, y, tail: tail(at), under: true }; y = was;
+  }
+  return { x, y, tail: tail(x) };
 }
 
 /* ---------- 방 카드의 작은 그림 ---------- */

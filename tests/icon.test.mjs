@@ -17,7 +17,7 @@ test('제목 앞에 한 번만 넣고, 글자를 바꾸지 않고, 제목이 없
 });
 test('화면 틀마다 그림이 들어간다', () => {
   const folders = fs.readdirSync(path.join(root, 'src'), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(root, 'src', d.name, 'index.html'))).map((d) => path.join('src', d.name, 'index.html'));
-  const files = ['src/index.html', ...folders, ...fs.readdirSync(path.join(root, 'src/door')).filter((n) => n.endsWith('.html')).map((n) => path.join('src/door', n))]; assert.ok(files.length >= 8, String(files.length));
+  const files = ['src/index.html', ...folders, ...fs.readdirSync(path.join(root, 'src/door')).filter((n) => n.endsWith('.html')).map((n) => path.join('src/door', n))]; assert.ok(files.length >= 7, String(files.length));
   for (const f of files) has(icon(fs.readFileSync(path.join(root, f), 'utf8')), f);
 });
 test('만든 화면과 올려 둔 화면 파일에 지금 그림이 들어 있다', async () => {

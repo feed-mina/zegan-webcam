@@ -5,7 +5,7 @@ const saved = () => JSON.parse(kept.get('clay-me-look'));
 const use = (name) => { on.shot = shot(name); els.webcam.videoWidth = on.shot.width; els.webcam.videoHeight = on.shot.height; };
 
 test('처음에는 병아리이고, 도구를 못 받으면 까닭을 말해 준다', async () => {
-  assert.equal(els.mold.hidden, true); els.like.onclick(); assert.equal(els.mold.hidden, false); assert.equal(els.knobs.hidden, true); assert.equal(els.like.attrs['aria-pressed'], 'false');
+  assert.equal(els.back.hidden, true, '파일로 연 판에는 돌아갈 방이 없다'); assert.equal(els.mold.hidden, true); els.like.onclick(); assert.deepEqual([els.read.hidden, els.go_read.hidden], [false, true], '방이 없으니 여기서 읽는다'); assert.equal(els.mold.hidden, false); assert.equal(els.knobs.hidden, true); assert.equal(els.like.attrs['aria-pressed'], 'false');
   use('short'); on.partsOk = false; await els.read.onclick(); assert.match(els.hint.textContent, /인터넷/); assert.equal(kept.size, 0); assert.equal(els.cam.textContent, '웹캠 끄기'); on.partsOk = true;
 });
 test('표정이 움직이면 기다리고, 편안해지면 열 번 재서 숫자만 저장한다', async () => {
@@ -26,6 +26,6 @@ test('병아리로 갔다가 돌아오면 바꾼 모습 그대로다', () => {
   els.like.onclick(); assert.equal(els.like.attrs['aria-pressed'], 'true'); assert.equal(els.k_hair.value, 'long'); run(300);
 });
 test('읽는 중에 카메라를 끄면 멈추고, 저장한 모습은 그대로다', async () => {
-  const text = kept.get('clay-me-look'); await els.read.onclick(); await live(800); els.cam.onclick(); assert.equal(els.read.textContent, '다시 읽기'); await live(500); assert.equal(kept.get('clay-me-look'), text);
+  const text = kept.get('clay-me-look'); await els.read.onclick(); await live(800); els.cam.onclick(); assert.equal(els.read.textContent, '내 모습 다시 읽기'); await live(500); assert.equal(kept.get('clay-me-look'), text);
 });
 test('지우면 병아리로 돌아가고 저장한 숫자도 사라진다', () => { els.erase.onclick(); assert.equal(kept.has('clay-me-look'), false); assert.equal(els.like.attrs['aria-pressed'], 'false'); run(300); });

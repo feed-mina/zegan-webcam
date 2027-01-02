@@ -1,4 +1,4 @@
-// 내 3D 얼굴: 35MB 모델 없이, 여러 장 평균 내기와 정면 판단, 입술 연결 고치기를 본다
+// 3D 나의 얼굴: 35MB 모델 없이, 여러 장 평균 내기와 정면 판단, 입술 연결 고치기를 본다
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { shot } from './shot.mjs';
 import { average, facing } from '../src/me3d/twin.js'; import { fixLips, UPPER, LOWER } from '../src/me3d/lips.js';

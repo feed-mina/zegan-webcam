@@ -1,5 +1,5 @@
 /*
- * 웹캠에서 읽은 표정, 고개, 몸통, 팔, 손가락, 다리를 캐릭터의 연기 값으로 바꾼다. 캐릭터 화면(/anime)과 방 화면(/room)이 함께 쓴다.
+ * 웹캠에서 읽은 표정, 고개, 몸통, 팔, 손가락, 다리를 캐릭터의 연기 값으로 바꾼다. 방 화면(/room)과 방송이 쓴다.
  * 읽는 방법은 3D 병아리와 같다: 얼굴은 GNM(서버를 켰을 때) 또는 MediaPipe, 몸과 손가락은 MediaPipe. 한 사람 몫의 셈은 actor.js 에 있고, 두 사람 보기에서는 그것을 한 벌 더 쓴다.
  */
 import { createTracker } from '../tracker.js'; import { smooth, solve } from '../solve.js'; import { createActor } from './actor.js';
@@ -12,7 +12,7 @@ function crowdLine({ info, crowd }) {
   return [`두 사람 보기: ${info.people}${crowd ? `, 지금 ${crowd.people.filter((p) => p.id).length}명${crowd.people.filter((p) => p.id).map((p) => ` (${p.id}번 얼굴 ${n(p.rate?.face)}번, 몸 ${n(p.rate?.body)}번/초)`).join('')}, 찾기 ${crowd.info.find.toFixed(0)}ms, 겹침 ${crowd.badges.info.mixed}번, 번호 되돌리기 ${crowd.badges.info.traded}번, 얼굴과 몸 짝 안 맞음 ${crowd.info.parted}번` : ''}`];
 }
 
-/** camera: 웹캠 크기(size)와 읽는 간격(every)을 바꿀 때 넣는다. onFace(얼굴 점, 시각, 읽은 것 전부): 얼굴을 읽을 때마다 불린다. 내 모습 읽기와 내 3D 얼굴이 쓴다 */
+/** camera: 웹캠 크기(size)와 읽는 간격(every)을 바꿀 때 넣는다. onFace(얼굴 점, 시각, 읽은 것 전부): 얼굴을 읽을 때마다 불린다. 내 모습 읽기와 3D 나가 쓴다 */
 export function createFollower({ video, gnm = null, gnmMode = '', onStatus = () => {}, wantsFace = () => false, onFace = () => {}, onBody: seeBody = null, camera = {} }) {
   let on = false, big = true; const tells = [], byGnm = () => !!gnm && tracker.info.gnm && gnm.info.state === '켜짐', ratio = () => video.videoWidth / video.videoHeight || 4 / 3;
   const me = createActor({ ratio, on: () => on, byGnm, big: () => big }), friend = createActor({ ratio, big: () => big });

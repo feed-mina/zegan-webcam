@@ -1,4 +1,4 @@
-"""병아리 GNM 서버. 켜고 나서 크롬에서 http://localhost:8000 (3D 병아리) 또는 http://localhost:8000/clay (찰흙 병아리)를 연다.
+"""얼굴을 GNM 으로 읽는 서버. 켜고 나서 크롬에서 http://localhost:8000/room (캐릭터가 사는 방), http://localhost:8000 (3D 병아리), http://localhost:8000/clay (찰흙 병아리)를 연다.
 
   python gnm/server.py            가벼운 모드 (얼굴 점 모델, 약 33MB)
   python gnm/server.py --precise  정밀 모드 (GMR 모델, 약 1.9GB. 그래픽 카드가 없으면 많이 느리다)
@@ -21,11 +21,12 @@ import time
 
 import cv2
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 import numpy as np
 
 HOME = Path(__file__).resolve().parent.parent
-PAGES = {'/': HOME / 'soft-chick.html', '/clay': HOME / 'clay-chick.html', '/anime': HOME / 'anime.html'}
+PAGES = {'/': HOME / 'soft-chick.html', '/3d': HOME / 'soft-chick.html', '/clay': HOME / 'clay-chick.html', '/room': HOME / 'room.html'}
+MOVED = {'/anime': '/room#near'}             # 방으로 합친 옛 주소. 새 자리로 잇는다 (build.mjs 의 MOVED 와 같다)
 MODEL = HOME / 'anime/model/person.vrm'      # node anime/make.mjs 가 만든다
 ME = HOME / 'anime/model/me.vrm'             # 화면의 "내 모습 읽기"가 만든다
 
@@ -49,6 +50,12 @@ def make_app(engine, port=8000):
 
     for path, file in PAGES.items():
         app.add_api_route(path, partial(page, file))
+
+    def go(new):
+        return RedirectResponse(new, status_code=302)
+
+    for path, new in MOVED.items():
+        app.add_api_route(path, partial(go, new), response_model=None)
 
     @app.get('/model/person.vrm')
     def model():

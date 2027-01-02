@@ -1,4 +1,4 @@
-/* 얼굴형을 재는 1~2초: 정면이고 편안한 얼굴만 골라 모은다. 내 3D 얼굴 화면과, 캐릭터 몸에 얹는 화면이 함께 쓴다. */
+/* 얼굴형을 재는 1~2초: 정면이고 편안한 얼굴만 골라 모은다. 방 화면의 "내 모습 읽기"가 쓴다. */
 import { facing } from './twin.js';
 export const MODEL = 'https://raw.githubusercontent.com/xrblocks/assets-gnm/35ab2adcfd38ebc8741b89c8fa96b19e39076cf8/gnm_head_web.bin', SHOTS = 14;
 const strain = (b) => (b.jawOpen || 0) * 2 + Math.max(b.mouthSmileLeft || 0, b.mouthSmileRight || 0) + Math.max(b.eyeBlinkLeft || 0, b.eyeBlinkRight || 0) + (b.mouthPucker || 0) * 0.5 + (b.browInnerUp || 0) * 0.5;
@@ -16,6 +16,8 @@ export function createLearner(video) {
   return {
     reset() { shots = []; best = null; since = 0; wait = ''; last = null; },
     get text() { return wait || `그대로 정면을 봐 주세요 ${Math.min(100, Math.round(shots.length / SHOTS * 100))}%`; },
+    /** 얼마나 모았나 (0~1), 그리고 지금 해 줄 말(없으면 ''). 다른 것과 함께 잴 때 하나로 합쳐 알려 준다 */
+    get part() { return Math.min(1, shots.length / SHOTS); }, get wait() { return wait; },
     /** 다 모으면 { shots, landmarks, canvas }(가장 편안한 한 장)를, 아직이면 null 을 돌려준다 */
     see(landmarks, stamp, blend, aspect) {
       since ||= stamp; wait = advice(landmarks, blend, aspect, stamp - since > 9000); const shake = moved(last, landmarks); last = landmarks.map(({ x, y }) => ({ x, y })); if (!wait && shake > (stamp - since > 9000 ? 0.05 : 0.02)) wait = '잠깐만 가만히 있어 주세요'; if (wait) return null;

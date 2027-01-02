@@ -1,17 +1,23 @@
-// node build.mjs         → 더블클릭으로 열리는 파일 네 개(clay-chick.html, soft-chick.html, my-face.html, depth.html)와, 서버로 여는 anime.html 을 만든다
-// node build.mjs --serve → http://localhost:5173 은 찰흙 병아리, http://localhost:5173/3d 는 3D 병아리, /anime 은 애니메이션 캐릭터, /room 은 캐릭터가 사는 방, /me 는 내 3D 얼굴, /depth 는 3D 얼굴과 입체 화면 (고치면 새로고침으로 바로 보인다)
+// node build.mjs         → 더블클릭으로 열리는 파일 네 개(room.html, soft-chick.html, clay-chick.html, depth.html)와, 방으로 합친 옛 화면의 이름을 새 자리로 잇는 파일 둘(anime.html, my-face.html)을 만든다
+// node build.mjs --serve → http://localhost:5173 은 찰흙 병아리, http://localhost:5173/room 은 캐릭터가 사는 방, /3d 는 3D 병아리, /clay 는 찰흙 병아리, /depth 는 입체 화면 (고치면 새로고침으로 바로 보인다)
 // node build.mjs --room  → 캐릭터 파일이 없으면 먼저 만들고, 서버를 켠 뒤 방 주소를 알려 준다
 // node build.mjs --live  → --room 과 같고, 방을 유튜브로 보내는 방송 화면(/live) 주소를 알려 준다
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRelay, howTo } from './live/relay.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'anime.html': 'src/anime', 'my-face.html': 'src/me3d', 'depth.html': 'src/depth', 'room.html': 'src/room' };
+const PAGES = { 'clay-chick.html': 'src', 'soft-chick.html': 'src/soft', 'depth.html': 'src/depth', 'room.html': 'src/room' };
+/** 방으로 합친 화면의 옛 주소 → 새 자리. # 뒤의 이름은 방 화면(src/room/app.js 의 arriveAt)이 읽는다 */
+export const MOVED = { '/anime': '/room#near', '/me': '/room#face' };
+/** 옛 화면 파일의 이름 → [그 화면의 이름, 새 자리]. 내려받아 둔 파일이나 걸어 둔 링크로 와도 새 자리를 찾게 한다 */
+const OLD = { 'anime.html': ['애니메이션 캐릭터', 'room.html#near'], 'my-face.html': ['내 3D 얼굴', 'room.html#face'] };
 /** 브라우저 탭에 보이는 작은 그림(src/icon.svg)을 화면의 제목 앞에 넣는다. 그림이 화면 안에 들어 있어서 서버에 길을 따로 내지 않아도 되고, 파일 하나만 내주는 사이트에서도 보인다 */
 export const icon = (page) => page.replace('<title>', () => `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(fs.readFileSync(path.join(here, 'src/icon.svg'), 'utf8').trim())}">\n<title>`);
+/** 옛 화면 파일: 어디로 옮겼는지 알려 주고 새 자리로 보낸다 */
+export const moved = ([name, to]) => icon(fs.readFileSync(path.join(here, 'src/door/moved.html'), 'utf8')).replaceAll('{이름}', name).replaceAll('{자리}', to);
 export async function make(folder = 'src') {
   const r = await build({ entryPoints: [path.join(here, folder, 'app.js')], bundle: true, format: 'esm', minify: true, write: false, loader: { '.glb': 'binary', '.jpg': 'binary' }, target: 'chrome110', charset: 'utf8', logLevel: 'error' });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
-  return icon(fs.readFileSync(path.join(here, folder, 'index.html'), 'utf8')).replace('<!--APP-->', () => `<!-- 들어 있는 오픈소스: ${['src/anime', 'src/room'].includes(folder) ? '@pixiv/three-vrm 3.7.0 (MIT, Copyright (c) 2019-2026 pixiv Inc.)' : ['src/me3d', 'src/depth'].includes(folder) ? 'GNMModel.js (Apache-2.0, google/xrblocks)' : 'claymation 1.6.0 (MIT, Copyright (c) 2026 Narinthon Yangngam)'}, ${['src/anime', 'src/room'].includes(folder) ? 'GNMModel.js, GNMBodyModel.js (Apache-2.0, google/xrblocks), ' : ''}three.js r162 (MIT, Copyright (c) 2010-2024 three.js authors)${folder !== 'src' ? ', GNM 얼굴 틀과 FaceFit.js, FaceCorrespondence.js (Apache-2.0, google/gnm, google/xrblocks)' : ''} -->\n<script type="module">\n${js}\n</script>`);
+  return icon(fs.readFileSync(path.join(here, folder, 'index.html'), 'utf8')).replace('<!--APP-->', () => `<!-- 들어 있는 오픈소스: ${folder === 'src/room' ? '@pixiv/three-vrm 3.7.0 (MIT, Copyright (c) 2019-2026 pixiv Inc.), GNMModel.js, GNMBodyModel.js (Apache-2.0, google/xrblocks), ' : folder === 'src/depth' ? '' : 'claymation 1.6.0 (MIT, Copyright (c) 2026 Narinthon Yangngam), '}three.js r162 (MIT, Copyright (c) 2010-2024 three.js authors)${['src', 'src/depth'].includes(folder) ? '' : ', GNM 얼굴 틀과 FaceFit.js, FaceCorrespondence.js (Apache-2.0, google/gnm, google/xrblocks)'} -->\n<script type="module">\n${js}\n</script>`);
 }
 const HERE = ['http://localhost:5173', 'http://127.0.0.1:5173'], ME = path.join(here, 'anime/model/me.vrm'); let making = false;
 /** 내 모습 숫자를 받아 me.vrm 을 만든다. 사진은 오지 않는다. 이 화면에서 온 부탁만 듣고, 한 번에 하나만 만든다 */
@@ -37,15 +43,16 @@ if (toRoom || process.argv.includes('--serve')) {
   const relay = createRelay({ from: HERE, folder: path.join(here, 'live/out') }); process.on('exit', relay.kill); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit());
   http.createServer(async (req, res) => {
     if (await relay.handle(req, res)) return;
-    const folder = { '/': 'src', '/3d': 'src/soft', '/anime': 'src/anime', '/room': 'src/room', '/live': 'src/room', '/me': 'src/me3d', '/depth': 'src/depth' }[req.url.split('?')[0]];
+    const at = req.url.split('?')[0], folder = { '/': 'src', '/clay': 'src', '/3d': 'src/soft', '/room': 'src/room', '/live': 'src/room', '/depth': 'src/depth' }[at]; if (MOVED[at]) { res.writeHead(302, { Location: MOVED[at] }); return res.end(); }
     if (req.url === '/model/me' && ['POST', 'DELETE'].includes(req.method)) return mine(req, res);
     if (req.url === '/model/person.vrm' || req.url === '/model/me.vrm') { const file = path.join(here, 'anime', req.url); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
-    const at = req.url.split('?')[0], scan = { '/scan/room.json': 'application/json; charset=utf-8', '/scan/room.ply': 'application/octet-stream', '/scan/room.png': 'image/png' }[at];
+    const scan = { '/scan/room.json': 'application/json; charset=utf-8', '/scan/room.ply': 'application/octet-stream', '/scan/room.png': 'image/png' }[at];
     if (scan) { const file = path.join(here, 'scan/out', path.basename(at)); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': scan, 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(file)); } }
     if (!folder) { res.writeHead(404); return res.end(); }
     try { const page = await make(folder); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(page); }
     catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(String(e.message)); }
   }).on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? '5173번을 다른 창이 이미 쓰고 있어요. 전에 켜 둔 창(npm run room 같은 것)을 끄고 다시 해 주세요.' : e.message); process.exit(1); }).listen(5173, 'localhost', () => { console.log(`크롬에서 여세요: http://localhost:5173${toLive ? '/live' : toRoom ? '/room' : ''}`); if (toLive && !relay.ready()) console.log(`영상 보내는 도구(ffmpeg)가 아직 없어요. 다른 터미널에서 이 줄을 한 번 실행해 주세요:\n  ${howTo()}`); });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const [name, folder] of Object.entries(PAGES)) { const page = await make(folder); fs.writeFileSync(path.join(here, name), page); console.log(`${name} ${(page.length / 1024 / 1024).toFixed(2)} MB`); }
+  const save = (name, page) => { fs.writeFileSync(path.join(here, name), page); console.log(`${name} ${(page.length / 1024 / 1024).toFixed(2)} MB`); };
+  for (const [name, folder] of Object.entries(PAGES)) save(name, await make(folder)); for (const [name, to] of Object.entries(OLD)) save(name, moved(to));
 }
