@@ -101,4 +101,6 @@ test('방송 칸이 옮겨 가는 것들은 서랍 밖의 제자리에 있고, �
   // 방송 칸(src/live/live.js)은 #cam, #center, #webcam, #tags, #pair 를 칸 안으로 옮겼다가 제자리에 돌려놓고, footer 의 높이로 그림 크기를 정한다
   assert.equal(html.split('<footer>').length, 2); for (const id of ['cam', 'center', 'webcam', 'tags', 'pair', 'hint', 'live_cam', 'live_eye']) assert.equal(html.split(`id="${id}"`).length, 2, id);
   assert.match(html, /<video id="webcam"[^>]*hidden><\/video><i id="camdot"/, '빨간 점은 웹캠 그림 바로 뒤에 있어야 함께 보이고 함께 숨는다'); assert.match(html, /#webcam\[hidden\]\+#camdot\{display:none\}/);
+  // 예시 인물은 카메라가 아니다. 빨간 점을 끄고 "예시"라고 적는다
+  assert.match(html, /body\.sample #camdot::before\{display:none\}/); assert.match(app, /classList\.toggle\('sample', show\); \$\('cam_mark'\)\.textContent = show \? '예시' : ''/);
 });

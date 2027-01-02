@@ -140,7 +140,7 @@ function aim(side) {
 }
 let sampling = false; const onText = (text) => { faceText = text; showHint(); }, face = createMyFace({ video: $('webcam') }), whole = createWhole({ face, onText });
 const follow = createFollower({ video: $('webcam'), onStatus(s) { status = s; showHint(); }, onFace(points, stamp, s) { if (whole.on) face.see(points, stamp, s.blendshapes); }, onBody(pose) { whole.see(pose); } }), { tracker } = follow; if (live) tracker.move(live.camera); tall = () => (whole.shown ? 1.09 : 1);      // 3D 나는 캐릭터보다 키가 크다
-const nameCam = () => { $('cam_name').textContent = !follow.on ? '웹캠 켜기' : sampling ? '예시 끄기' : '웹캠 끄기'; };
+const nameCam = () => { const show = sampling && follow.on; $('cam_name').textContent = !follow.on ? '웹캠 켜기' : sampling ? '예시 끄기' : '웹캠 끄기'; document.body.classList.toggle('sample', show); $('cam_mark').textContent = show ? '예시' : ''; };      // 예시 인물을 볼 때는 카메라가 켜진 것이 아니므로 빨간 점을 보이지 않는다
 function setCam(on) { follow.set(on); nameCam(); press('cam', on); $('webcam').hidden = $('center').hidden = $('arms').hidden = !on; talk.w = 0; showHint(); }
 $('cam').onclick = () => { if (follow.on) { tracker.stop(); setCam(false); endSample(); return; } setCam(true); return tracker.start().catch((error) => { console.warn(error); setCam(false); }); };
 $('center').onclick = () => follow.recenter();

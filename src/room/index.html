@@ -42,7 +42,10 @@ footer{position:fixed;left:0;right:0;bottom:16px;z-index:4;display:flex;justify-
 
 /* ---------- 웹캠 그림: 오른쪽 위. 빨간 점은 웹캠이 켜져 있다는 표시라서 숨기지 않는다 ---------- */
 #webcam{position:fixed;right:var(--camR);top:14px;z-index:3;width:var(--camW);aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:2px solid rgb(255 255 255/.65);background:#222}
-#camdot{position:fixed;right:calc(var(--camR) + var(--camW) - 19px);top:23px;z-index:3;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 3px rgb(255 59 78/.35);pointer-events:none}
+/* 웹캠이 켜져 있다는 빨간 점. 예시 인물은 카메라가 아니라서 점 대신 "예시"라고 적는다 */
+#camdot{position:fixed;left:calc(100vw - var(--camR) - var(--camW) + 6px);top:20px;z-index:3;display:flex;align-items:center;height:16px;padding:0 3px;border-radius:9px;font-size:11px;font-weight:700;font-style:normal;line-height:1;pointer-events:none}
+#camdot::before{content:"";width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 3px rgb(255 59 78/.35)}#camdot b:empty{display:none}
+body.sample #camdot{height:18px;padding:0 7px;background:rgb(0 0 0/.6);color:#fff}body.sample #camdot::before{display:none}
 #webcam[hidden]+#camdot{display:none}
 /* 두 사람 보기: 미리보기 위의 번호표와, 바로 아래의 안내와 맞바꾸기 단추. 자리는 people/panel.js 가 미리보기에 맞춘다 */
 #tags,#pair{position:fixed;z-index:3}#webcam[hidden]~#tags,#webcam[hidden]~#pair,#arms[hidden]~#two{display:none}
@@ -153,7 +156,7 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
   </nav>
 </footer>
 <p id="mood" class="glass" role="status"></p>
-<video id="webcam" playsinline muted hidden></video><i id="camdot" aria-hidden="true"></i>
+<video id="webcam" playsinline muted hidden></video><i id="camdot" aria-hidden="true"><b id="cam_mark"></b></i>
 <div id="tags" aria-hidden="true" hidden></div>
 <div id="pair" hidden><p id="pair_note" role="status"></p></div>
 <div id="tag" role="status"></div>
