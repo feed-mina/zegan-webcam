@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createCalibrationDraft,normalizedPoint,copyVideoFrame} from '../src/studio/calibration-helper.js';
+import {calibratePair,project} from '../src/studio/calibration.js';
+const P=[[.6,0,.5,1],[0,.6,.5,1],[0,0,1,2]], Q=[[.6,0,.5,.4],[0,.6,.5,1],[0,0,1,2]];
+const points=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1],[.2,.3,.6],[.7,.6,.4]];
+test('calibration helper: pointer uses unmirrored normalized canvas coordinates',()=>{const r={left:10,top:20,width:200,height:100};assert.deepEqual(normalizedPoint(r,110,45),[.5,.25]);assert.equal(normalizedPoint(r,9,45),null);assert.equal(normalizedPoint({...r,width:0},10,20),null);});
+test('calibration helper: local preview preserves full frame and original resolution',()=>{let args;const canvas={getContext:()=>({drawImage(...v){args=v;}})};const v={videoWidth:1920,videoHeight:1080,readyState:2};assert.deepEqual(copyVideoFrame(v,canvas),[1920,1080]);assert.equal(canvas.width,640);assert.equal(canvas.height,360);assert.deepEqual(args,[v,0,0,640,360]);assert.throws(()=>copyVideoFrame({...v,readyState:0},canvas));});
+test('calibration helper: corresponding fit and held-out marks produce valid numeric calibration',()=>{const d=createCalibrationDraft();d.reset({primary:[640,480],aux:[1280,720]});
+points.forEach((world,i)=>d.add({kind:i<8?'fit':'check',world,primary:project(P,world),aux:project(Q,world)}));
+assert.deepEqual(d.info(),{ready:true,fit:8,check:2});assert.throws(()=>d.config({primary:0,aux:0},false));
+const cfg=d.config({primary:0,aux:-80},true);assert.equal(cfg.primary.fit.length,8);assert.equal(cfg.aux.check.length,2);assert.ok(calibratePair(cfg).primary.maxCheck<1e-7);
+d.undo();assert.throws(()=>d.config({primary:0,aux:0},true));d.reset();assert.equal(d.info().ready,false);});
+test('calibration helper: no duplicates or nonfinite coordinates accepted',()=>{const d=createCalibrationDraft();const m={kind:'fit',world:[0,0,0],primary:[.1,.1],aux:[.2,.2]};assert.throws(()=>d.add(m));d.reset({primary:[640,480],aux:[640,480]});d.add(m);assert.throws(()=>d.add({...m,kind:'check'}));assert.throws(()=>d.add({...m,world:[1,2,3],aux:[1.1,.2]}));});

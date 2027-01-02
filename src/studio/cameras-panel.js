@@ -3,6 +3,7 @@ import { createAuxPose } from './aux-pose.js';
 import { createFrameSync } from './sync.js';
 import { calibratePair } from './calibration.js';
 import { createFusionView } from './fusion-view.js';
+import { connectCalibrationHelper } from './calibration-helper.js';
 
 export function connectStudioCameras({ primary, isSample, media = navigator.mediaDevices, onPair = () => {}, onReset = () => {} }) {
   const $ = id => document.getElementById(id);
@@ -11,7 +12,7 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
   let error = '', choicesFor = '', calibration = null, lastAux = null, primarySeq = 0, lastPair = null, note = '';
   const fusion = createFusionView({canvas:$('studio_fusion_canvas'),status:$('studio_fusion_status'),physicsStatus:$('studio_physics_status')});
   const sync = createFrameSync(), input = $('studio_calibration_json'), apply = $('studio_calibration_apply'), clear = $('studio_calibration_clear'), syncStatus = $('studio_sync_status');
-  function resetCalibration() { calibration = null; lastAux = null; lastPair = null; sync.reset({primary:0,aux:0}); fusion.reset(); onReset(); note = ''; }
+  function resetCalibration() { calibration = null; lastAux = null; lastPair = null; sync.reset({primary:0,aux:0}); fusion.reset(); helper.clear(); onReset(); note = ''; }
   function push(frame) {
     if (!calibration || !primaryId() || pose.info().state !== 'running') return;
     const expected = calibration.sizes[frame.sourceId];
@@ -21,8 +22,10 @@ export function connectStudioCameras({ primary, isSample, media = navigator.medi
   const primaryId = () => !isSample() && primary.srcObject?.getVideoTracks?.()[0]?.readyState === 'live' ? primary.srcObject.getVideoTracks()[0].getSettings().deviceId : '';
   const pose = createAuxPose({ onChange: () => { const f = pose.latest(); if (f && f !== lastAux) { lastAux = f; push(f); } if (pose.info().state !== 'running' && calibration) resetCalibration(); render(); } });
   const camera = createCameraSource({ media, makeVideo: () => document.createElement('video'), onFrame: f => { void pose.offer(f); }, onChange: s => { if (s.state !== 'running' && s.state !== 'opening') { resetCalibration(); pose.stop(); } render(); } });
+  const helper = connectCalibrationHelper({$,primary,copyAux:canvas=>camera.copyFrame(canvas),output:input});
   function render() {
-    const a = camera.info(), b = pose.info(), live = !!primaryId();
+    const a = camera.info(), b = pose.info(), live = !!primaryId(); helper.refresh(live&&a.state==='running');
+    $('studio_camera_sizes').textContent='기본 '+(primary.videoWidth||0)+'×'+(primary.videoHeight||0)+' / 보조 '+a.width+'×'+a.height;
     status.textContent = error || ('수집: ' + stateName[a.state] + ' (' + a.frames + '장) / 인식: ' + stateName[b.state] + ' (' + b.processed + '장, 생략 ' + b.dropped + '장)' + (b.state === 'running' ? ', ' + (b.detected ? '자세 감지' : '자세 대기') : ''));
     refresh.disabled = !media || !live || a.state === 'opening';
     start.disabled = !live || choicesFor !== primaryId() || !list.value || a.state === 'opening' || a.state === 'running';

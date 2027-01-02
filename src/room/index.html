@@ -216,8 +216,27 @@ body.live #live_eye{position:relative}body.live #tags{position:absolute}body.liv
     <button class="btn" type="button" id="studio_pose_start">자세 인식 시작</button>
     <button class="btn" type="button" id="studio_camera_stop">보조 카메라 끄기</button>
     <p class="tip" id="studio_camera_status" role="status"></p>
+    <p class="tip" id="studio_camera_sizes"></p>
     <details class="more"><summary>시간 및 공간 좌표 보정 (C)</summary>
       <p class="tip">같은 인물, 카메라별 실측 보정점 6개 이상(한 평면에 있지 않게), 별도 검증점 2개 이상을 준비하세요. 카메라를 이동하면 다시 보정해야 합니다. 시간 값은 브라우저 관찰 시각 기준입니다.</p>
+      <details class="more" id="studio_cal_helper">
+        <summary>보정점 직접 찍기</summary>
+        <p class="tip">두 카메라가 고정된 상태에서 움직이지 않는 실측 기준점을 사용하세요. 사진은 저장하거나 전송하지 않으며 보정표를 만들거나 카메라를 끄면 지워집니다.</p>
+        <button type="button" class="btn" id="studio_cal_capture">두 기준 화면 잡기 (기존 점 초기화)</button>
+        <label>기본 카메라<br><canvas id="studio_cal_primary" width="1" height="1" hidden style="width:100%;cursor:crosshair" aria-label="기본 카메라 기준점 선택"></canvas></label>
+        <label>보조 카메라<br><canvas id="studio_cal_aux" width="1" height="1" hidden style="width:100%;cursor:crosshair" aria-label="보조 카메라 기준점 선택"></canvas></label>
+        <p class="tip">각 화면에서 같은 기준점을 눌러 XY를 채웁니다. 키보드로 숫자를 직접 입력해도 됩니다.</p>
+        <label>기준점 종류 <select id="studio_cal_kind"><option value="fit">보정</option><option value="check">별도 검증</option></select></label>
+        <div class="row"><label>실측 X(m)<input type="number" step="any" id="studio_cal_world_x" style="width:100%"></label><label>Y(m)<input type="number" step="any" id="studio_cal_world_y" style="width:100%"></label><label>Z(m)<input type="number" step="any" id="studio_cal_world_z" style="width:100%"></label></div>
+        <div class="row"><label>기본 X(0~1)<input type="number" min="0" max="1" step="any" id="studio_cal_primary_x" style="width:100%"></label><label>Y(0~1)<input type="number" min="0" max="1" step="any" id="studio_cal_primary_y" style="width:100%"></label></div>
+        <div class="row"><label>보조 X(0~1)<input type="number" min="0" max="1" step="any" id="studio_cal_aux_x" style="width:100%"></label><label>Y(0~1)<input type="number" min="0" max="1" step="any" id="studio_cal_aux_y" style="width:100%"></label></div>
+        <button type="button" class="btn" id="studio_cal_add">기준점 추가</button><button type="button" class="btn" id="studio_cal_undo">마지막 점 취소</button>
+        <label>기본 시간 보정(ms)<input type="number" min="-2000" max="2000" value="0" id="studio_cal_offset_primary"></label>
+        <label>보조 시간 보정(ms)<input type="number" min="-2000" max="2000" value="0" id="studio_cal_offset_aux"></label>
+        <label><input type="checkbox" id="studio_cal_same"> 통합할 때 양쪽 카메라가 같은 한 사람을 보는지 확인합니다.</label>
+        <button type="button" class="btn" id="studio_cal_make">보정 JSON 작성</button><button type="button" class="btn" id="studio_cal_delete">기준 화면과 점 지우기</button>
+        <p class="tip" role="status" id="studio_cal_note"></p>
+      </details>
       <label for="studio_calibration_json">보정값 JSON</label>
       <textarea id="studio_calibration_json" rows="4" spellcheck="false" autocomplete="off" placeholder="실측 보정점, 영상 크기 및 시간 보정값" style="width:100%;box-sizing:border-box"></textarea>
       <button class="btn" type="button" id="studio_calibration_apply">보정 검증 및 적용</button>
