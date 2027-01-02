@@ -1,5 +1,5 @@
 // 캐릭터가 사는 방: 테마 표에 빠진 칸이 없는지, 방의 물건이 모두 아는 이름표를 달고 있는지 본다
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild'; import { Box3, PerspectiveCamera, Vector3 } from 'three';
+import test from 'node:test'; import vm from 'node:vm'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild'; import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { ROOM, PARTS, SEATS, THEMES } from '../src/room/themes.js';
 
 const pen = new Proxy({}, { get: (_, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
@@ -41,13 +41,20 @@ test('소품은 캐릭터보다 뒤에 있고, 금가루 30개도 앞을 가리�
   for (const t of [0, 7, 100]) { seat.float(t); for (let i = 0; i < GOLD; i++) assert.ok(p.getZ(i) < -0.4 && Number.isFinite(p.getX(i))); }
 });
 /* ---------- 마법사 서재 ---------- */
-const { GRAINS } = await import('../src/room/grain.js'), { buildStudy, STUDY } = await import('../src/room/study.js'), { MOST, pixels, reach } = await import('../src/room/still.js');
+const { GRAINS, grains, HELPER } = await import('../src/room/grain.js'), { buildStudy, STUDY } = await import('../src/room/study.js'), { MOST, pixels, reach } = await import('../src/room/still.js');
 
 test('돌, 나무, 가죽, 천의 높낮이는 이어 붙여도 이음매가 없고, 값이 모두 숫자다', () => {
   for (const [name, f] of Object.entries(GRAINS)) for (let i = 0; i < 40; i++) {
     const k = (i + 0.5) / 40; for (const v of f(k, 0.3)) assert.ok(Number.isFinite(v), name);
     for (const [a, b] of [[f(0, k), f(1 - 1e-7, k)], [f(k, 0), f(k, 1 - 1e-7)]]) assert.ok(Math.abs(a[0] - b[0]) < 0.02, `${name} ${k}`);
   }
+});
+test('무늬는 일꾼이 굽든 화면에서 굽든 똑같고, 일꾼에게 넘기는 글은 바깥의 것을 쓰지 않으며, 일꾼이 멈추면 화면에서 이어 굽는다', async () => {
+  const jobs = [['stone', 48, 3.2], ['floor', 32, 2.2], ['oak', 32, 1.6], ['hide', 16, 0.9], ['cloth', 16, 1.2]], bytes = (list) => list.map((m) => [m.map, m.normalMap, m.roughnessMap].map((t) => [t.image.width, Buffer.from(t.image.data).toString('base64')])); let hired = 0, fired = 0, did = 0;
+  // 가짜 일꾼: 넘겨받은 글을 아무것도 없는 곳에서 돌린다. 바깥의 것을 쓰면 여기서 오류가 난다
+  const make = () => { hired++; const me = { terminate() { fired++; } }, room = vm.createContext({ postMessage: (data) => setTimeout(() => { did++; me.onmessage({ data }); }) }); vm.runInContext(HELPER, room); me.postMessage = (data) => room.onmessage({ data }); return me; };
+  const plain = bytes(await grains(jobs, { make() { throw new Error('일꾼 없음'); } })), helped = bytes(await grains(jobs, { make })); assert.deepEqual(helped, plain); assert.deepEqual([hired, fired, did], [2, 2, 5]); assert.deepEqual(plain.map((m) => m[0][0]), [48, 32, 32, 16, 16]);
+  const warn = console.warn; console.warn = () => {}; try { let gone = 0; const weak = () => ({ terminate() { gone++; }, postMessage() { setTimeout(() => this.onerror({ message: '멈춤' })); } }); assert.deepEqual(bytes(await grains(jobs, { make: weak })), plain); assert.equal(gone, 2); } finally { console.warn = warn; }
 });
 test('서재는 재료마다 한 덩어리이고, 방 안에 들어 있으며, 캐릭터가 설 자리는 비어 있다', async () => {
   const study = await buildStudy(), solid = study.group.children.filter((o) => study.mats[o.name]); let n = 0; assert.ok(solid.length > 10 && solid.length < 30);

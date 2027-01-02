@@ -3,7 +3,7 @@
  * 캐릭터는 가운데(0, 0, 0)에 서서 +z 를 보고, 보는 사람은 그 앞에서 -z 쪽을 본다. 움직이지 않는 것은 재료마다 한 덩어리로 합쳐 가볍게 그린다.
  */
 import * as THREE from 'three'; import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { grain, hash, ss } from './grain.js';
+import { grains, hash, ss } from './grain.js';
 
 /** 방의 안쪽 크기(미터). back 은 뒷벽, front 는 보는 사람 뒤의 벽 */
 export const STUDY = { left: -3.1, right: 3.1, back: -2.8, front: 5.2, high: 2.95 };
@@ -72,7 +72,7 @@ const FIRE = { vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Posit
 
 /** 서재를 짓는다. { group: 움직이지 않는 방, live: 불과 촛불처럼 늘 움직이는 것, veil: 그려 둔 방을 쓸 때 불을 가릴 것, step(t), lights: 촛불 묶음 만들기, models: 떠다니는 것의 모형 } */
 export async function buildStudy() {
-  const pause = () => new Promise((ok) => setTimeout(ok)), stone = await grain('stone', 1024, 3.2), oak = await grain('oak', 512, 1.6), boards = await grain('floor', 1024, 2.2), hide = await grain('hide', 256, 0.9), weave = await grain('cloth', 256, 1.2);
+  const pause = () => new Promise((ok) => setTimeout(ok)), [stone, boards, oak, hide, weave] = await grains([['stone', 1024, 3.2], ['floor', 1024, 2.2], ['oak', 512, 1.6], ['hide', 256, 0.9], ['cloth', 256, 1.2]]);
   const group = new THREE.Group(), live = new THREE.Group(), S = STUDY, bins = {}, add = (bin, ...list) => (bins[bin] ||= []).push(...list), wicks = [], candles = [], env = 0.45, std = (o) => new THREE.MeshStandardMaterial({ envMapIntensity: env, ...o });
   const W = S.right - S.left, D = S.front - S.back, midZ = (S.front + S.back) / 2;
   /* 벽, 바닥, 천장 */
